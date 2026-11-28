@@ -14,3 +14,4 @@ texttable==1.6.4
 ujson==5.11.0
 tzlocal==4.2
 wcwidth==0.2.5
+psutil>=5.9
