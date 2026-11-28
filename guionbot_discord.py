@@ -3198,6 +3198,51 @@ class AdminCog(commands.Cog, name="Commandes pour les admins"):
     def __init__(self, bot):
         self.bot = bot
 
+    @commands.command(name='performance', help='Affiche les métriques de performance du bot')
+    @commands.check(admin_command)
+    @golog.with_operation_context("admin.performance")
+    async def performance(self, ctx):
+        snapshot = performance_monitor.get_snapshot()
+        metrics = snapshot.get("metrics", {})
+        gauges = snapshot.get("gauges", {})
+        lag = snapshot.get("event_loop_lag_ms", {})
+
+        output = ["**Performance GuionBot (métriques en mémoire depuis le démarrage)**"]
+        if gauges:
+            output.append("\n**Ressources / état**")
+            for name in sorted(gauges):
+                output.append(f"- {name}: {gauges[name]}")
+        output.append(
+            f"- Event loop lag: P95 {lag.get('p95_ms', 0)} ms, "
+            f"max {lag.get('max_ms', 0)} ms (échantillons: {lag.get('count', 0)})"
+        )
+
+        if metrics:
+            output.append("\n**Durées (triées par P95 décroissant)**")
+            ordered = sorted(
+                metrics.items(),
+                key=lambda item: item[1].get("p95_seconds", 0),
+                reverse=True
+            )
+            for name, values in ordered[:25]:
+                output.append(
+                    f"- **{name}**: P50 {values['p50_seconds']}s / "
+                    f"P95 {values['p95_seconds']}s / P99 {values['p99_seconds']}s, "
+                    f"max {values['max_seconds']}s; n={values['count']}, "
+                    f"errors={values['errors']}"
+                )
+            if len(ordered) > 25:
+                output.append(f"\n({len(ordered) - 25} autres métriques masquées)")
+        else:
+            output.append("\nAucune durée mesurée pour le moment.")
+
+        output.append(
+            "\nLes compteurs et percentiles sont cumulés depuis le démarrage; "
+            "les percentiles utilisent les échantillons récents."
+        )
+        for txt in goutils.split_txt("\n".join(output), MAX_MSG_SIZE):
+            await ctx.send(txt)
+
     ##############################################################
     # Command: cmd
     # Parameters: ctx (objet Contexte), arg (string)
