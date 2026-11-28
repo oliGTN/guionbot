@@ -33,6 +33,7 @@ import go
 import goutils
 import player_cache
 import golog
+import performance_monitor
 import connect_gsheets
 import connect_mysql
 import bot_command_ownership
@@ -10023,6 +10024,7 @@ async def main():
     # Initialize MySQL async connection pool
     golog.log("INFO", "Initializing MySQL async pool...")
     await connect_mysql.init_async_pool()
+    performance_monitor.start_monitoring()
 
     # Ensure the shared lease table exists in both production and test mode.
     await bot_command_ownership.initialize()
