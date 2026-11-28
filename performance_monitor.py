@@ -70,6 +70,7 @@ async def _event_loop_watch(interval=0.25):
         await asyncio.sleep(interval)
         now = loop.time()
         lag = max(0.0, now - expected)
+        set_gauge('asyncio_task_count', len(asyncio.all_tasks()))
         _event_loop_lag.append(lag)
         set_gauge("event_loop_lag_ms", round(lag*1000, 2))
         expected = now + interval
