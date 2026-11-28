@@ -16,6 +16,7 @@ def wc_ljust(text, length):
     return text + ' ' * max(0, length - wcswidth(text))
 
 import golog
+import performance_monitor
 import data
 
 mysql_db = None
@@ -109,14 +110,21 @@ async def adb_connect():
     if _async_pool is None:
         await init_async_pool()
 
+    wait_started = time.perf_counter()
     connection = await _async_pool.get()
+    wait_seconds = time.perf_counter() - wait_started
+    performance_monitor.record_duration("mysql.pool_wait", wait_seconds)
+    performance_monitor.set_gauge("mysql_pool_available", _async_pool.qsize())
+    performance_monitor.set_gauge("mysql_pool_capacity", _async_pool.maxsize)
 
     # A pooled connection can have been closed by MariaDB while it was idle
     # (for example after wait_timeout). Validate it before handing it to a
     # caller. reconnect=True lets Connector/Python repair a stale TCP
     # connection without forcing every DB operation to handle 2055/2006.
     try:
+        ping_started = time.perf_counter()
         await connection.ping(reconnect=True, attempts=1)
+        performance_monitor.record_duration('mysql.connection_ping', time.perf_counter() - ping_started)
     except Exception as error:
         golog.log(
             "ERR",
@@ -162,6 +170,7 @@ async def release_async_connection(connection):
             pass
 
         await _async_pool.put(connection)
+        performance_monitor.set_gauge("mysql_pool_available", _async_pool.qsize())
     except Exception as error:
         # If the connection cannot be returned, close it and create a
         # replacement so the pool does not permanently lose a slot.
