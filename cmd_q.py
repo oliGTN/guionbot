@@ -11,6 +11,8 @@ import config
 from discord.ext import commands
 from discord import app_commands, Interaction
 import golog
+import time
+import performance_monitor
 import emojis
 
 from discord_interactions import (
@@ -47,6 +49,8 @@ async def add_command_to_queue(ctx_interaction):
 
     # Add command to queue
     command_queue.append(ctx_interaction)
+    performance_monitor.set_gauge('command_queue_size', len(command_queue))
+    queue_started = time.perf_counter()
 
     #Loop to wait that the queue is ready
     pos_cmd = command_queue.index(ctx_interaction)
@@ -55,12 +59,15 @@ async def add_command_to_queue(ctx_interaction):
         await asyncio.sleep(5)
         pos_cmd = command_queue.index(ctx_interaction)
 
+    performance_monitor.record_duration('command_queue_wait', time.perf_counter() - queue_started)
+    performance_monitor.set_gauge('command_queue_size', len(command_queue))
     return 0, resp_msg
 
 def remove_command_from_queue(ctx_interaction):
     global command_queue
     while ctx_interaction in command_queue:
         command_queue.remove(ctx_interaction)
+    performance_monitor.set_gauge('command_queue_size', len(command_queue))
 
 def display_command_queue():
     output_txt = ""
