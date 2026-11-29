@@ -127,6 +127,23 @@ async def command_ownership_check(ctx):
 # Global prefix-command check: covers commands invoked normally and via reactions.
 bot.add_check(command_ownership_check)
 
+# Performance monitoring for prefix commands: measures command execution, including errors.
+async def _performance_command_before(ctx):
+    ctx._performance_command_started = time.perf_counter()
+
+async def _performance_command_after(ctx):
+    started = getattr(ctx, "_performance_command_started", None)
+    if started is not None:
+        performance_monitor.record_duration(
+            "discord.command." + (ctx.command.qualified_name if ctx.command else "unknown"),
+            time.perf_counter() - started,
+        )
+        ctx._performance_command_started = None
+
+bot.before_invoke(_performance_command_before)
+bot.after_invoke(_performance_command_after)
+
+
 list_tw_opponent_msgIDs: list[tuple[User, list[tuple[Message, list[int]]]]] = []
 
 dict_platoons_previously_done = {} #Empy set
@@ -2960,6 +2977,13 @@ async def store_wookiebot_raid_estimates(message):
 ##############################################################
 @bot.event
 async def on_command_error(ctx, error):
+    started = getattr(ctx, "_performance_command_started", None)
+    if started is not None:
+        performance_monitor.record_duration(
+            "discord.command." + (ctx.command.qualified_name if ctx.command else "unknown"),
+            time.perf_counter() - started, error=True,
+        )
+        ctx._performance_command_started = None
     if isinstance(error, AdminCommandOwnedElsewhere):
         # Another bot instance owns this admin user's commands. Stay silent:
         # do not react or send a message; the owning instance handles the event.
