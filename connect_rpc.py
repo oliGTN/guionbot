@@ -11,6 +11,35 @@ import asyncio
 import aiohttp
 import random
 import traceback
+import performance_monitor
+
+# Trace RPC requests to the local RPC server. Metrics capture request-to-response-headers.
+async def _rpc_trace_start(session, trace_ctx, params):
+    trace_ctx.started = time.perf_counter()
+    trace_ctx.metric_name = "rpc." + str(params.url.path).strip("/").replace("/", "_")[:60]
+
+async def _rpc_trace_end(session, trace_ctx, params):
+    started = getattr(trace_ctx, "started", None)
+    if started is not None:
+        performance_monitor.record_duration(
+            getattr(trace_ctx, "metric_name", "rpc.unknown"),
+            time.perf_counter() - started,
+            error=params.response.status >= 400,
+        )
+
+async def _rpc_trace_error(session, trace_ctx, params):
+    started = getattr(trace_ctx, "started", None)
+    if started is not None:
+        performance_monitor.record_duration(
+            getattr(trace_ctx, "metric_name", "rpc.unknown"),
+            time.perf_counter() - started, error=True,
+        )
+
+_rpc_trace_config = aiohttp.TraceConfig()
+_rpc_trace_config.on_request_start.append(_rpc_trace_start)
+_rpc_trace_config.on_request_end.append(_rpc_trace_end)
+_rpc_trace_config.on_request_exception.append(_rpc_trace_error)
+
 
 import emojis
 import golog
@@ -256,7 +285,7 @@ async def _auth_rpc_call(rpc_path, params):
     url = "http://localhost:8000/" + rpc_path
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", rpc_path + " status=" + str(resp.status))
                 response_text = await resp.text()
@@ -297,7 +326,7 @@ async def send_ea_otc(txt_allyCode, otc):
     params = {"allyCode": txt_allyCode, "otc": otc}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "auth_ea_otc status="+str(resp.status))
                 if resp.status==200:
@@ -330,7 +359,7 @@ async def get_guild_data_from_ac(
     timing_start = time.perf_counter()
     golog.log("INFO", "stage=guild_rpc_request_start url=%s" % url)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("INFO", "stage=guild_rpc_response_headers seconds=%.3f status=%s" % (time.perf_counter() - timing_start, resp.status))
                 golog.log("DBG", "POST guild status="+str(resp.status))
@@ -396,7 +425,7 @@ async def get_TBmapstats_data(guild_id, force_update, allyCode=None):
               "retryAuth":retryAuth}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "POST TBmapstats status="+str(resp.status))
                 if resp.status==200:
@@ -619,7 +648,7 @@ async def get_event_data(dict_guild, event_types, force_update, allyCode=None, s
     # TB / TW / CHAT are independent, so execute them concurrently.
     # ------------------------------------------------------------
 
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
 
         tasks = []
 
@@ -1017,7 +1046,7 @@ async def get_extguild_data_from_id(guild_id, use_cache_data, category="FULL"):
     params = {"guild_id": guild_id, "category": category}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "getextguild status="+str(resp.status))
                 if resp.status==200:
@@ -1051,7 +1080,7 @@ async def get_extplayer_data(ac_or_id, category="FULL"):
     }
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "extplayer status="+str(resp.status))
                 if resp.status==200:
@@ -1086,7 +1115,7 @@ async def get_player_initialdata(ac, use_cache_data=False, category="FULL"):
               "category": category}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "initialdata status="+str(resp.status))
                 if resp.status==200:
@@ -1135,7 +1164,7 @@ async def get_player_data(txt_allyCode, use_cache_data):
     try:
         rpc_start = time.perf_counter()
         golog.log("INFO", "stage=player_rpc_request_start url=%s" % url)
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("INFO", "stage=player_rpc_response_headers seconds=%.3f status=%s" % (time.perf_counter() - rpc_start, resp.status))
                 golog.log("DBG", "player status="+str(resp.status))
@@ -1188,7 +1217,7 @@ async def join_tw(guild_id):
     params = {"allyCode": bot_allyCode}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "POST joinTW status="+str(resp.status))
                 if resp.status==200:
@@ -3701,7 +3730,7 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
               "unit_ids": list_unit_ids}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "POST deployTB status="+str(resp.status))
                 if resp.status==200:
@@ -3855,7 +3884,7 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
             params["datacron_id"] = team["datacron_id"]
 
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
                 async with session.post("http://localhost:8000/deployTW", data=json_dumps(params)) as resp:
                     golog.log("DBG", "POST deployTW status=" + str(resp.status))
                     if resp.status == 200:
@@ -4067,7 +4096,7 @@ async def platoon_tb(
     golog.log("DBG", "POST "+url+" "+str(params))
     if not disable_rpc_call:
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
                 async with session.post(url, data=req_data) as resp:
                     golog.log("DBG", "POST platoonsTB status="+str(resp.status))
                     if resp.status != 200:
@@ -4102,7 +4131,7 @@ async def update_K1_players():
     params = {"ga_rank": "KYBER1"}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "gacleaderboard status="+str(resp.status))
                 if resp.status==200:
@@ -4141,7 +4170,7 @@ async def get_coliseum_guild_status(guild_id, force_update=0, allyCode=None):
               "retryAuth": retryAuth}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "guildcoliseum status="+str(resp.status))
                 if resp.status==200:
@@ -4346,7 +4375,7 @@ async def update_unit_mods(unit_id, equipped_mods, unequipped_mods, txt_allyCode
               "unequipped_mods": unequipped_mods}
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "updateMods status="+str(resp.status))
                 if resp.status==200:
@@ -4494,7 +4523,7 @@ async def generic_rpc_call(
     url = "http://localhost:8000/"+rpc_path
     req_data = json_dumps(params)
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("INFO", rpc_path+" status="+str(resp.status))
                 if resp.status==200:
