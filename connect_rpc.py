@@ -2201,22 +2201,21 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
                 # the closure is not done yet
                 golog.log("INFO", "Close TB "+latest_tb_id+" for guild "+guild_id)
 
-                #Save guild file
+                # Save the last in-memory guild snapshot when available.
                 if guild_id in prev_dict_guild:
                     guild_filename = "EVENTS/"+guild_id+"_"+latest_tb_id+"_guild.json"
-                    if guild_id in prev_dict_guild:
-                        fjson = open(guild_filename, 'w')
-                        fjson.write(json_dumps(prev_dict_guild[guild_id], indent=4))
-                        fjson.close()
+                    fjson = open(guild_filename, 'w')
+                    fjson.write(json_dumps(prev_dict_guild[guild_id], indent=4))
+                    fjson.close()
 
-                    mapstats_filename = "EVENTS/"+guild_id+"_"+latest_tb_id+"_mapstats.json"
-                    # Mapstats are persisted during the TB. Keep this fallback for
-                    # snapshots held in memory by older/long-running bot processes.
-                    if not os.path.exists(mapstats_filename) \
-                    and guild_id in prev_mapstats and prev_mapstats[guild_id]:
-                        fjson = open(mapstats_filename, 'w')
-                        fjson.write(json_dumps(prev_mapstats[guild_id], indent=4))
-                        fjson.close()
+                # Mapstats are persisted during the TB. Keep this fallback for
+                # snapshots held in memory by older/long-running bot processes.
+                mapstats_filename = "EVENTS/"+guild_id+"_"+latest_tb_id+"_mapstats.json"
+                if not os.path.exists(mapstats_filename) \
+                and guild_id in prev_mapstats and prev_mapstats[guild_id]:
+                    fjson = open(mapstats_filename, 'w')
+                    fjson.write(json_dumps(prev_mapstats[guild_id], indent=4))
+                    fjson.close()
 
                 # Get TB summary stats
                 err_code, csv, image = await go.print_tb_strike_stats(
