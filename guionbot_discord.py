@@ -1607,6 +1607,7 @@ async def check_and_deploy_platoons(guild_id, tbChannel_id, echostation_id,
     list_info_txt = []
     list_bot_txt = []
     required_bot_deployments = {} #key=platoon_name / value=[perso1, perso2...]
+    displayed_player_lines = 0
     for missing_platoon in sorted(list_missing_platoons, key=lambda x: (x["platoon"][:4], 
                                                                         str(x["player_name"]), 
                                                                         x["platoon"])):
@@ -1688,6 +1689,7 @@ async def check_and_deploy_platoons(guild_id, tbChannel_id, echostation_id,
 
         if not bot_line:
             full_txt += line_txt
+            displayed_player_lines += 1
 
     # Read recon platoon strategies from tb_strategy for the active TB round.
     # A missing strategy row or NULL value means FULL (no preload).
@@ -1748,6 +1750,9 @@ async def check_and_deploy_platoons(guild_id, tbChannel_id, echostation_id,
             full_txt += line_txt+"\n"
         else:
             return ec, et
+
+    if display_mentions and displayed_player_lines == 0:
+        return 0, ""
 
     if len(list_missing_platoons)>0 or len(list_err)>0:
         for err in sorted(set(list_err)):
@@ -9842,6 +9847,8 @@ async def run_scheduled_deployments(guild_id, output_channel, tag_officers=True)
         await output_channel.send(ret_txt)
         return
     lines = ret_data["lines_player"]
+    if not lines:
+        return
     end_time = ret_data["round_endTime"]
     dict_players_by_IG = (await get_mysql.load_config_players(guild_id=guild_id))[0]
     expire_time_txt = datetime.datetime.fromtimestamp(
