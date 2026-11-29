@@ -2210,7 +2210,10 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
                         fjson.close()
 
                     mapstats_filename = "EVENTS/"+guild_id+"_"+latest_tb_id+"_mapstats.json"
-                    if guild_id in prev_mapstats:
+                    # Mapstats are persisted during the TB. Keep this fallback for
+                    # snapshots held in memory by older/long-running bot processes.
+                    if not os.path.exists(mapstats_filename) \
+                    and guild_id in prev_mapstats and prev_mapstats[guild_id]:
                         fjson = open(mapstats_filename, 'w')
                         fjson.write(json_dumps(prev_mapstats[guild_id], indent=4))
                         fjson.close()
@@ -2333,6 +2336,16 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
     # We may start doing estimations for the ongoing round
     #
     ###########################################
+
+    # Persist non-empty mapstats under the current TB instance ID on every
+    # active-TB update. This survives bot restarts and gives the closure path
+    # the final snapshot even when its in-memory cache has been lost.
+    if simulated_tb is None and prev_round is None and mapstats:
+        mapstats_filename = "EVENTS/"+guild_id+"_"+battle_id+"_mapstats.json"
+        tmp_filename = mapstats_filename + ".tmp"
+        with open(tmp_filename, 'w') as fjson:
+            fjson.write(json_dumps(mapstats, indent=4))
+        os.replace(tmp_filename, mapstats_filename)
 
     prev_dict_guild[guild_id] = dict_guild
     prev_mapstats[guild_id] = mapstats
