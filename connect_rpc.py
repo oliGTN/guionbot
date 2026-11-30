@@ -3784,7 +3784,7 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
 
     # transform list of defId (LOBOT) into unit id (dkh65_TR-CxrT5jk547)
     #ext player is enough to get unit IDs
-    err_code, err_txt, dict_player = await get_extplayer_data(txt_allyCode)
+    err_code, err_txt, dict_player = await get_extplayer_data(txt_allyCode, "ROSTER")
     golog.log("INFO", "stage=player_data_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - player_start, time.perf_counter() - timing_start))
     if err_code != 0:
         golog.log("ERR", err_txt)
@@ -3799,7 +3799,9 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
 
     guild_start = time.perf_counter()
     golog.log("INFO", "stage=guild_data_start")
-    err_code, err_txt, dict_guild = await get_guild_data_from_ac(txt_allyCode, False)
+    err_code, err_txt, dict_guild = await get_guild_data_from_ac(
+        txt_allyCode, False, category="TW_COMMAND"
+    )
     golog.log("INFO", "stage=guild_data_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - guild_start, time.perf_counter() - timing_start))
     if err_code != 0:
         golog.log("ERR", err_txt)
