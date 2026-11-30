@@ -2,66 +2,72 @@
 # Source --> https://realpython.com/how-to-make-a-discord-bot-python/
 # CERTIFICATE_VERIFY_FAILED --> https://github.com/Rapptz/discord.py/issues/4159
 
-import os
-import sys
-import aiohttp
+# Standard library
 import asyncio
-import time
 import datetime
-from pytz import timezone
-import locale
 import difflib
+import locale
+import os
 import re
-import discord
-from discord.ext import tasks, commands
-from discord import User, Activity, ActivityType, Intents, File, DMChannel, MessageReference, Message
-from discord import errors as discorderrors
-from discord import app_commands
-from io import BytesIO
-import requests
+import sys
+import time
 import traceback
-from texttable import Texttable
-import zipfile
-from typing import List
-from json import dumps as json_dumps, load as json_load, loads as json_loads
-import threading
 import urllib
+import zipfile
 
-import config
+from io import BytesIO
+from json import dumps as json_dumps, load as json_load, loads as json_loads
+
+# Third-party libraries
+import aiohttp
+import discord
+import requests
+
+from discord import Activity, ActivityType, DMChannel, File, Intents, Message, MessageReference, User
+from discord import app_commands
+from discord import errors as discorderrors
+from discord.ext import commands, tasks
+from pytz import timezone
+from texttable import Texttable
+
+# GuionBot modules
+import bot_command_ownership
 import bot_commands
-import go
-import goutils
-import player_cache
-import golog
-import performance_monitor
+import config
 import connect_gsheets
 import connect_mysql
-import bot_command_ownership
+import connect_rpc
+import data
+import emojis
 import get_mysql
-import update_mysql
+import go
+import golog
+import goutils
+import manage_events
+import manage_mods
+import player_cache
+import performance_monitor
+import portraits
+import register
 import shard_mysql
 import statq
-import connect_rpc
-import portraits
-import data
-import manage_mods
+import update_mysql
+
+# GuionBot helpers
+from cmd_q import (
+    add_command_to_queue,
+    display_command_queue,
+    islocked_bot,
+    lock_bot,
+    remove_command_from_queue,
+    unlock_bot,
+)
 from discord_interactions import (
     finish_cancelable_progress,
     start_cancelable_progress,
 )
-import manage_events
-import emojis
-import register
-from semaphores import acquire_sem, release_sem, list_semaphores
-from cmd_q import (
-    lock_bot,
-    unlock_bot,
-    islocked_bot,
-    add_command_to_queue,
-    remove_command_from_queue,
-    display_command_queue,
-)
-from swgoh_mod_optimizer_fast import profile_from_my_progress, optimize_mods_from_profile
+from semaphores import acquire_sem, list_semaphores, release_sem
+from swgoh_mod_optimizer_fast import optimize_mods_from_profile, profile_from_my_progress
 
 # Generic configuration
 TOKEN = config.DISCORD_BOT_TOKEN
@@ -72,6 +78,8 @@ MAX_MSG_SIZE = 1900 #keep some margin for extra formating characters
 bot_test_mode = False
 bot_background_tasks = True
 bot_on_message = True
+
+## Shared runtime state
 
 #Global variables that may change during execution
 first_bot_loop_5minutes = True
@@ -3042,6 +3050,8 @@ async def on_user_update(before, after):
 #          in test mode, only the admins are allowed to launch commands
 # Output: True/False
 ##############################################################
+## Command checks
+
 def admin_command(ctx):
     return str(ctx.author.id) in config.GO_ADMIN_IDS.split(' ')
 
@@ -3091,6 +3101,8 @@ async def officer_command(ctx):
 ##############################################################
 # Description: contains all background tasks
 ##############################################################
+## Loop Cogs
+
 class Loop60secsCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -3223,6 +3235,8 @@ class Loop60minutes(commands.Cog):
 # Class: AdminCog
 # Description: contains all admin commands
 ##############################################################
+## Command Cogs
+
 class AdminCog(commands.Cog, name="Commandes pour les admins"):
     def __init__(self, bot):
         self.bot = bot
@@ -9842,6 +9856,8 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
 ##############################################################
 # Daily scheduled guild events
 ##############################################################
+## Scheduled guild events
+
 async def run_scheduled_platoons(guild_id, output_channel):
     ec, et, bot_infos = await get_mysql.get_warbot_info_from_guild(guild_id)
     if ec != 0:
@@ -10063,6 +10079,8 @@ class ScheduledGuildEventsCog(commands.Cog):
 ##############################################################
 # MAIN EXECUTION
 ##############################################################
+## Startup and shutdown
+
 async def main():
     global bot_test_mode
     global bot_background_tasks
