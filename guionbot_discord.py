@@ -9876,6 +9876,8 @@ async def run_scheduled_platoons(guild_id, output_channel):
         None, None, True, filter_zones=[],
         connected_allyCode=bot_infos["allyCode"]
     )
+    if ec == 1 and ret_txt == "Aucune BT en cours":
+        return
     if ec != 0:
         await output_channel.send("ERR: " + ret_txt)
         return
@@ -9892,6 +9894,8 @@ async def run_scheduled_deployments(guild_id, output_channel, tag_officers=True)
         guild_id, 0, ignored_allyCodes=[], allyCode=bot_infos["allyCode"]
     )
     if err_code != 0:
+        if ret_txt == "Aucune BT en cours":
+            return
         await output_channel.send(ret_txt)
         return
     lines = ret_data["lines_player"]
