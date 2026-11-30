@@ -4996,6 +4996,7 @@ class ModsCog(commands.GroupCog, name="mods"):
     async def apply_conf(self, interaction: discord.Interaction,
                          conf_name: str,
                          simulation: bool=False):
+        performance_started = time.perf_counter()
         sem_acquired = False
         try:
             # Add command to queue, check if bot is locked, check queue size
@@ -5092,6 +5093,11 @@ class ModsCog(commands.GroupCog, name="mods"):
             if not await finish_cancelable_progress(interaction, error_message):
                 await interaction.edit_original_response(content=error_message)
         finally:
+            performance_monitor.record_duration(
+                "discord.command.mods.applique-conf",
+                time.perf_counter() - performance_started,
+                error=bool(sys.exc_info()[0]),
+            )
             if sem_acquired:
                 await release_sem(txt_allyCode)
 
