@@ -220,9 +220,9 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     golog.log(
         "INFO",
         "stage=mods_prepare_complete seconds=%.3f"
-    application_started = time.perf_counter()
         % (time.perf_counter() - preparation_start)
     )
+    application_started = time.perf_counter()
 
     #Get the free space in mod inventory
     initial_inventory = len(initialdata["inventory"]["unequippedMod"])
@@ -533,7 +533,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     
     if measure_config_application and interaction is not None:
         performance_monitor.record_mod_application(
-            time.perf_counter() - application_started, mod_add_count, simulation=is_simu
+            time.perf_counter() - application_started, unit_count, simulation=is_simu
         )
 
     return ret_code, ret_txt, {
