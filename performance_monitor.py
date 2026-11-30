@@ -30,6 +30,19 @@ def record_duration(name, seconds, error=False):
         m["errors"] += 1
 
 
+def record_mod_application(seconds, moved_mods, simulation=False):
+    """Record mod application duration and actual moved-mod volume."""
+    prefix = "mods.applique-conf.application"
+    mode = "simulation" if simulation else "real"
+    record_duration(prefix + "." + mode, seconds)
+    bucket = (0 if moved_mods == 0 else 1 if moved_mods <= 5 else
+              6 if moved_mods <= 20 else 21 if moved_mods <= 50 else
+              51 if moved_mods <= 100 else 101)
+    record_duration(prefix + "." + mode + ".mods_" + str(bucket), seconds)
+    if moved_mods > 0:
+        record_duration(prefix + "." + mode + ".seconds_per_mod", seconds / moved_mods)
+
+
 def set_gauge(name, value):
     if isinstance(name, str) and len(name) <= 80:
         _gauges[name] = value
