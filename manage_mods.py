@@ -141,7 +141,8 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                                 initialdata=None,
                                 initial_message=None,
                                 progress=None,
-                                update_acknowledgement=True):
+                                update_acknowledgement=True,
+                                measure_config_application=False):
 
     golog.log("INFO", "START allyCode="+allyCode)
 
@@ -530,7 +531,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     else:
         cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
     
-    if interaction is not None:
+    if measure_config_application and interaction is not None:
         performance_monitor.record_mod_application(
             time.perf_counter() - application_started, mod_add_count, simulation=is_simu
         )
@@ -799,7 +800,8 @@ async def apply_config_allocations(config_name, txt_allyCode, is_simu, interacti
         return 1, t, {}
 
     return await apply_mod_allocations(mod_allocations, txt_allyCode, is_simu,
-                                       interaction=interaction, progress=progress)
+                                       interaction=interaction, progress=progress,
+                                       measure_config_application=True)
 
 ########################################
 async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_initialdata=False):
