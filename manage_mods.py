@@ -15,6 +15,7 @@ import copy #deepcopy
 import requests
 import time
 import asyncio
+import performance_monitor
 from asyncio import sleep as asyncio_sleep
 
 import go
@@ -218,6 +219,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     golog.log(
         "INFO",
         "stage=mods_prepare_complete seconds=%.3f"
+    application_started = time.perf_counter()
         % (time.perf_counter() - preparation_start)
     )
 
@@ -528,6 +530,11 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     else:
         cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
     
+    if interaction is not None:
+        performance_monitor.record_mod_application(
+            time.perf_counter() - application_started, mod_add_count, simulation=is_simu
+        )
+
     return ret_code, ret_txt, {
         "cost": cost_txt,
         "missing": missing_mods,
