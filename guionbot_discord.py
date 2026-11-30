@@ -4798,6 +4798,7 @@ class ModsCog(commands.GroupCog, name="mods"):
                 await release_sem(txt_allyCode)
 
         except Exception as e:
+            performance_error = True
             golog.log("ERR", traceback.format_exc())
             error_message = emojis.redcross + " erreur inconnue"
             if not await finish_cancelable_progress(interaction, error_message):
@@ -4997,6 +4998,7 @@ class ModsCog(commands.GroupCog, name="mods"):
                          conf_name: str,
                          simulation: bool=False):
         performance_started = time.perf_counter()
+        performance_error = False
         sem_acquired = False
         try:
             # Add command to queue, check if bot is locked, check queue size
@@ -5096,7 +5098,7 @@ class ModsCog(commands.GroupCog, name="mods"):
             performance_monitor.record_duration(
                 "discord.command.mods.applique-conf",
                 time.perf_counter() - performance_started,
-                error=bool(sys.exc_info()[0]),
+                error=performance_error,
             )
             if sem_acquired:
                 await release_sem(txt_allyCode)
