@@ -1482,6 +1482,8 @@ async def check_and_deploy_platoons(guild_id, tbChannel_id, echostation_id,
 
     #Read actual platoons in game
     err_code, err_txt, ret_data = await connect_rpc.get_actual_tb_platoons(guild_id, 0, allyCode=connected_allyCode)
+    if err_code != 0:
+        return err_code, err_txt
     tbs_round = ret_data["round"]
     dict_platoons_done = ret_data["platoons"]
     list_open_territories = ret_data["open_territories"]
