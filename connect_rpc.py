@@ -1838,7 +1838,7 @@ async def tag_tb_undeployed_players(guild_id, force_update, allyCode=None,
                                           ignored_allyCodes=ignored_allyCodes,
                                           allyCode=allyCode)
     if ec!=0:
-        return 1, et, None
+        return ec, et, None
 
     dict_phase = tb_data["phase"]
     dict_strike_zones = tb_data["strike_zones"]
@@ -2327,7 +2327,7 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
                 await manage_events.create_event("tb_end", guild_id, latest_tb_id)
 
 
-        return 1, "No TB on-going", {"tb_summary": tb_summary}
+        return 2, "No TB on-going", {"tb_summary": tb_summary}
 
     ###########################################
     #
