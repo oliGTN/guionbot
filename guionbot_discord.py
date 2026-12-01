@@ -92,16 +92,17 @@ latestGamedataVersion = ""
 # Description: the bot client, enabling basic bot and slash commands
 ##############################################################
 class MyCommandTree(app_commands.CommandTree):
-    async def _call(self, interaction: discord.Interaction, command: app_commands.Command):
+    async def _call(self, interaction: discord.Interaction):
         started = time.perf_counter()
         failed = False
+        command = getattr(interaction, "command", None)
         try:
-            return await super()._call(interaction, command)
+            return await super()._call(interaction)
         except Exception:
             failed = True
             raise
         finally:
-            command_name = getattr(command, "qualified_name", None) or getattr(command, "name", "unknown")
+            command_name = getattr(command, "qualified_name", None) or getattr(command, "name", None) or "unknown"
             performance_monitor.record_duration(
                 "discord.slash." + command_name.replace(" ", ".")[:60],
                 time.perf_counter() - started,
