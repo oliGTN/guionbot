@@ -2494,7 +2494,7 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         list_open_zones = my_list_open_zones
 
     if len(list_open_zones)==0:
-        return 1, "No TB on-going", None
+        return 3, "No open territory", None
 
     total_players_guild = dict_phase["TotalPlayers"]
 
