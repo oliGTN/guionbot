@@ -546,15 +546,20 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     }
 
 async def create_mod_config(conf_name, txt_allyCode, list_character_alias):
-    dict_unitsList = godata.get("unitsList_dict.json")
-
-    #Get game mod data
-    mod_list = godata.get("modList_dict.json")
-
     # Get player data
     e, t, dict_player = await go.load_player(txt_allyCode, 1, False)
     if e != 0:
         return 1, "ERR: "+t
+
+    return await create_mod_config_from_dict_player(conf_name, dict_player, list_character_alias)
+
+async def create_mod_config_from_dict_player(conf_name, dict_player, list_character_alias):
+    txt_allyCode = str(dict_player["allyCode"])
+
+    dict_unitsList = godata.get("unitsList_dict.json")
+
+    #Get game mod data
+    mod_list = godata.get("modList_dict.json")
 
     #Manage request for all characters
     if 'all' in [x.lower() for x in list_character_alias]:
