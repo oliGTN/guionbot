@@ -9895,7 +9895,7 @@ async def run_scheduled_platoons(guild_id, output_channel):
         None, None, True, filter_zones=[],
         connected_allyCode=bot_infos["allyCode"]
     )
-    if ec == 2:
+    if ec in (2, 3):
         return
     if ec != 0:
         await output_channel.send("ERR: " + ret_txt)
