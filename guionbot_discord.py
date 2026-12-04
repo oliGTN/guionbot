@@ -9913,7 +9913,7 @@ async def run_scheduled_deployments(guild_id, output_channel, tag_officers=True)
         guild_id, 0, ignored_allyCodes=[], allyCode=bot_infos["allyCode"]
     )
     if err_code != 0:
-        if err_code == 2:
+        if err_code in (2, 3):
             return
         await output_channel.send(ret_txt)
         return
