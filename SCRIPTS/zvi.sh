@@ -15,6 +15,13 @@ if [ "$#" -ne 1 ]; then
     exit 1
 fi
 
+# jq is required to format the JSON for editing and compact it on save.
+if ! command -v jq >/dev/null 2>&1; then
+    echo "ERROR: jq is required but is not installed."
+    echo "Install it with: sudo apt update && sudo apt install jq"
+    exit 1
+fi
+
 arg="$1"
 
 # Resolve the input path.
@@ -57,8 +64,12 @@ fi
 
 dir=$(dirname "$source")
 work=$(mktemp "$dir/.zvi.XXXXXX") || exit 1
-packed=$(mktemp "$dir/.zvi.XXXXXX.gz") || {
+formatted=$(mktemp "$dir/.zvi.pretty.XXXXXX") || {
     rm -f "$work"
+    exit 1
+}
+packed=$(mktemp "$dir/.zvi.XXXXXX.gz") || {
+    rm -f "$work" "$formatted"
     exit 1
 }
 
@@ -66,7 +77,7 @@ packed=$(mktemp "$dir/.zvi.XXXXXX.gz") || {
 keep_work=1
 
 cleanup() {
-    rm -f "$packed"
+    rm -f "$packed" "$formatted"
     if [ "$keep_work" -eq 0 ]; then
         rm -f "$work"
     else
@@ -93,6 +104,16 @@ case "$source" in
         ;;
 esac
 
+# Pretty-print the JSON before opening the editor.
+if ! jq '.' "$work" > "$formatted"; then
+    echo "ERROR: Source file does not contain valid JSON."
+    exit 1
+fi
+if ! mv -f -- "$formatted" "$work"; then
+    echo "ERROR: Cannot prepare formatted JSON for editing."
+    exit 1
+fi
+
 # Open the file in the selected editor.
 editor="${VISUAL:-${EDITOR:-vi}}"
 $editor "$work"
@@ -104,14 +125,14 @@ if [ "$editor_status" -ne 0 ]; then
 fi
 
 # Validate JSON before replacing anything.
-if ! python3 -m json.tool "$work" > /dev/null; then
+if ! jq empty "$work"; then
     echo "ERROR: Invalid JSON. Original cache was not changed."
     exit 1
 fi
 
-# Compress into a temporary file.
-if ! gzip -c "$work" > "$packed"; then
-    echo "ERROR: Compression failed. Original cache was not changed."
+# Compact and compress into a temporary file.
+if ! jq -c '.' "$work" | gzip -c > "$packed"; then
+    echo "ERROR: JSON compaction or compression failed. Original cache was not changed."
     exit 1
 fi
 
