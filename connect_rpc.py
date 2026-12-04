@@ -1251,7 +1251,7 @@ async def get_platoon_actual_strategy(guild_id, force_update, allyCode=None):
 
     if err_code != 0:
         golog.log("ERR", err_txt)
-        return '', None, None
+        return err_code, err_txt, None
 
     err_code, err_txt, ret_data = await get_platoon_actual_strategy_from_dict(dict_guild)
     return err_code, err_txt, ret_data
@@ -1451,7 +1451,7 @@ async def get_actual_tb_platoons_from_dict(dict_guild):
                                 dict_platoons[platoon_name][unit_name].append('')
 
     if open_zone_count == 0:
-        return 1, "No open territory", {}
+        return 3, "No open territory", {}
 
     return 0, "", {"tb_id": tb_id,
                    "round": active_round,
