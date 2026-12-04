@@ -374,7 +374,19 @@ async def get_guild_data_from_ac(
                 elif resp.status==401:
                     return 401, "authentication failed", None
                 else:
-                    return 1, "Cannot get guild data from RPC", None
+                    try:
+                        error_json = await resp.json(content_type=None)
+                    except (ValueError, aiohttp.ContentTypeError):
+                        error_json = {}
+                    error_txt = error_json.get("err_txt") if isinstance(error_json, dict) else None
+                    if not error_txt:
+                        if resp.status == 504:
+                            error_txt = "Délai dépassé lors de la communication avec le serveur SWGOH (timeout)."
+                        elif resp.status == 502:
+                            error_txt = "Erreur de communication avec le serveur SWGOH (passerelle)."
+                        else:
+                            error_txt = "Erreur HTTP " + str(resp.status) + " du serveur RPC."
+                    return 1, error_txt + " Merci de ré-essayer.", None
 
     except asyncio.exceptions.TimeoutError as e:
         golog.log("ERR", "stage=guild_rpc_timeout seconds=%.3f error=%s" % (time.perf_counter() - timing_start, str(e)))
@@ -4546,7 +4558,20 @@ async def generic_rpc_call(
                 elif rpc_path in rpc_call_errcodes and resp.status in rpc_call_errcodes[rpc_path]:
                     return (1, rpc_call_errcodes[rpc_path][resp.status]) + ((None,) if return_data else ())
                 else:
-                    return (1, "Erreur durant la requête "+rpc_path+" - code "+str(resp.status)) + ((None,) if return_data else ())
+                    try:
+                        error_json = await resp.json(content_type=None)
+                    except (ValueError, aiohttp.ContentTypeError):
+                        error_json = {}
+                    error_txt = error_json.get("err_txt") if isinstance(error_json, dict) else None
+                    if not error_txt:
+                        if resp.status == 504:
+                            error_txt = "Délai dépassé lors de la communication avec le serveur SWGOH (timeout)."
+                        elif resp.status == 502:
+                            error_txt = "Erreur de communication avec le serveur SWGOH (passerelle)."
+                        else:
+                            error_txt = "Erreur HTTP " + str(resp.status) + " du serveur RPC."
+                    result = (1, error_txt + " Merci de ré-essayer.")
+                    return result + ((None,) if return_data else ())
 
     except asyncio.exceptions.TimeoutError as e:
         return (1, "Timeout lors de la requete RPC, merci de ré-essayer") + ((None,) if return_data else ())
