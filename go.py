@@ -290,7 +290,7 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True):
 
                 unit_id = unit["definitionId"].split(':')[0]
                 if unit_id in dict_eraUnits:
-                    unit["eraLevel"] = dict_eraUnits[unit_id]["eraLevel"]
+                    unit["eraLevel"] = dict_eraUnits[unit_id].get("eraLevel", 0)
 
 
             #Add statistics
