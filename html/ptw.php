@@ -828,15 +828,47 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
            not the portraits, so mobile layouts never widen the page/card. */
         .tw-team-slider {
             display: block;
+            position: relative;
             width: 100%;
             min-width: 0;
             max-width: 100%;
             box-sizing: border-box;
-            overflow-x: auto;
+            overflow-x: auto !important;
             overflow-y: hidden;
             -webkit-overflow-scrolling: touch;
             overscroll-behavior-x: contain;
+            touch-action: pan-x pan-y;
             scrollbar-width: thin;
+        }
+
+        /* Give the scrollport a genuinely wider child. Without an explicit
+           max-content width, flex/grid sizing can make the row fit the card
+           and leave nothing for the browser to scroll. */
+        .tw-team-slider > .tw-team-portraits,
+        .tw-team-slider > .tw-import-team-row,
+        .tw-team-slider > .tw-selected-team {
+            display: flex;
+            width: max-content !important;
+            min-width: max-content;
+            max-width: none !important;
+        }
+
+        .tw-team-slider > .tw-import-team-row > .tw-team-portraits {
+            width: max-content !important;
+            min-width: max-content;
+            flex: 0 0 auto;
+        }
+
+        /* Keep the scrollports within their respective cards on narrow screens. */
+        #tw-import-teams,
+        #tw-import-tab,
+        #tw-create-tab,
+        #create-team,
+        #tw-team-form,
+        .tw-unit-picker {
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
         }
 
         .tw-team {
