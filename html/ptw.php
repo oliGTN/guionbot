@@ -809,12 +809,37 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
             gap: 1.25rem;
         }
 
-        .tw-zone,
+        .tw-zone {
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+        }
+
+        /* Each team owns its horizontal scroll area. Constrain the wrapper,
+           not the portraits, so mobile layouts never widen the page/card. */
         .tw-team-slider {
+            display: block;
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
             overflow-x: auto;
             overflow-y: hidden;
-            max-width: 100%;
             -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+        }
+
+        .tw-team {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+
+        .tw-unit-picker,
+        .tw-unit-picker > div {
+            min-width: 0;
+            max-width: 100%;
         }
 
         .tw-zone-header {
@@ -1198,6 +1223,7 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 
 <?php foreach ($zone_squads as $squad): ?>
                         <div class="tw-team">
+                            <div class="tw-team-slider">
                             <div class="tw-team-portraits">
 <?php
 foreach ($squad['cells'] as $unit) {
@@ -1230,6 +1256,7 @@ foreach ($squad['cells'] as $unit) {
 <?php if (!empty($squad['datacron'])): ?>
                                 <?php display_datacron($squad['datacron'], $datacron_icons, $dict_categories, $dict_abilities, $FRE_FR, true); ?>
 <?php endif; ?>
+                            </div>
                             </div>
                         </div>
 <?php endforeach; ?>
