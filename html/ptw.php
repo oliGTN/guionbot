@@ -1751,7 +1751,6 @@ if (zoneSelect) {
                     selectedUnits.push(unit.id);
                     renderSelected();
                     renderResults();
-                    unitSearch.focus();
                 });
                 unitResults.appendChild(button);
             });
@@ -1969,7 +1968,6 @@ if (zoneSelect) {
         renderProposedTeams();
         refreshImportTeamAvailability();
         document.getElementById('tw-create-tab-button').click();
-        unitSearch.focus();
     }
 
     function createProposedTeam() {
@@ -2172,7 +2170,6 @@ if (zoneSelect) {
                 updateDatacrons();
                 refreshImportTeamAvailability();
                 document.getElementById('tw-create-tab-button').click();
-                unitSearch.focus();
                 return;
             }
 
