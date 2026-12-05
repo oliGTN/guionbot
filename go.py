@@ -2501,10 +2501,7 @@ async def get_gp_distribution(txt_allyCode):
 async def get_gac_distribution(txt_allyCode):
     #Load or update data for the guild
     #use only the guild data from the API
-    err_code, err_txt, dict_guild = await load_guild(
-        txt_allyCode, True, True,
-        max_parallel_player_loads=max_parallel_player_loads
-    )
+    err_code, err_txt, dict_guild = await load_guild(txt_allyCode, True, True)
     if err_code != 0:
         return 1, "ERR: cannot get guild data from RPC", None
 
@@ -3428,7 +3425,10 @@ async def tag_players_with_character(txt_allyCode, list_list_characters, guild_i
     dict_unitsList = godata.get("unitsList_dict.json")
     dict_capas = godata.get("unit_capa_list.json")
 
-    err_code, err_txt, dict_guild = await load_guild(txt_allyCode, True, True)
+    err_code, err_txt, dict_guild = await load_guild(
+        txt_allyCode, True, True,
+        max_parallel_player_loads=max_parallel_player_loads
+    )
     if err_code != 0:
         return 1, 'ERR: guilde non trouvée pour code allié ' + txt_allyCode, None
 
