@@ -1708,6 +1708,18 @@ if (zoneSelect) {
 
     }
 
+    function scrollSelectedTeamToEnd() {
+        const slider = document.querySelector('#tw-create-tab .tw-team-slider');
+        if (!slider) return;
+
+        requestAnimationFrame(() => {
+            slider.scrollTo({
+                left: slider.scrollWidth,
+                behavior: 'smooth'
+            });
+        });
+    }
+
     function renderResults() {
         const fleet = fleetZone();
         const max = fleet ? 8 : 5;
@@ -1750,6 +1762,7 @@ if (zoneSelect) {
                     if (fleet && selectedUnits.length > 0 && unit.isCapital) return;
                     selectedUnits.push(unit.id);
                     renderSelected();
+                    scrollSelectedTeamToEnd();
                     renderResults();
                 });
                 unitResults.appendChild(button);
@@ -1793,6 +1806,7 @@ if (zoneSelect) {
                 datacronIdInput.value = card.dataset.datacronId;
                 selectedDatacronHtml = '';
                 renderSelected();
+                scrollSelectedTeamToEnd();
                 updateDatacrons();
             });
         });
