@@ -202,6 +202,8 @@ function display_datacron($datacron, $icons, $categories, $abilities, $loc, $sma
             $ability_loc_name = $abilities[$abilityId]['descKey'];
             $ability_text_empty = $loc[$ability_loc_name];
             $ability_text = str_replace('{0}', $target_name, $ability_text_empty);
+            // Keep intentional line breaks, but remove empty lines inside one level description.
+            $ability_text = preg_replace('/(?:\r\n|\r|\n){2,}/', "\n", $ability_text);
             $img_title .= ($img_title !== '' ? "\n\n" : '') . $ability_text;
         }
     }
