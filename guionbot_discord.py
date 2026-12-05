@@ -7540,7 +7540,7 @@ class OfficerCog(commands.Cog, name="Commandes pour les officiers"):
             with_mentions = False
             for arg in args:
                 if arg.startswith('<#') or arg.startswith('https://discord.com/channels/'):
-                    if not officer_command(ctx):
+                    if not await officer_command(ctx):
                         await ctx.send("ERR: l'envoi des résultats dans un autre channel est réservé aux officiers")
                         await ctx.message.add_reaction(emojis.redcross)
                         return
@@ -9429,7 +9429,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         with_mentions = False
         for arg in args:
             if arg.startswith('<#') or arg.startswith('https://discord.com/channels/'):
-                if not officer_command(ctx):
+                if not await officer_command(ctx):
                     await ctx.send("ERR: l'envoi des résultats dans un autre channel est réservé aux officiers")
                     await ctx.message.add_reaction(emojis.redcross)
                     return
