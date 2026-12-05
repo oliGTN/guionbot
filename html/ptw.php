@@ -806,13 +806,18 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
         .tw-inline-select select { width: auto; max-width: 100%; }
         .tw-zone-teams {
             display: grid;
+            grid-template-columns: minmax(0, 1fr);
             gap: 1.25rem;
+            min-width: 0;
+            width: 100%;
         }
 
         .tw-zone {
             width: 100%;
             min-width: 0;
+            max-width: 100%;
             box-sizing: border-box;
+            overflow: hidden;
         }
 
         /* Each team owns its horizontal scroll area. Constrain the wrapper,
@@ -823,10 +828,11 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
             min-width: 0;
             max-width: 100%;
             box-sizing: border-box;
-            overflow-x: auto;
+            overflow-x: scroll;
             overflow-y: hidden;
             -webkit-overflow-scrolling: touch;
             overscroll-behavior-x: contain;
+            scrollbar-width: thin;
         }
 
         .tw-team {
@@ -838,8 +844,10 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 
         .tw-unit-picker,
         .tw-unit-picker > div {
+            width: 100%;
             min-width: 0;
             max-width: 100%;
+            box-sizing: border-box;
         }
 
         .tw-zone-header {
