@@ -817,7 +817,11 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
             min-width: 0;
             max-width: 100%;
             box-sizing: border-box;
-            overflow: hidden;
+            overflow-x: auto;
+            overflow-y: hidden;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+            scrollbar-width: thin;
         }
 
         /* Each team owns its horizontal scroll area. Constrain the wrapper,
@@ -828,7 +832,7 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
             min-width: 0;
             max-width: 100%;
             box-sizing: border-box;
-            overflow-x: scroll;
+            overflow-x: auto;
             overflow-y: hidden;
             -webkit-overflow-scrolling: touch;
             overscroll-behavior-x: contain;
