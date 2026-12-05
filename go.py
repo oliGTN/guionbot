@@ -356,7 +356,7 @@ async def load_guild(txt_allyCode, load_players, cmd_request,
                      ctx_interaction=None,
                      load_rosters=True,
                      force_update=False,
-                     max_parallel_player_loads=1):
+                     max_parallel_player_loads=3):
     # Get DB stored guild for the player
     query = "SELECT id FROM guilds "
     query+= "JOIN players ON players.guildName = guilds.name "
@@ -388,7 +388,7 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                              ctx_interaction=None,
                              load_rosters=True,
                              force_update=False,
-                             max_parallel_player_loads=1):
+                             max_parallel_player_loads=3):
     #Get RPC guild data
     golog.log('DBG', 'Requesting RPC data for guild ' + guild_id)
     ec, et, dict_guild = await connect_rpc.get_extguild_data_from_id(
@@ -3420,15 +3420,11 @@ def develop_teams(dict_teams):
 async def tag_players_with_character(txt_allyCode, list_list_characters, guild_id=None,
                                      tw_mode=False, tb_mode=False, with_mentions=False, 
                                      exclude_attacked_leaders=[],
-                                     connected_allyCode=None,
-                                     max_parallel_player_loads=1):
+                                     connected_allyCode=None):
     dict_unitsList = godata.get("unitsList_dict.json")
     dict_capas = godata.get("unit_capa_list.json")
 
-    err_code, err_txt, dict_guild = await load_guild(
-        txt_allyCode, True, True,
-        max_parallel_player_loads=max_parallel_player_loads
-    )
+    err_code, err_txt, dict_guild = await load_guild(txt_allyCode, True, True)
     if err_code != 0:
         return 1, 'ERR: guilde non trouvée pour code allié ' + txt_allyCode, None
 
