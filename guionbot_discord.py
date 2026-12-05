@@ -7642,7 +7642,8 @@ class OfficerCog(commands.Cog, name="Commandes pour les officiers"):
                                                         guild_id, tw_mode, tb_mode,
                                                         with_mentions, 
                                                         exclude_attacked_leaders=exclude_attacked_leaders,
-                                                        connected_allyCode=connected_allyCode)
+                                                        connected_allyCode=connected_allyCode,
+                                                        max_parallel_player_loads=3)
 
                 if err != 0:
                     await ctx.send(errtxt)
