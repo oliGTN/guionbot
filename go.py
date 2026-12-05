@@ -355,7 +355,8 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True):
 async def load_guild(txt_allyCode, load_players, cmd_request, 
                      ctx_interaction=None,
                      load_rosters=True,
-                     force_update=False):
+                     force_update=False,
+                     max_parallel_player_loads=1):
     # Get DB stored guild for the player
     query = "SELECT id FROM guilds "
     query+= "JOIN players ON players.guildName = guilds.name "
@@ -380,12 +381,14 @@ async def load_guild(txt_allyCode, load_players, cmd_request,
     return await load_guild_from_id(guild_id, load_players, cmd_request, 
                                     ctx_interaction=ctx_interaction,
                                     load_rosters=load_rosters,
-                                    force_update=force_update)
+                                    force_update=force_update,
+                                    max_parallel_player_loads=max_parallel_player_loads)
 
 async def load_guild_from_id(guild_id, load_players, cmd_request,
                              ctx_interaction=None,
                              load_rosters=True,
-                             force_update=False):
+                             force_update=False,
+                             max_parallel_player_loads=1):
     #Get RPC guild data
     golog.log('DBG', 'Requesting RPC data for guild ' + guild_id)
     ec, et, dict_guild = await connect_rpc.get_extguild_data_from_id(
@@ -572,27 +575,76 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                     refresh_still_needed = len(list_playerId_to_update) > 0
 
                 if refresh_still_needed:
-                    i_player = 0
-                    prev_display_time = 0
                     total_players = len(list_playerId_to_update)
-                    for playerId in list_playerId_to_update:
-                        i_player += 1
-                        golog.log("INFO", guild_name+" player #"+str(i_player))
+                    if max_parallel_player_loads <= 1:
+                        i_player = 0
+                        prev_display_time = 0
+                        for playerId in list_playerId_to_update:
+                            i_player += 1
+                            golog.log("INFO", guild_name+" player #"+str(i_player))
 
-                        e, t, d = await load_player(str(playerId), 0, False, load_roster=load_rosters)
-                        golog.log("DBG", "after load_player...")
+                            e, t, d = await load_player(str(playerId), 0, False, load_roster=load_rosters)
+                            golog.log("DBG", "after load_player...")
 
-                        #update status to user
-                        if ctx_interaction is not None:
-                            if (time.time() - prev_display_time) > 10:
-                                await bot_commands.command_ok(
-                                    ctx_interaction[0], ctx_interaction[1],
-                                    "chargement du joueur "+str(i_player)+"/"+str(total_players)+"...",
-                                    intermediate=True
+                            #update status to user
+                            if ctx_interaction is not None:
+                                if (time.time() - prev_display_time) > 10:
+                                    await bot_commands.command_ok(
+                                        ctx_interaction[0], ctx_interaction[1],
+                                        "chargement du joueur "+str(i_player)+"/"+str(total_players)+"...",
+                                        intermediate=True
+                                    )
+                                    prev_display_time = time.time()
+
+                            await asyncio.sleep(1)
+                    else:
+                        # Keep player refreshes bounded: each task performs its
+                        # own RPC, cache and DB update, while the guild semaphore
+                        # still limits the number of guilds being refreshed.
+                        next_player_index = 0
+                        i_player = 0
+                        prev_display_time = 0
+                        progress_lock = asyncio.Lock()
+
+                        async def load_next_player():
+                            nonlocal next_player_index, i_player, prev_display_time
+                            while True:
+                                async with progress_lock:
+                                    if next_player_index >= total_players:
+                                        return
+                                    playerId = list_playerId_to_update[next_player_index]
+                                    next_player_index += 1
+                                    i_player += 1
+                                    player_number = i_player
+
+                                golog.log("INFO", guild_name+" player #"+str(player_number))
+                                e, t, d = await load_player(
+                                    str(playerId), 0, False,
+                                    load_roster=load_rosters
                                 )
-                                prev_display_time = time.time()
+                                golog.log("DBG", "after load_player...")
 
-                        await asyncio.sleep(1)
+                                # Keep progress updates serialized and rate-limited.
+                                if ctx_interaction is not None:
+                                    async with progress_lock:
+                                        if (time.time() - prev_display_time) > 10:
+                                            await bot_commands.command_ok(
+                                                ctx_interaction[0], ctx_interaction[1],
+                                                "chargement du joueur "+str(i_player)+"/"+str(total_players)+"...",
+                                                intermediate=True
+                                            )
+                                            prev_display_time = time.time()
+
+                                await asyncio.sleep(1)
+
+                        workers = [
+                            asyncio.create_task(load_next_player())
+                            for _ in range(min(max_parallel_player_loads, total_players))
+                        ]
+                        results = await asyncio.gather(*workers, return_exceptions=True)
+                        for result in results:
+                            if isinstance(result, BaseException):
+                                raise result
                 else:
                     golog.log("INFO", "Guild "+guild_name+" was refreshed by another process while waiting; skipping duplicate player load.")
 
@@ -2449,7 +2501,10 @@ async def get_gp_distribution(txt_allyCode):
 async def get_gac_distribution(txt_allyCode):
     #Load or update data for the guild
     #use only the guild data from the API
-    err_code, err_txt, dict_guild = await load_guild(txt_allyCode, True, True)
+    err_code, err_txt, dict_guild = await load_guild(
+        txt_allyCode, True, True,
+        max_parallel_player_loads=max_parallel_player_loads
+    )
     if err_code != 0:
         return 1, "ERR: cannot get guild data from RPC", None
 
@@ -3368,7 +3423,8 @@ def develop_teams(dict_teams):
 async def tag_players_with_character(txt_allyCode, list_list_characters, guild_id=None,
                                      tw_mode=False, tb_mode=False, with_mentions=False, 
                                      exclude_attacked_leaders=[],
-                                     connected_allyCode=None):
+                                     connected_allyCode=None,
+                                     max_parallel_player_loads=1):
     dict_unitsList = godata.get("unitsList_dict.json")
     dict_capas = godata.get("unit_capa_list.json")
 
