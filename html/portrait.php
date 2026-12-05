@@ -202,7 +202,7 @@ function display_datacron($datacron, $icons, $categories, $abilities, $loc, $sma
             $ability_loc_name = $abilities[$abilityId]['descKey'];
             $ability_text_empty = $loc[$ability_loc_name];
             $ability_text = str_replace('{0}', $target_name, $ability_text_empty);
-            $img_title = $img_title.'&#013;&#013;'.$ability_text;
+            $img_title .= ($img_title !== '' ? "\n\n" : '') . $ability_text;
         }
     }
 
@@ -246,7 +246,7 @@ function display_datacron($datacron, $icons, $categories, $abilities, $loc, $sma
     $size_class = $small ? ' datacron-display-small' : '';
     echo "<div class='datacron-display" . $size_class . "'>";
     echo "<div class='datacron-art'>";
-    echo "<img class='datacron-background' src='" . $escape($background) . "' alt='' title=\"".$img_title."\">";
+    echo "<img class='datacron-background' src='" . $escape($background) . "' alt='' title=\"" . $escape($img_title) . "\">";
 
     if ($icon !== null) {
         echo "<div class='datacron-level-icon " . $escape($icon_type) . "'>";
