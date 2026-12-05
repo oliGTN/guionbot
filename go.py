@@ -630,7 +630,7 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                                         if (time.time() - prev_display_time) > 10:
                                             await bot_commands.command_ok(
                                                 ctx_interaction[0], ctx_interaction[1],
-                                                "chargement du joueur "+str(i_player)+"/"+str(total_players)+"...",
+                                                "chargement du joueur "+str(player_number)+"/"+str(total_players)+"...",
                                                 intermediate=True
                                             )
                                             prev_display_time = time.time()
