@@ -491,6 +491,7 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
                 ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
                 ?>
                 <div class="tw-team">
+                    <div class="tw-team-slider">
                     <div class="tw-import-team-row">
                         <div class="tw-team-portraits">
                             <?php foreach ($importTeam['unitData'] as $unitIndex => $importUnit): ?>
@@ -507,6 +508,7 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
                             <button type="button" class="tw-add-team tw-import-add" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add</button>
                             <button type="button" class="tw-add-team tw-import-add tw-import-add-in-zone" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <?php echo htmlspecialchars($importTeam['zone'], ENT_QUOTES, 'UTF-8'); ?></button>
                         </div>
+                    </div>
                     </div>
                 </div>
             <?php endforeach; ?>
@@ -807,8 +809,12 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
             gap: 1.25rem;
         }
 
-        .tw-zone {
+        .tw-zone,
+        .tw-team-slider {
             overflow-x: auto;
+            overflow-y: hidden;
+            max-width: 100%;
+            -webkit-overflow-scrolling: touch;
         }
 
         .tw-zone-header {
@@ -1258,10 +1264,12 @@ foreach ($squad['cells'] as $unit) {
                         <div class="tw-unit-picker">
                             <div>
                                 <b>Selected units</b>
+                                <div class="tw-team-slider">
                                 <div id="tw-selected-team" class="tw-selected-team">
                                     <div id="tw-selected-units" class="tw-selected-units"></div>
                                     <div id="tw-selected-datacron" class="tw-selected-datacron"></div>
                                     <button type="button" id="tw-create-team" class="tw-add-team">Add</button>
+                                </div>
                                 </div>
                             </div>
                             <div>
