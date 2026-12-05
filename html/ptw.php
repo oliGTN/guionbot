@@ -1213,6 +1213,30 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
             color: #b00020;
             font-weight: bold;
         }
+        .tw-datacron-touch-tooltip {
+            position: fixed;
+            z-index: 20000;
+            display: none;
+            max-width: min(90vw, 420px);
+            max-height: 45vh;
+            overflow-y: auto;
+            padding: 0.7rem 0.85rem;
+            border-radius: 6px;
+            background: rgba(25, 25, 25, 0.96);
+            color: #fff;
+            box-shadow: 0 3px 14px rgba(0, 0, 0, 0.4);
+            font-size: 0.9rem;
+            line-height: 1.35;
+            white-space: pre-line;
+            pointer-events: none;
+        }
+
+        .datacron-display img.datacron-background {
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
     </style>
 <style>
 .tw-push-modal{display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:20px}
@@ -2182,6 +2206,94 @@ if (zoneSelect) {
     renderProposedTeams();
     refreshImportTeamAvailability();
 }
+</script>
+<script>
+(() => {
+    // Mobile browsers normally show the image context menu on a long press.
+    // Replace it for datacrons with the same ability text used by the desktop
+    // image title tooltip.
+    let pressTimer = null;
+    let activePointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let touchTooltip = null;
+    let hideTimer = null;
+
+    function getTooltip() {
+        if (!touchTooltip) {
+            touchTooltip = document.createElement('div');
+            touchTooltip.className = 'tw-datacron-touch-tooltip';
+            touchTooltip.setAttribute('role', 'tooltip');
+            document.body.appendChild(touchTooltip);
+        }
+        return touchTooltip;
+    }
+
+    function hideTooltip() {
+        if (touchTooltip) touchTooltip.style.display = 'none';
+        if (hideTimer) {
+            clearTimeout(hideTimer);
+            hideTimer = null;
+        }
+    }
+
+    function showTooltip(target, x, y) {
+        const content = target.getAttribute('title');
+        if (!content || !content.trim()) return;
+        const tooltip = getTooltip();
+        tooltip.textContent = content.replace(/&#013;/g, '\n');
+        tooltip.style.display = 'block';
+        const margin = 10;
+        const rect = tooltip.getBoundingClientRect();
+        const left = Math.max(margin, Math.min(x - rect.width / 2, window.innerWidth - rect.width - margin));
+        let top = y - rect.height - 16;
+        if (top < margin) top = Math.min(y + 18, window.innerHeight - rect.height - margin);
+        tooltip.style.left = left + 'px';
+        tooltip.style.top = Math.max(margin, top) + 'px';
+        hideTimer = setTimeout(hideTooltip, 6000);
+    }
+
+    document.addEventListener('pointerdown', (event) => {
+        const image = event.target.closest('.datacron-display img.datacron-background');
+        if (!image || event.pointerType !== 'touch') {
+            hideTooltip();
+            return;
+        }
+        activePointerId = event.pointerId;
+        startX = event.clientX;
+        startY = event.clientY;
+        clearTimeout(pressTimer);
+        pressTimer = setTimeout(() => {
+            showTooltip(image, startX, startY);
+            pressTimer = null;
+        }, 500);
+    }, { passive: true });
+
+    document.addEventListener('pointermove', (event) => {
+        if (pressTimer === null || event.pointerId !== activePointerId) return;
+        if (Math.hypot(event.clientX - startX, event.clientY - startY) > 12) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+        }
+    }, { passive: true });
+
+    function cancelPress(event) {
+        if (event && activePointerId !== null && event.pointerId !== activePointerId) return;
+        if (pressTimer !== null) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+        }
+        activePointerId = null;
+    }
+    document.addEventListener('pointerup', cancelPress, { passive: true });
+    document.addEventListener('pointercancel', cancelPress, { passive: true });
+
+    document.addEventListener('contextmenu', (event) => {
+        if (event.target.closest('.datacron-display img.datacron-background')) {
+            event.preventDefault();
+        }
+    });
+})();
 </script>
 <div id="tw-push-progress-modal" class="tw-push-modal" role="dialog" aria-modal="true" aria-hidden="true">
 <div class="tw-push-modal-content"><h3>Deploying TW teams</h3><p id="tw-push-progress-message">Preparing deployment...</p>
