@@ -935,6 +935,9 @@ async def update_tb_round(guild_id, tb_id, tb_round, dict_phase, dict_zones, dic
     db_data = await get_value_async(query)
 
     if db_data==None:
+        #############################################
+        # Creation of the TB
+        #############################################
         tb_ts = int(tb_id.split(":")[1][1:-3])
         tb_date = datetime.datetime.fromtimestamp(tb_ts).strftime("%Y/%m/%d %H:%M:%S")
         query = "INSERT INTO tb_history(tb_id, tb_name, "\
@@ -951,6 +954,22 @@ async def update_tb_round(guild_id, tb_id, tb_round, dict_phase, dict_zones, dic
                 "AND guild_id='"+guild_id+"' "
         golog.log("DBG", query)
         tb_db_id = str(await get_value_async(query))
+
+        #############################################
+        # Delete all platoon allocations
+        #############################################
+        query = "DELETE FROM platoon_allocations " \
+               +"WHERE config_id IN ( " \
+               +"     SELECT id FROM platoon_config WHERE guild_id = '"+guild_id+"' \
+               +")"
+        golog.log("DBG", query)
+        await simple_execute_async(query)
+
+        query = "DELETE FROM platoon_config WHERE guild_id = '"+guild_id+"'"
+        golog.log("DBG", query)
+        await simple_execute_async(query)
+
+
     else:
         tb_db_id = str(db_data)
         query = "UPDATE tb_history "\
@@ -1723,39 +1742,26 @@ async def import_rotecodex_tb_platoons(plan_data, filename):
         await connection.start_transaction()
         cursor = await connection.cursor()
 
-        if phase == 1:
-            await cursor.execute(
-                """
-                DELETE FROM platoon_allocations
-                WHERE config_id IN (
-                    SELECT id FROM platoon_config WHERE guild_id = %s
-                )
-                """,
-                (guild_id,)
-            )
-            await cursor.execute(
-                "DELETE FROM platoon_config WHERE guild_id = %s",
-                (guild_id,)
-            )
-        else:
-            await cursor.execute(
-                """
-                DELETE FROM platoon_allocations
-                WHERE config_id IN (
-                    SELECT id FROM platoon_config
-                    WHERE guild_id = %s AND tb_name = 'ROTE' AND phases = %s
-                )
-                """,
-                (guild_id, str(phase))
-            )
-            await cursor.execute(
-                """
-                DELETE FROM platoon_config
+        # delete allocations from same phase if existing
+        await cursor.execute(
+            """
+            DELETE FROM platoon_allocations
+            WHERE config_id IN (
+                SELECT id FROM platoon_config
                 WHERE guild_id = %s AND tb_name = 'ROTE' AND phases = %s
-                """,
-                (guild_id, str(phase))
             )
+            """,
+            (guild_id, str(phase))
+        )
+        await cursor.execute(
+            """
+            DELETE FROM platoon_config
+            WHERE guild_id = %s AND tb_name = 'ROTE' AND phases = %s
+            """,
+            (guild_id, str(phase))
+        )
 
+        # Create NEW platoon config
         await cursor.execute(
             """
             INSERT INTO platoon_config (guild_id, tb_name, phases)
