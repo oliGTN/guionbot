@@ -4393,35 +4393,41 @@ async def get_raid_status(guild_id, target_percent, force_update, allyCode=None,
 
     return raid_id, expire_time, list_inactive_players, guild_score, potential_score, {"dict_guild": dict_guild}
 
-async def update_unit_mods(unit_id, equipped_mods, unequipped_mods, txt_allyCode):
+async def update_unit_mods(unit_id, equipped_mods, unequipped_mods, txt_allyCode, session=None):
     url = "http://localhost:8000/updateMods"
     params = {"allyCode": txt_allyCode,
               "unit_id": unit_id, # this the unit ID('sjhf56FTFt'), not the definition ID ('ACKBAR')
               "equipped_mods": equipped_mods,
               "unequipped_mods": unequipped_mods}
     req_data = json_dumps(params)
+
+    async def _send_update(client):
+        async with client.post(url, data=req_data) as resp:
+            golog.log("DBG", "updateMods status="+str(resp.status))
+            if resp.status == 200:
+                return 0, await resp.json()
+            if resp.status == 201:
+                return 1, "ERR: il faut au moins un mod à ajouter ou à supprimer"
+            return 1, "ERR during RPC updateMods - code "+str(resp.status)
+
     try:
-        async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
-            async with session.post(url, data=req_data) as resp:
-                golog.log("DBG", "updateMods status="+str(resp.status))
-                if resp.status==200:
-                    resp_json = await(resp.json())
+        if session is None:
+            async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as client:
+                result, payload = await _send_update(client)
+        else:
+            result, payload = await _send_update(session)
 
-                elif resp.status==201:
-                    return 1, "ERR: il faut au moins un mod à ajouter ou à supprimer"
-                else:
-                    return 1, "ERR during RPC updateMods - code "+str(resp.status)
-
-    except asyncio.exceptions.TimeoutError as e:
+    except asyncio.exceptions.TimeoutError:
         return 1, "Timeout lors de la requete RPC, merci de ré-essayer"
-    except aiohttp.client_exceptions.ServerDisconnectedError as e:
+    except aiohttp.client_exceptions.ServerDisconnectedError:
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer"
-    except aiohttp.client_exceptions.ClientConnectorError as e:
+    except aiohttp.client_exceptions.ClientConnectorError:
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer"
 
-    if "err_code" in resp_json:
-        return resp_json["err_code"], resp_json["err_txt"]
-
+    if result != 0:
+        return result, payload
+    if "err_code" in payload:
+        return payload["err_code"], payload["err_txt"]
     return 0, ""
 
 async def reveal_stat_mods(list_mods, txt_allyCode):
