@@ -543,7 +543,13 @@ async def bot_loop_60minutes(bot):
             await send_alert_to_admins(None, err_txt)
 
     except Exception as e:
-        golog.log("ERR", traceback.format_exc())
+        # on_command_error runs after the command callback has unwound, so
+        # format_exc() often returns "NoneType: None" here. Use the exception
+        # passed by discord.py to retain the actual command traceback.
+        error_traceback = "".join(traceback.format_exception(
+            type(error), error, error.__traceback__
+        ))
+        golog.log("ERR", error_traceback)
         if not bot_test_mode:
             await send_alert_to_admins(None, "["+guild_id+"] Exception in bot_loop_60minutes:"+str(sys.exc_info()[0]))
 
