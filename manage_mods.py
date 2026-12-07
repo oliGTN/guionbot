@@ -631,17 +631,13 @@ async def create_mod_config_from_dict_player(conf_name, dict_player, list_charac
         if not "equippedStatMod" in unit:
             continue
 
-        unit_mod_count = 0
+        config_unit_count += 1
         for mod in unit["equippedStatMod"]:
             mod_id = mod["id"]
             mod_defId = mod["definitionId"]
             mod_slot = mod_list[mod_defId]["slot"]
             mod_rarity = mod_list[mod_defId]["rarity"]
             config_rows.append((config_id, unit_id, mod_id, mod_slot, mod_rarity))
-            unit_mod_count += 1
-
-        if unit_mod_count:
-            config_unit_count += 1
 
     config_mod_count = len(config_rows)
     if config_rows:
