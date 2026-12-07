@@ -1,3 +1,4 @@
+import aiohttp
 ##########################################################
 # This code takes as input the HTML from <div class="mods-list">
 # extracted from mod optimizer (chrome, dev tab) in a file
@@ -262,252 +263,267 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 emojis.hourglass + " Préparation des déplacements...",
                 cancel_view)
 
-    while(len(mod_allocations)>0):
-        if cancel_event is not None and cancel_event.is_set():
-            await stop_cancelable_progress(
-                cancel_view, cancel_message,
-                final_content="⚠️ Opération annulée par l'utilisateur",
-                delete_message=False
-            )
-            return 2, "Opération interrompue par l'utilisateur", {
-                "cost": str(mod_add_count) + " mods déplacés, sur " + str(unit_count) + " persos",
-                "missing": missing_mods,
-                "forbidden": forbidden_mods,
-            }
-        #find best allocation (the one with most mods currently not allocated)
-        min_delta_inventory = 7 # worst case is 6 added to the inventory
-        best_a = None
-        count_no_move = 0
-        for a in mod_allocations:
+    rpc_session = aiohttp.ClientSession(trace_configs=[connect_rpc._rpc_trace_config]) if not is_simu else None
+    try:
+        while(len(mod_allocations)>0):
+            if cancel_event is not None and cancel_event.is_set():
+                await stop_cancelable_progress(
+                    cancel_view, cancel_message,
+                    final_content="⚠️ Opération annulée par l'utilisateur",
+                    delete_message=False
+                )
+                return 2, "Opération interrompue par l'utilisateur", {
+                    "cost": str(mod_add_count) + " mods déplacés, sur " + str(unit_count) + " persos",
+                    "missing": missing_mods,
+                    "forbidden": forbidden_mods,
+                }
+            #find best allocation (the one with most mods currently not allocated)
+            min_delta_inventory = 7 # worst case is 6 added to the inventory
+            best_a = None
+            count_no_move = 0
+            for a in mod_allocations:
+                target_char_defId = a["unit_id"]
+                target_char_id = dict_player["rosterUnit"][target_char_defId]["id"]
+                target_char_gear = dict_player["rosterUnit"][target_char_defId]["currentTier"]
+    
+                a_delta_inventory = 0
+                a_no_move = 0
+                for allocated_mod in a["mods"]:
+                    allocated_mod_id = allocated_mod["id"]
+                    mod_slot = allocated_mod["slot"]
+    
+                    if not allocated_mod_id in dict_player_mods:
+                        # This means that the conf is using a mod that the player does not have anymore
+                        # Add it to the list of warnings, and ignore it in the allocation
+                        if not target_char_defId in missing_mods:
+                            missing_mods[target_char_defId] = []
+                        missing_mods[target_char_defId] = list(set(missing_mods[target_char_defId]+[allocated_mod_id]))
+                        continue
+    
+                    allocated_mod_rarity = dict_player_mods[allocated_mod_id]["rarity"]
+    
+                    if allocated_mod_rarity>5 and target_char_gear<12:
+                        # not possible to allocate a gold mod on a char with gear<12
+                        # Add it to the list of warnings, and ignore it in the allocation
+                        if not target_char_defId in forbidden_mods:
+                            forbidden_mods[target_char_defId] = []
+                        forbidden_mods[target_char_defId] = list(set(forbidden_mods[target_char_defId]+[allocated_mod_id]))
+                        continue
+    
+                    if dict_player_mods[allocated_mod_id]["unit_id"] == target_char_defId:
+                        # The mod is already on the character
+                        a_no_move += 1
+                        continue
+                    elif dict_player_mods[allocated_mod_id]["unit_id"] == None:
+                        # The mod comes from the inventory, this is good
+                        a_delta_inventory -= 1
+    
+                    if "equippedStatMod" in dict_player["rosterUnit"][target_char_defId] \
+                       and mod_slot in dict_player["rosterUnit"][target_char_defId]["equippedStatMod"]:
+                        
+                        # there is a mod that is replaced. This mod goes back to the inventory,
+                        # this is not good
+                        a_delta_inventory += 1
+    
+                if a_no_move == len(a["mods"]):
+                    count_no_move += 1
+                elif a_delta_inventory < min_delta_inventory:
+                    min_delta_inventory = a_delta_inventory
+                    best_a = a
+    
+            if best_a ==None:
+                a = mod_allocations[0]
+            else:
+                a = best_a
+            golog.log("DBG", "len(mod_allocations): "+str(len(mod_allocations)))
+            golog.log("DBG", "best_a: "+str(best_a))
+    
+            #do the job with the allocation a
+            new_unit_count = unit_count
+            new_mod_add_count = mod_add_count
+            new_unequip_cost = unequip_cost
+    
+            # An allocation is something like
+            # "on the unit PRINCESSLEIA, we need to use mods ID1, ID2, ID3"
             target_char_defId = a["unit_id"]
             target_char_id = dict_player["rosterUnit"][target_char_defId]["id"]
+            target_char_level = dict_player["rosterUnit"][target_char_defId]["currentLevel"]
             target_char_gear = dict_player["rosterUnit"][target_char_defId]["currentTier"]
-
-            a_delta_inventory = 0
-            a_no_move = 0
+    
+            # Keep the existing five-second update threshold, but display the unit
+            # currently being processed rather than the previous completed one.
+            if (time.time() - prev_display_time) > 5:
+                new_msg_content = (
+                    emojis.hourglass + " Perso "
+                    + str(original_unit_count - len(mod_allocations) + 1) + "/"
+                    + str(original_unit_count) + ": " + target_char_defId
+                )
+                # The Annuler button is the only control shown with progress.
+                try:
+                    if cancel_message is not None:
+                        cancel_message = await update_cancelable_progress(cancel_message, new_msg_content, cancel_view)
+                    elif interaction is not None:
+                        await interaction.edit_original_response(content=new_msg_content)
+                    else:
+                        print(new_msg_content)
+                except Exception as e:
+                    golog.log(
+                        "WAR",
+                        "Unable to update discord msg: "
+                        + type(e).__name__ + ": " + repr(e)
+                        + " | content=" + new_msg_content
+                    )
+                prev_display_time = time.time()
+    
+            if target_char_level < 50:
+                cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
+                if cancel_view is not None or cancel_message is not None:
+                    await stop_cancelable_progress(cancel_view, cancel_message)
+                return 1, target_char_defId+" n'est pas au niveau 50 > pas possible de lui mettre des mods", {"cost": cost_txt, "missing": missing_mods, "forbidden": forbidden_mods}
+    
+            mods_to_add = [] # list of mod IDs to be added to this unit
+            mods_to_remove = [] # list of mod IDs to be removed from this unit
             for allocated_mod in a["mods"]:
                 allocated_mod_id = allocated_mod["id"]
                 mod_slot = allocated_mod["slot"]
-
-                if not allocated_mod_id in dict_player_mods:
+    
+                ####################
+                # add the new mode to mods_to_add, then add the existing to mods_to_remove
+    
+                # First check if the target unit does not already have it
+                # No need to move a mod if already in place
+    
+                # Look for the unit that has this mod
+                # If the mod is not equipped, unit=None
+    
+                if allocated_mod_id in dict_player_mods:
+                    current_mod_unit = dict_player_mods[allocated_mod_id]["unit_id"]
+                else:
                     # This means that the conf is using a mod that the player does not have anymore
-                    # Add it to the list of warnings, and ignore it in the allocation
-                    if not target_char_defId in missing_mods:
-                        missing_mods[target_char_defId] = []
-                    missing_mods[target_char_defId] = list(set(missing_mods[target_char_defId]+[allocated_mod_id]))
+                    # Already added to the list of warnings, still need to ignore it in the allocation
                     continue
-
+    
                 allocated_mod_rarity = dict_player_mods[allocated_mod_id]["rarity"]
-
                 if allocated_mod_rarity>5 and target_char_gear<12:
                     # not possible to allocate a gold mod on a char with gear<12
-                    # Add it to the list of warnings, and ignore it in the allocation
-                    if not target_char_defId in forbidden_mods:
-                        forbidden_mods[target_char_defId] = []
-                    forbidden_mods[target_char_defId] = list(set(forbidden_mods[target_char_defId]+[allocated_mod_id]))
+                    # Already added to the list of warnings, still need to ignore it in the allocation
                     continue
-
-                if dict_player_mods[allocated_mod_id]["unit_id"] == target_char_defId:
-                    # The mod is already on the character
-                    a_no_move += 1
-                    continue
-                elif dict_player_mods[allocated_mod_id]["unit_id"] == None:
-                    # The mod comes from the inventory, this is good
-                    a_delta_inventory -= 1
-
-                if "equippedStatMod" in dict_player["rosterUnit"][target_char_defId] \
-                   and mod_slot in dict_player["rosterUnit"][target_char_defId]["equippedStatMod"]:
-                    
-                    # there is a mod that is replaced. This mod goes back to the inventory,
-                    # this is not good
-                    a_delta_inventory += 1
-
-            if a_no_move == len(a["mods"]):
-                count_no_move += 1
-            elif a_delta_inventory < min_delta_inventory:
-                min_delta_inventory = a_delta_inventory
-                best_a = a
-
-        if best_a ==None:
-            a = mod_allocations[0]
-        else:
-            a = best_a
-        golog.log("DBG", "len(mod_allocations): "+str(len(mod_allocations)))
-        golog.log("DBG", "best_a: "+str(best_a))
-
-        #do the job with the allocation a
-        new_unit_count = unit_count
-        new_mod_add_count = mod_add_count
-        new_unequip_cost = unequip_cost
-
-        # An allocation is something like
-        # "on the unit PRINCESSLEIA, we need to use mods ID1, ID2, ID3"
-        target_char_defId = a["unit_id"]
-        target_char_id = dict_player["rosterUnit"][target_char_defId]["id"]
-        target_char_level = dict_player["rosterUnit"][target_char_defId]["currentLevel"]
-        target_char_gear = dict_player["rosterUnit"][target_char_defId]["currentTier"]
-
-        # Keep the existing five-second update threshold, but display the unit
-        # currently being processed rather than the previous completed one.
-        if (time.time() - prev_display_time) > 5:
-            new_msg_content = (
-                emojis.hourglass + " Perso "
-                + str(original_unit_count - len(mod_allocations) + 1) + "/"
-                + str(original_unit_count) + ": " + target_char_defId
-            )
-            # The Annuler button is the only control shown with progress.
-            try:
-                if cancel_message is not None:
-                    cancel_message = await update_cancelable_progress(cancel_message, new_msg_content, cancel_view)
-                elif interaction is not None:
-                    await interaction.edit_original_response(content=new_msg_content)
-                else:
-                    print(new_msg_content)
-            except Exception as e:
-                golog.log(
-                    "WAR",
-                    "Unable to update discord msg: "
-                    + type(e).__name__ + ": " + repr(e)
-                    + " | content=" + new_msg_content
-                )
-            prev_display_time = time.time()
-
-        if target_char_level < 50:
-            cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
-            if cancel_view is not None or cancel_message is not None:
-                await stop_cancelable_progress(cancel_view, cancel_message)
-            return 1, target_char_defId+" n'est pas au niveau 50 > pas possible de lui mettre des mods", {"cost": cost_txt, "missing": missing_mods, "forbidden": forbidden_mods}
-
-        mods_to_add = [] # list of mod IDs to be added to this unit
-        mods_to_remove = [] # list of mod IDs to be removed from this unit
-        for allocated_mod in a["mods"]:
-            allocated_mod_id = allocated_mod["id"]
-            mod_slot = allocated_mod["slot"]
-
-            ####################
-            # add the new mode to mods_to_add, then add the existing to mods_to_remove
-
-            # First check if the target unit does not already have it
-            # No need to move a mod if already in place
-
-            # Look for the unit that has this mod
-            # If the mod is not equipped, unit=None
-
-            if allocated_mod_id in dict_player_mods:
-                current_mod_unit = dict_player_mods[allocated_mod_id]["unit_id"]
-            else:
-                # This means that the conf is using a mod that the player does not have anymore
-                # Already added to the list of warnings, still need to ignore it in the allocation
-                continue
-
-            allocated_mod_rarity = dict_player_mods[allocated_mod_id]["rarity"]
-            if allocated_mod_rarity>5 and target_char_gear<12:
-                # not possible to allocate a gold mod on a char with gear<12
-                # Already added to the list of warnings, still need to ignore it in the allocation
-                continue
-
-            #print(target_char_defId)
-            #print(allocated_mod_id)
-            #print(current_mod_unit)
-            if current_mod_unit != target_char_defId:
-                # The mod is not already equipped
-
-                # If the unit has no mod at all, create its mod dictionary (empty)
-                if not "equippedStatMod" in dict_player["rosterUnit"][target_char_defId]:
-                    dict_player["rosterUnit"][target_char_defId]["equippedStatMod"] = {}
-
-                #Look for potential mod to be removed before adding the new one
-                if mod_slot in dict_player["rosterUnit"][target_char_defId]["equippedStatMod"]:
-                    previous_mod_id = dict_player["rosterUnit"][target_char_defId]["equippedStatMod"][mod_slot]
-                    previous_mod_rarity = dict_player_mods[previous_mod_id]["rarity"]
-
-                    mods_to_remove.append(previous_mod_id)
-                    dict_player_mods[previous_mod_id]["unit_id"] = None
-                    del dict_player["rosterUnit"][target_char_defId]["equippedStatMod"][mod_slot]
-                    dict_player_mods[previous_mod_id]["unit_id"] = None
-
-                    # add the cost of removing the mod in place on the unit
-                    #print("unequip from "+target_char_defId+": "+str(previous_mod_rarity))
-                    new_unequip_cost += unequip_cost_by_rarity[previous_mod_rarity]
-
-                #the allocated (new) mod has to be equipped on the target character
-                # and removed from previous unit
-                mods_to_add.append(allocated_mod_id)
-                prev_unit = dict_player_mods[allocated_mod_id]["unit_id"]
-                if prev_unit != None:
-                    # if the mod was equipped, remove it from the previous unit's dictionary
-                    del dict_player["rosterUnit"][prev_unit]["equippedStatMod"][mod_slot]
-
-                    # and add the cost of moving
-                    #print("unequip from "+prev_unit+": "+str(allocated_mod_rarity))
-                    new_unequip_cost += unequip_cost_by_rarity[allocated_mod_rarity]
-
-                dict_player_mods[allocated_mod_id]["unit_id"] = target_char_defId
-                dict_player["rosterUnit"][target_char_defId]["equippedStatMod"][mod_slot] = allocated_mod_id
-
-        if len(mods_to_add) > 0:
-            #write update request
-            mods_txt = ""
-            for id in mods_to_add:
-                mods_txt += " +"+id
-                new_mod_add_count += 1
-            for id in mods_to_remove:
-                mods_txt += " -"+id
-            golog.log("DBG", "updateMods "+allyCode+" "+target_char_id+mods_txt+" #"+target_char_defId)
-            new_unit_count += 1
-
-
-
-
-            # Track peak transient inventory in simulation and real application
-            # modes, so an inventory-full RPC error reports the required slots.
-            tmp_inventory = [id for id in dict_player_mods if dict_player_mods[id]["unit_id"]==None] + mods_to_add
-            golog.log("INFO", "Transitory inventory ("+allyCode+") during "+target_char_defId+": "+str(len(tmp_inventory)))
-            if len(tmp_inventory) > max_inventory:
-                max_inventory = len(tmp_inventory)
-
-            if not is_simu:
-                # If not simulation mode, send the request to RPC
-                ec, et = await connect_rpc.update_unit_mods(target_char_id, mods_to_add, mods_to_remove, allyCode)
-
-                if ec!=0:
+    
+                #print(target_char_defId)
+                #print(allocated_mod_id)
+                #print(current_mod_unit)
+                if current_mod_unit != target_char_defId:
+                    # The mod is not already equipped
+    
+                    # If the unit has no mod at all, create its mod dictionary (empty)
+                    if not "equippedStatMod" in dict_player["rosterUnit"][target_char_defId]:
+                        dict_player["rosterUnit"][target_char_defId]["equippedStatMod"] = {}
+    
+                    #Look for potential mod to be removed before adding the new one
+                    if mod_slot in dict_player["rosterUnit"][target_char_defId]["equippedStatMod"]:
+                        previous_mod_id = dict_player["rosterUnit"][target_char_defId]["equippedStatMod"][mod_slot]
+                        previous_mod_rarity = dict_player_mods[previous_mod_id]["rarity"]
+    
+                        mods_to_remove.append(previous_mod_id)
+                        dict_player_mods[previous_mod_id]["unit_id"] = None
+                        del dict_player["rosterUnit"][target_char_defId]["equippedStatMod"][mod_slot]
+                        dict_player_mods[previous_mod_id]["unit_id"] = None
+    
+                        # add the cost of removing the mod in place on the unit
+                        #print("unequip from "+target_char_defId+": "+str(previous_mod_rarity))
+                        new_unequip_cost += unequip_cost_by_rarity[previous_mod_rarity]
+    
+                    #the allocated (new) mod has to be equipped on the target character
+                    # and removed from previous unit
+                    mods_to_add.append(allocated_mod_id)
+                    prev_unit = dict_player_mods[allocated_mod_id]["unit_id"]
+                    if prev_unit != None:
+                        # if the mod was equipped, remove it from the previous unit's dictionary
+                        del dict_player["rosterUnit"][prev_unit]["equippedStatMod"][mod_slot]
+    
+                        # and add the cost of moving
+                        #print("unequip from "+prev_unit+": "+str(allocated_mod_rarity))
+                        new_unequip_cost += unequip_cost_by_rarity[allocated_mod_rarity]
+    
+                    dict_player_mods[allocated_mod_id]["unit_id"] = target_char_defId
+                    dict_player["rosterUnit"][target_char_defId]["equippedStatMod"][mod_slot] = allocated_mod_id
+    
+            if len(mods_to_add) > 0:
+                #write update request
+                mods_txt = ""
+                for id in mods_to_add:
+                    mods_txt += " +"+id
+                    new_mod_add_count += 1
+                for id in mods_to_remove:
+                    mods_txt += " -"+id
+                golog.log("DBG", "updateMods "+allyCode+" "+target_char_id+mods_txt+" #"+target_char_defId)
+                new_unit_count += 1
+    
+    
+    
+    
+                # Track peak transient inventory in simulation and real application
+                # modes, so an inventory-full RPC error reports the required slots.
+                tmp_inventory = [id for id in dict_player_mods if dict_player_mods[id]["unit_id"]==None] + mods_to_add
+                golog.log("INFO", "Transitory inventory ("+allyCode+") during "+target_char_defId+": "+str(len(tmp_inventory)))
+                if len(tmp_inventory) > max_inventory:
+                    max_inventory = len(tmp_inventory)
+    
+                if not is_simu:
+                    # If not simulation mode, send the request to RPC
+                    rpc_started = time.perf_counter()
+                    ec, et = await connect_rpc.update_unit_mods(
+                        target_char_id, mods_to_add, mods_to_remove, allyCode,
+                        session=rpc_session
+                    )
+                    performance_monitor.record_duration(
+                        "mods.update_unit_mods",
+                        time.perf_counter() - rpc_started,
+                        error=ec != 0,
+                    )
+    
+                    if ec!=0:
+                        cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
+    
+                        if et == 'STAT_MOD_ERROR_MOD_STORAGE_FULL_KEY':
+                            err_txt = "inventaire plein"
+                        else:
+                            err_txt = str([target_char_defId, mods_to_add, mods_to_remove])+": "+et
+                        if cancel_view is not None:
+                            await stop_cancelable_progress(cancel_view, cancel_message)
+                        return ec, err_txt, {
+                            "cost": cost_txt,
+                            "missing": missing_mods,
+                            "forbidden": forbidden_mods,
+                            "needed_inventory": max(0, max_inventory - initial_inventory),
+                            "inventory_shortfall": max(0, max_inventory - 500),
+                        }
+    
+            elif len(mods_to_remove) > 0:
+                if not is_simu:
                     cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
-
-                    if et == 'STAT_MOD_ERROR_MOD_STORAGE_FULL_KEY':
-                        err_txt = "inventaire plein"
-                    else:
-                        err_txt = str([target_char_defId, mods_to_add, mods_to_remove])+": "+et
-                    if cancel_view is not None:
-                        await stop_cancelable_progress(cancel_view, cancel_message)
-                    return ec, err_txt, {
-                        "cost": cost_txt,
-                        "missing": missing_mods,
-                        "forbidden": forbidden_mods,
-                        "needed_inventory": max(0, max_inventory - initial_inventory),
-                        "inventory_shortfall": max(0, max_inventory - 500),
-                    }
-
-        elif len(mods_to_remove) > 0:
-            if not is_simu:
-                cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
-                ret_data = {"cost": cost_txt, "missing": missing_mods, "forbidden": forbidden_mods}
-            else:
-                ret_data = {"missing": missing_mods, "forbidden": forbidden_mods}
-            ret_data["needed_inventory"] = max(0, max_inventory - initial_inventory)
-            ret_data["inventory_shortfall"] = max(0, max_inventory - 500)
-            if cancel_view is not None or cancel_message is not None:
-                await stop_cancelable_progress(cancel_view, cancel_message)
-            return 1, "ERR: des mods à retirer pour "+target_char_defId+" "+str(mods_to_remove)+" mais aucun à ajouter", ret_data
-
-        unit_count = new_unit_count
-        mod_add_count = new_mod_add_count
-        unequip_cost = new_unequip_cost
-
-        #remove done allocation "a" from the list
-        mod_allocations.remove(a)
-
-        #breathe
-        await asyncio_sleep(0)
+                    ret_data = {"cost": cost_txt, "missing": missing_mods, "forbidden": forbidden_mods}
+                else:
+                    ret_data = {"missing": missing_mods, "forbidden": forbidden_mods}
+                ret_data["needed_inventory"] = max(0, max_inventory - initial_inventory)
+                ret_data["inventory_shortfall"] = max(0, max_inventory - 500)
+                if cancel_view is not None or cancel_message is not None:
+                    await stop_cancelable_progress(cancel_view, cancel_message)
+                return 1, "ERR: des mods à retirer pour "+target_char_defId+" "+str(mods_to_remove)+" mais aucun à ajouter", ret_data
+    
+            unit_count = new_unit_count
+            mod_add_count = new_mod_add_count
+            unequip_cost = new_unequip_cost
+    
+            #remove done allocation "a" from the list
+            mod_allocations.remove(a)
+    
+            #breathe
+            await asyncio_sleep(0)
+    
+    finally:
+        if rpc_session is not None:
+            await rpc_session.close()
 
     # The command handler will publish the final result on this message.
     # Stop the cancel listener now; the handler will remove its button when it
@@ -602,33 +618,44 @@ async def create_mod_config_from_dict_player(conf_name, dict_player, list_charac
         golog.log("DBG", query)
         await connect_mysql.simple_execute_async(query)
 
-    #loop on unit that needs to be saved in the config
+    # Build all rows first, then insert them in one DB operation.
+    # This avoids one connection/commit per equipped mod.
     config_mod_count = 0
     config_unit_count = 0
+    config_rows = []
     for unit_id in list_unit_ids:
-        if not unit_id in dict_player["rosterUnit"]:
+        if unit_id not in dict_player["rosterUnit"]:
             return 1, "ERR: perso "+unit_id+" introuvable pour le joueur "+txt_allyCode
 
         unit = dict_player["rosterUnit"][unit_id]
-
-        # Create query to add mods to the config
         if not "equippedStatMod" in unit:
-            #this unit has no mod, go to next
             continue
 
+        unit_mod_count = 0
         for mod in unit["equippedStatMod"]:
             mod_id = mod["id"]
             mod_defId = mod["definitionId"]
             mod_slot = mod_list[mod_defId]["slot"]
             mod_rarity = mod_list[mod_defId]["rarity"]
-            query = "INSERT INTO mod_config_content(config_id, unit_id, mod_id, slot, rarity)\n"
-            query+= "VALUES("+str(config_id)+", '"+unit_id+"', '"+mod_id+"', "+str(mod_slot)+", "+str(mod_rarity)+")"
-            golog.log("DBG", query)
-            await connect_mysql.simple_execute_async(query)
-            config_mod_count += 1
+            config_rows.append((config_id, unit_id, mod_id, mod_slot, mod_rarity))
+            unit_mod_count += 1
 
-        config_unit_count += 1
-            
+        if unit_mod_count:
+            config_unit_count += 1
+
+    config_mod_count = len(config_rows)
+    if config_rows:
+        query = (
+            "INSERT INTO mod_config_content(config_id, unit_id, mod_id, slot, rarity) "
+            "VALUES(%s, %s, %s, %s, %s)"
+        )
+        golog.log(
+            "INFO",
+            "Saving mod configuration: units=%d mods=%d"
+            % (config_unit_count, config_mod_count)
+        )
+        await connect_mysql.executemany_async(query, config_rows)
+
     return_txt = "Conf "+conf_name+" créée pour "+txt_allyCode+" avec "+str(config_unit_count)+" persos et "+str(config_mod_count)+" mods"
     if list_unit_names != []:
         return_txt += "\n"+str(list_unit_names)
