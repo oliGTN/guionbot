@@ -958,10 +958,12 @@ async def update_tb_round(guild_id, tb_id, tb_round, dict_phase, dict_zones, dic
         #############################################
         # Delete all platoon allocations
         #############################################
-        query = "DELETE FROM platoon_allocations " \
-               +"WHERE config_id IN ( " \
-               +"     SELECT id FROM platoon_config WHERE guild_id = '"+guild_id+"' \
-               +")"
+        query = (
+            "DELETE FROM platoon_allocations "
+            "WHERE config_id IN ( "
+            "SELECT id FROM platoon_config WHERE guild_id = '" + guild_id + "'"
+            ")"
+        )
         golog.log("DBG", query)
         await simple_execute_async(query)
 
