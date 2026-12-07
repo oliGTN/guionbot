@@ -1,13 +1,13 @@
-cddev
+cd /home/pi/GuionBot/guionbot-dev
 git checkout chatgpt
-logbot $* > bot.log
+journalctl -u guionbot.service $* > bot.log
 git add bot.log
 git commit -m update
 git push
 
-cdrpc
+cd /home/pi/GuionBot/warstats
 git checkout chatgpt
-logrpc $* > rpc.log
+journalctl -u guionbot-rpc.service $* > rpc.log
 git add rpc.log
 git commit -m update
 git push
