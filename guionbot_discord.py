@@ -4881,8 +4881,8 @@ class ModsCog(commands.GroupCog, name="mods"):
                     my_progress, 
                     ally_code=txt_allyCode)
         
-            mod_assignments = optimize_mods_from_profile(
-                    profile, 
+            mod_assignments = await optimize_mods_from_profile(
+                    profile,
                     previous_run=previous_run,
                     interaction=interaction)
 
@@ -5115,6 +5115,7 @@ class ModsCog(commands.GroupCog, name="mods"):
                     await interaction.edit_original_response(content=err_txt)
 
         except Exception as e:
+            performance_error = True
             golog.log("ERR", traceback.format_exc())
             error_message = emojis.redcross + " erreur inconnue"
             if not await finish_cancelable_progress(interaction, error_message):
