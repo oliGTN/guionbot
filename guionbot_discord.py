@@ -4840,6 +4840,7 @@ class ModsCog(commands.GroupCog, name="mods"):
             fichier: discord.Attachment):
 
         try:
+            sem_acquired = False
             # Add command to queue, check if bot is locked, check queue size
             ret_add, resp_msg = await add_command_to_queue(interaction)
             if ret_add != 0:
@@ -4867,6 +4868,7 @@ class ModsCog(commands.GroupCog, name="mods"):
                 await interaction.edit_original_response(content=txt)
                 remove_command_from_queue(interaction)
                 return
+            sem_acquired = True
 
             #Run the function
             file_content = await fichier.read()
@@ -4885,8 +4887,6 @@ class ModsCog(commands.GroupCog, name="mods"):
                     profile,
                     previous_run=previous_run,
                     interaction=interaction)
-
-            await release_sem(txt_allyCode)
 
             # add results to original content
             profile["modAssignments"] = mod_assignments
@@ -4920,6 +4920,9 @@ class ModsCog(commands.GroupCog, name="mods"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             await interaction.edit_original_response(content=emojis.redcross+" erreur inconnue")
+        finally:
+            if sem_acquired:
+                await release_sem(txt_allyCode)
 
         remove_command_from_queue(interaction)
         return
