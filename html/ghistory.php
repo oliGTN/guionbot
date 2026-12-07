@@ -30,6 +30,11 @@ if (!isset($_SESSION['guild']) || ($_SESSION['guild']['id'] ?? null) !== $guild_
 $guild = $_SESSION['guild'];
 [$isMyGuild, $isMyGuildConfirmed, $isBonusGuild, $isOfficer] = set_session_rights_for_guild($guild_id);
 
+// Ally codes linked to the currently connected Discord user.
+$my_ally_codes = isset($_SESSION['allyCodes']) && is_array($_SESSION['allyCodes'])
+    ? array_map('intval', array_keys($_SESSION['allyCodes']))
+    : [];
+
 try {
     $stmt = $conn_guionbot->prepare(
         "SELECT
@@ -41,7 +46,8 @@ try {
          JOIN players AS p
             ON p.playerId = ge.playerId
          WHERE ge.guild_id = :guild_id
-         ORDER BY ge.timestamp DESC"
+         ORDER BY ge.timestamp DESC
+         LIMIT 50"
     );
     $stmt->execute([':guild_id' => $guild_id]);
     $player_evolutions = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -105,7 +111,10 @@ try {
                                     $evo_display = $evo['description'];
                                 }
 
-                                echo '<tr>';
+                                $isMyPlayer = in_array((int) $evo['allyCode'], $my_ally_codes, true);
+                                $line_color = $isMyPlayer ? 'lightgray' : '';
+
+                                echo '<tr style="background-color:' . h($line_color) . '">';
                                 echo '<td>' . h($evo['timestamp']) . '</td>';
                                 echo "<td><a href='p.php?ac="
                                     . rawurlencode((string) $evo['allyCode'])
