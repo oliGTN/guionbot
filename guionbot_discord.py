@@ -2524,6 +2524,7 @@ async def read_gsheets(guild_id):
 ##############################################################
 @bot.event
 async def on_ready():
+    service_monitor.update(discord_connected=True, discord_connected_at=time.time())
     await bot.change_presence(
         activity=Activity(
             type=ActivityType.listening,
@@ -2552,7 +2553,6 @@ async def on_ready():
     if not bot_test_mode:
         await send_alert_to_admins(None, msg)
 
-    service_monitor.update(discord_connected=True, discord_connected_at=time.time())
     golog.log("INFO", "on_ready() completed")
 
 @bot.event
