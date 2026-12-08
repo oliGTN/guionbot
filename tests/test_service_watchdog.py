@@ -85,6 +85,14 @@ class ServiceWatchdogTests(unittest.TestCase):
         events, _ = watchdog.evaluate(self.config, self.state, 2001)
         self.assertIn(("guionbot:admin_alert_delivery", "recovered"), [(e[0], e[1]) for e in events])
 
+    @patch.object(watchdog, "service_is_active", return_value=True)
+    def test_missing_heartbeat_alerts_after_startup_grace(self, _active):
+        events, active = watchdog.evaluate(self.config, self.state, 1000)
+        self.assertFalse(events)
+        self.state["active_alerts"] = active
+        events, _ = watchdog.evaluate(self.config, self.state, 1601)
+        self.assertIn(("guionbot:heartbeat", "alert"), [(e[0], e[1]) for e in events])
+
     @patch.object(watchdog, "service_is_active", return_value=False)
     def test_inactive_systemd_service_alerts(self, _inactive):
         self.write_status({"started_at": 1000, "heartbeat": 1900, "discord_connected": True})
