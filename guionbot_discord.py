@@ -14,6 +14,7 @@ import time
 import traceback
 import urllib
 import service_monitor
+import monitoring_alerts
 import zipfile
 
 from io import BytesIO
@@ -84,7 +85,6 @@ bot_on_message = True
 
 #Global variables that may change during execution
 first_bot_loop_5minutes = True
-list_alerts_sent_to_admin = []
 latestLocalizationBundleVersion = ""
 latestGamedataVersion = ""
 
@@ -241,7 +241,7 @@ async def check_locked_bots_60secs(bot):
             ))
         )
         if not bot_test_mode:
-            await send_alert_to_admins(None, "["+guild_id+"] Exception in bot_loop_60minutes:"+str(sys.exc_info()[0]))
+            await await monitoring_alerts.notify("loop:bot_loop_60minutes:0", "Background task failure: bot_loop_60minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
 
     t_end = time.time()
     golog.log("INFO", "END loop ("+str(int(t_end-t_start))+" secs)")
@@ -307,7 +307,7 @@ async def update_rpc_60secs(bot):
                 await send_alert_to_bot_owner(guild_id)
 
             elif ec != 0 and not bot_test_mode:
-                await send_alert_to_admins(None, f"[{guild_id}] {et}")
+                await await monitoring_alerts.notify("rpc-update:"+str(guild_id), "Repeated RPC update errors", "["+guild_id+"] "+str(et), severity="warning", threshold=3)
 
             return guild_id, ec, et
 
@@ -373,7 +373,7 @@ async def bot_loop_5minutes(bot):
         except Exception as e:
             golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(None, "["+guild_id+"] Exception in bot_loop_5minutes:"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("loop:bot_loop_5minutes:2", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
 
         #################################
         # Manage TB alerts
@@ -409,7 +409,7 @@ async def bot_loop_5minutes(bot):
         except Exception as e:
             golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(None, "["+guild_id+"] Exception in bot_loop_5minutes:"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("loop:bot_loop_5minutes:3", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
 
         #################################
         # Check progress of platoons
@@ -516,7 +516,7 @@ async def bot_loop_5minutes(bot):
         except Exception as e:
             golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(None, "["+guild_id+"] Exception in bot_loop_5minutes:"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("loop:bot_loop_5minutes:4", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
 
     first_bot_loop_5minutes = False
 
@@ -541,7 +541,7 @@ async def bot_loop_60minutes(bot):
         err_code, err_txt = go.manage_disk_usage()
 
         if err_code > 0:
-            await send_alert_to_admins(None, err_txt)
+            await await monitoring_alerts.notify("disk-management", "Disk management error", str(err_txt), severity="critical")
 
     except Exception as e:
         # on_command_error runs after the command callback has unwound, so
@@ -552,7 +552,7 @@ async def bot_loop_60minutes(bot):
         ))
         golog.log("ERR", error_traceback)
         if not bot_test_mode:
-            await send_alert_to_admins(None, "["+guild_id+"] Exception in bot_loop_60minutes:"+str(sys.exc_info()[0]))
+            await await monitoring_alerts.notify("loop:bot_loop_60minutes:6", "Background task failure: bot_loop_60minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
 
     # Check metadata. This RPC has no allyCode parameter.
     ec, et, metadata = await connect_rpc.get_metadata()
@@ -568,7 +568,7 @@ async def bot_loop_60minutes(bot):
         and latestLocalizationBundleVersion != "":
 
         if not bot_test_mode:
-            await send_alert_to_admins(None, "New LocalizationBundle")
+            await await monitoring_alerts.notify("swgoh-localization-version", "New LocalizationBundle detected", "A new LocalizationBundle version was detected.", severity="info")
     latestLocalizationBundleVersion = LocalizationBundleVersion
 
     GamedataVersion = metadata["latestGamedataVersion"]
@@ -577,7 +577,7 @@ async def bot_loop_60minutes(bot):
         and latestGamedataVersion != "":
 
         if not bot_test_mode:
-            await send_alert_to_admins(None, "New GamedataVersion")
+            await await monitoring_alerts.notify("swgoh-gamedata-version", "New GameData version detected", "A new GameData version was detected.", severity="info")
     latestGamedataVersion = GamedataVersion
     
     t_end = time.time()
@@ -636,44 +636,12 @@ async def send_alert_to_bot_owner(guild_id, locked_since=None):
     await channel.send(message)
 
 ##############################################################
-# Function: send_alert_to_admins
+# Function: monitoring_alerts
 # Parameters: message (string), message to be sent
 # Purpose: send a message to bot admins. Only once, then the admin has to
 #          stop/start the bot for a new message to be allowed
 # Output: None
 ##############################################################
-async def send_alert_to_admins(server, message):
-    """Send a deduplicated admin alert and record every call and delivery outcome."""
-    global list_alerts_sent_to_admin
-
-    if server is not None:
-        message = "[" + server.name + "] " + message
-
-    service_monitor.record_alert_call(message)
-
-    if message in list_alerts_sent_to_admin:
-        golog.log("DBG", "Admin alert already sent; suppressing duplicate")
-        return
-
-    try:
-        list_ids = [value for value in config.GO_ADMIN_IDS.split() if value]
-        if not list_ids:
-            raise RuntimeError("GO_ADMIN_IDS is empty")
-
-        for userid in list_ids:
-            member = bot.get_user(int(userid))
-            if member is None:
-                member = await bot.fetch_user(int(userid))
-            channel = await member.create_dm()
-            await channel.send(message)
-
-        list_alerts_sent_to_admin.append(message)
-        service_monitor.record_alert_success()
-    except Exception as error:
-        service_monitor.record_alert_failure(error)
-        golog.log("ERR", "send_alert_to_admins failed: " + traceback.format_exc())
-        raise
-
 ##############################################################
 # Function: send_alert_to_echocommanders
 # Parameters: message (string), message to be sent
@@ -683,7 +651,7 @@ async def send_alert_to_admins(server, message):
 async def send_alert_to_echocommanders(guild_id, message):
     golog.log("DBG", "guild_id="+guild_id+", message="+message)
     if bot_test_mode:
-        await send_alert_to_admins(None, "["+guild_id+"] "+message)
+        await pass  # Do not send test-mode EchoStation notifications to the production monitoring channel
     else:
         ec, et, warbot_infos = await get_mysql.get_warbot_info_from_guild(guild_id)
         if ec != 0:
@@ -1113,7 +1081,7 @@ async def read_eb_allocation(tbChannel_id, echostation_id, tbs_name):
                                         else:
                                             war_txt = "["+str(tbChannel_id)+"] Unknown character in EB allocation: "+char_name
                                             golog.log("WAR", war_txt)
-                                            await send_alert_to_admins(None, war_txt)
+                                            await await monitoring_alerts.notify("echostation-unknown-character:"+str(char_name), "Unknown character in EchoStation allocation", "Channel ID: "+str(tbChannel_id)+"\nCharacter: "+str(char_name), severity="warning")
 
                                         if not char_name in dict_platoons_allocation[
                                                 platoon_name]:
@@ -2290,7 +2258,7 @@ async def manage_me(ctx, alias, allow_tw):
     if ctx!=None and ctx.author.id in dict_players_by_ID:
         if not "main" in dict_players_by_ID[ctx.author.id]:
             err_msg = "Le compte discord <@"+ctx.author.id+"> est mal enregistré - pas de compte main"
-            await send_alert_to_admins(None, err_msg)
+            await pass  # User-account and connection events are not monitoring-channel alerts
             return "ERR: problème d'enregistrement du compte, contactez le support"
         cmd_allyCode_txt = str(dict_players_by_ID[ctx.author.id]["main"][0])
         cmd_guild_id = str(dict_players_by_ID[ctx.author.id]["main"][2])
@@ -2551,7 +2519,7 @@ async def on_ready():
     golog.log("INFO", msg)
 
     if not bot_test_mode:
-        await send_alert_to_admins(None, msg)
+        await pass  # User-account and connection events are not monitoring-channel alerts
 
     golog.log("INFO", "on_ready() completed")
 
@@ -2589,7 +2557,6 @@ async def on_raw_reaction_add(payload):
 
 async def manage_reaction_add(user, message, reaction, emoji):
     try:
-        global list_alerts_sent_to_admin
 
         #prevent reacting to bot's reactions
         if user == bot.user:
@@ -2631,20 +2598,11 @@ async def manage_reaction_add(user, message, reaction, emoji):
                 except Exception as e:
                     golog.log("ERR", traceback.format_exc())
                     if not bot_test_mode:
-                        await send_alert_to_admins(message.channel.guild, "Exception in guionbot_discord.message_reaction_add:"+str(sys.exc_info()[0]))
+                        await await monitoring_alerts.notify("discord-reaction-handler", "Discord reaction handler exception", repr(e), severity="warning", threshold=3)
 
                 #remove hourglass, add the cyclearrow reaction from bot (so it may be reclickable)
                 await message.remove_reaction(emojis.hourglass, bot.user)
                 await message.add_reaction(emojis.cyclearrows)
-
-        # Manage the thumb up to messages sent to admins
-        if message.content in list_alerts_sent_to_admin \
-            and emoji == '\N{THUMBS UP SIGN}' \
-            and message.author == bot.user:
-
-            list_alerts_sent_to_admin.remove(message.content)
-            await message.add_reaction('\N{WHITE HEAVY CHECK MARK}')
-            golog.log("DBG", "remaining messages to admin: "+str(list_alerts_sent_to_admin))
 
         #Manage reactions to PGS messages
         for [rgt_user, list_msg_sizes] in list_tw_opponent_msgIDs:
@@ -2872,7 +2830,7 @@ async def on_message(message):
     except Exception as e:
         golog.log("ERR", traceback.format_exc())
         if not bot_test_mode:
-            await send_alert_to_admins(message.channel.guild, "Exception in guionbot_discord.on_message:"+str(sys.exc_info()[0]))
+            await await monitoring_alerts.notify("discord-on-message", "Discord message handler exception", repr(e), severity="warning", threshold=3)
 
 ##############################################################
 @bot.event
@@ -3066,8 +3024,8 @@ async def on_command_error(ctx, error):
         await ctx.message.add_reaction(emojis.redcross)
         golog.log("ERR", traceback.format_exc())
 
-        # discord DM to admins
-        await send_alert_to_admins(ctx.guild, "ERR: erreur inconnue "+str(error))
+        # monitoring webhook
+        await await monitoring_alerts.notify("discord-command-error", "Unhandled command exception", str(error), severity="warning", threshold=3)
         raise error
 
 @bot.event
@@ -7680,7 +7638,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.graphj"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:gtcontrej", "Command exception: go.gtcontrej", repr(e), severity="warning")
             await ctx.send("Erreur inconnue")
             await ctx.message.add_reaction(emojis.redcross)
 
@@ -7934,7 +7892,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.vtj"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:vtg", "Command exception: go.vtg", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     ##############################################################
@@ -8026,7 +7984,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.vtj"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:vtj", "Command exception: go.vtj", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     @commands.check(member_command)
@@ -8160,7 +8118,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.gvj"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:gvj", "Command exception: go.gvj", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     ##############################################################
@@ -8214,7 +8172,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.raf"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:raf", "Command exception: go.raf", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     ##############################################################
@@ -8266,7 +8224,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.raf"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:gvg", "Command exception: go.gvg", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     ##############################################################
@@ -8364,7 +8322,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.spg"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:spj", "Command exception: go.spj", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
     
     ##############################################################
@@ -8423,7 +8381,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.spg"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:spg", "Command exception: go.spg", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     ##############################################################
@@ -8570,7 +8528,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.ggv"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:ggv", "Command exception: go.ggv", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     ##############################################################
@@ -8641,7 +8599,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.graphj"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:graphj", "Command exception: go.graphj", repr(e), severity="warning")
             await ctx.send("Erreur inconnue")
             await ctx.message.add_reaction(emojis.redcross)
 
@@ -8707,7 +8665,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.graphj"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:graphg", "Command exception: go.graphg", repr(e), severity="warning")
             await ctx.send("Erreur inconnue")
             await ctx.message.add_reaction(emojis.redcross)
 
@@ -8876,7 +8834,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.statqj"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:statqj", "Command exception: go.statqj", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     ##############################################################
@@ -9002,7 +8960,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.ppj"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:ppj", "Command exception: go.ppj", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
                 
     ##############################################################
@@ -9707,7 +9665,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.cpg"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:cpg", "Command exception: go.cpg", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
     ##############################################################
@@ -9813,7 +9771,7 @@ class MemberCog(commands.Cog, name="Commandes pour les membres"):
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
             if not bot_test_mode:
-                await send_alert_to_admins(ctx.message.channel.guild, "Exception in go.cpg"+str(sys.exc_info()[0]))
+                await await monitoring_alerts.notify("command:shard", "Command exception: go.shard", repr(e), severity="warning")
             await ctx.message.add_reaction(emojis.redcross)
 
 
