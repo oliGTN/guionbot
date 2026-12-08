@@ -78,8 +78,6 @@ def evaluate(status, monitor_state, now, config):
             config.get("alert_repeat_seconds", 21600)
         ):
             events.append(("refresh_failure", "reminder"))
-        if events and events[-1][0] == "refresh_failure":
-            pass
     elif alerts.get("refresh_failure"):
         events.append(("refresh_failure", "recovered"))
         alerts["refresh_failure"] = False
