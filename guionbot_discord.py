@@ -651,7 +651,7 @@ async def send_alert_to_bot_owner(guild_id, locked_since=None):
 async def send_alert_to_echocommanders(guild_id, message):
     golog.log("DBG", "guild_id="+guild_id+", message="+message)
     if bot_test_mode:
-        await pass  # Do not send test-mode EchoStation notifications to the production monitoring channel
+        pass  # Do not send test-mode EchoStation notifications to the production monitoring channel
     else:
         ec, et, warbot_infos = await get_mysql.get_warbot_info_from_guild(guild_id)
         if ec != 0:
