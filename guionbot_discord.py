@@ -13,6 +13,7 @@ import sys
 import time
 import traceback
 import urllib
+import service_monitor
 import zipfile
 
 from io import BytesIO
@@ -642,18 +643,36 @@ async def send_alert_to_bot_owner(guild_id, locked_since=None):
 # Output: None
 ##############################################################
 async def send_alert_to_admins(server, message):
+    """Send a deduplicated admin alert and record every call and delivery outcome."""
     global list_alerts_sent_to_admin
 
-    if server != None:
-        message = "["+server.name+"] "+message
+    if server is not None:
+        message = "[" + server.name + "] " + message
 
-    if not message in list_alerts_sent_to_admin:
-        list_ids = config.GO_ADMIN_IDS.split(' ')
+    service_monitor.record_alert_call(message)
+
+    if message in list_alerts_sent_to_admin:
+        golog.log("DBG", "Admin alert already sent; suppressing duplicate")
+        return
+
+    try:
+        list_ids = [value for value in config.GO_ADMIN_IDS.split() if value]
+        if not list_ids:
+            raise RuntimeError("GO_ADMIN_IDS is empty")
+
         for userid in list_ids:
             member = bot.get_user(int(userid))
+            if member is None:
+                member = await bot.fetch_user(int(userid))
             channel = await member.create_dm()
             await channel.send(message)
+
         list_alerts_sent_to_admin.append(message)
+        service_monitor.record_alert_success()
+    except Exception as error:
+        service_monitor.record_alert_failure(error)
+        golog.log("ERR", "send_alert_to_admins failed: " + traceback.format_exc())
+        raise
 
 ##############################################################
 # Function: send_alert_to_echocommanders
@@ -2533,15 +2552,18 @@ async def on_ready():
     if not bot_test_mode:
         await send_alert_to_admins(None, msg)
 
+    service_monitor.update(discord_connected=True, discord_connected_at=time.time())
     golog.log("INFO", "on_ready() completed")
 
 @bot.event
 async def on_resumed():
+    service_monitor.update(discord_connected=True, discord_connected_at=time.time())
     msg = "Bot has reconnected to Discord"
     golog.log("INFO", msg)
 
 @bot.event
 async def on_disconnect():
+    service_monitor.update(discord_connected=False, discord_disconnected_at=time.time())
     msg = "Bot has disconnected from Discord"
     golog.log("INFO", msg)
 
@@ -10035,6 +10057,7 @@ async def main():
 
     admin_ownership_mode = False
     ownership_heartbeat_task = None
+    service_heartbeat_task = None
 
     #Init bot
     golog.log("INFO", "Starting...")
@@ -10101,6 +10124,9 @@ async def main():
     locale.setlocale(locale.LC_ALL, 'fr_FR.UTF-8')
 
     try:
+        service_monitor.update(started_at=time.time(), heartbeat=time.time(), pid=os.getpid(), discord_connected=False)
+        service_heartbeat_task = asyncio.create_task(service_monitor.heartbeat_loop())
+
         if admin_ownership_mode:
             admin_ids = config.GO_ADMIN_IDS.split()
             await bot_command_ownership.acquire(admin_ids)
@@ -10113,6 +10139,13 @@ async def main():
         await bot.start(TOKEN, reconnect=True)
 
     finally:
+        if service_heartbeat_task is not None:
+            service_heartbeat_task.cancel()
+            try:
+                await service_heartbeat_task
+            except asyncio.CancelledError:
+                pass
+
         if ownership_heartbeat_task is not None:
             ownership_heartbeat_task.cancel()
             try:
