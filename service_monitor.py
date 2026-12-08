@@ -21,25 +21,53 @@ _status = {
 }
 
 
+
 def update(**values):
     """Update and atomically persist the bot status without touching application data."""
     with _lock:
         _status.update(values)
-        directory = os.path.dirname(STATUS_PATH)
-        os.makedirs(directory, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(prefix="bot-status.", dir=directory)
+        _persist_locked()
+
+
+def record_alert_call(message):
+    with _lock:
+        _status["alert_calls"] = int(_status.get("alert_calls", 0)) + 1
+        _status["last_alert_attempt"] = time.time()
+        _status["last_alert_message"] = str(message)[:300]
+        _persist_locked()
+
+
+def record_alert_success():
+    with _lock:
+        _status["alert_delivered"] = int(_status.get("alert_delivered", 0)) + 1
+        _status["last_alert_success"] = time.time()
+        _persist_locked()
+
+
+def record_alert_failure(error):
+    with _lock:
+        _status["alert_failures"] = int(_status.get("alert_failures", 0)) + 1
+        _status["last_alert_failure"] = time.time()
+        _status["last_alert_error"] = str(error)[:1000]
+        _persist_locked()
+
+
+def _persist_locked():
+    directory = os.path.dirname(STATUS_PATH)
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix="bot-status.", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(_status, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, STATUS_PATH)
+    finally:
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                json.dump(_status, stream, indent=2, sort_keys=True)
-                stream.write("\\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, STATUS_PATH)
-        finally:
-            try:
-                os.unlink(temporary)
-            except FileNotFoundError:
-                pass
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
 
 
 async def heartbeat_loop(interval=30):
