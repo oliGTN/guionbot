@@ -20,6 +20,21 @@ _status = {
     "last_alert_message": None,
 }
 
+# Preserve alert delivery history across bot restarts.
+try:
+    with open(STATUS_PATH, "r", encoding="utf-8") as _stream:
+        _previous_status = json.load(_stream)
+    if isinstance(_previous_status, dict):
+        for _key in (
+            "alert_calls", "alert_delivered", "alert_failures",
+            "last_alert_attempt", "last_alert_success",
+            "last_alert_failure", "last_alert_error", "last_alert_message",
+        ):
+            if _key in _previous_status:
+                _status[_key] = _previous_status[_key]
+except (OSError, ValueError, TypeError):
+    pass
+
 
 
 def update(**values):
