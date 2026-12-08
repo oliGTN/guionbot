@@ -1,0 +1,18 @@
+{
+  "discord_webhook": "REPLACE_WITH_PRIVATE_DISCORD_WEBHOOK_URL",
+  "state_path": "/var/lib/guionbot-watchdog/monitor-state.json",
+  "heartbeat_timeout_seconds": 180,
+  "startup_grace_seconds": 600,
+  "discord_disconnect_timeout_seconds": 180,
+  "alert_repeat_seconds": 21600,
+  "targets": {
+    "guionbot": {
+      "unit": "guionbot.service",
+      "status_path": "/var/lib/guionbot-watchdog/bot.json"
+    },
+    "rpc": {
+      "unit": "guionbot-rpc.service",
+      "status_path": "/var/lib/guionbot-watchdog/rpc.json"
+    }
+  }
+}
