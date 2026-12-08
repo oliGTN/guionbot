@@ -1,0 +1,9 @@
+{
+  "discord_webhook": "REPLACE_WITH_PRIVATE_DISCORD_WEBHOOK_URL",
+  "status_path": "/var/lib/guionbot-update-cache/status.json",
+  "state_path": "/var/lib/guionbot-update-cache/monitor-state.json",
+  "failure_threshold": 3,
+  "heartbeat_timeout_seconds": 180,
+  "startup_grace_seconds": 600,
+  "alert_repeat_seconds": 21600
+}
