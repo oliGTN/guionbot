@@ -241,7 +241,7 @@ async def check_locked_bots_60secs(bot):
             ))
         )
         if not bot_test_mode:
-            await monitoring_alerts.notify("loop:check_locked_bots_60secs", "Background task failure: bot_loop_60minutes", "repr(e), severity="warning", threshold=3)
+            await monitoring_alerts.notify("loop:check_locked_bots_60secs", "Background task failure: check_locked_bots_60secs", repr(e), severity="warning", threshold=3)
 
     t_end = time.time()
     golog.log("INFO", "END loop ("+str(int(t_end-t_start))+" secs)")
