@@ -100,17 +100,31 @@ def evaluate(config, state, now):
         status = read_json(status_path, {})
         heartbeat = float(status.get("heartbeat", 0) or 0)
         started = float(status.get("started_at", 0) or 0)
+        startup_grace = int(config.get("startup_grace_seconds", 600))
         if heartbeat:
-            stale = now - heartbeat > timeout and now - started > int(
-                config.get("startup_grace_seconds", 600)
-            )
-            add_transition(
-                events, active, name + ":heartbeat",
+            active.pop(name + ":missing_since", None)
+            stale = now - heartbeat > timeout and now - started > startup_grace
+            heartbeat_message = (
                 unit + " heartbeat is stale (" +
                 str(max(0, int(now - heartbeat))) + " seconds old). "
-                "PID: " + str(status.get("pid", "unknown")),
-                stale, now, repeat,
+                "PID: " + str(status.get("pid", "unknown"))
             )
+        else:
+            missing_since = float(active.get(name + ":missing_since", 0) or 0)
+            if service_ok and not missing_since:
+                missing_since = now
+                active[name + ":missing_since"] = missing_since
+            stale = (
+                service_ok
+                and bool(missing_since)
+                and now - missing_since > startup_grace
+            )
+            heartbeat_message = unit + " is active but its heartbeat file is missing or unreadable."
+
+        add_transition(
+            events, active, name + ":heartbeat",
+            heartbeat_message, stale, now, repeat,
+        )
 
         if name == "guionbot" and status:
             connected = bool(status.get("discord_connected", False))
