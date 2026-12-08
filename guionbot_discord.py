@@ -237,11 +237,11 @@ async def check_locked_bots_60secs(bot):
         golog.log(
             "ERR",
             "".join(traceback.format_exception(
-                type(error), error, error.__traceback__
+                type(e), e, e.__traceback__
             ))
         )
         if not bot_test_mode:
-            await monitoring_alerts.notify("loop:bot_loop_60minutes:0", "Background task failure: bot_loop_60minutes", "repr(e), severity="warning", threshold=3)
+            await monitoring_alerts.notify("loop:check_locked_bots_60secs", "Background task failure: bot_loop_60minutes", "repr(e), severity="warning", threshold=3)
 
     t_end = time.time()
     golog.log("INFO", "END loop ("+str(int(t_end-t_start))+" secs)")
@@ -548,11 +548,11 @@ async def bot_loop_60minutes(bot):
         # format_exc() often returns "NoneType: None" here. Use the exception
         # passed by discord.py to retain the actual command traceback.
         error_traceback = "".join(traceback.format_exception(
-            type(error), error, error.__traceback__
+            type(e), e, e.__traceback__
         ))
         golog.log("ERR", error_traceback)
         if not bot_test_mode:
-            await monitoring_alerts.notify("loop:bot_loop_60minutes:6", "Background task failure: bot_loop_60minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
+            await monitoring_alerts.notify("loop:bot_loop_60minutes", "Background task failure: bot_loop_60minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
 
     # Check metadata. This RPC has no allyCode parameter.
     ec, et, metadata = await connect_rpc.get_metadata()
@@ -1081,7 +1081,8 @@ async def read_eb_allocation(tbChannel_id, echostation_id, tbs_name):
                                         else:
                                             war_txt = "["+str(tbChannel_id)+"] Unknown character in EB allocation: "+char_name
                                             golog.log("WAR", war_txt)
-                                            await monitoring_alerts.notify("echostation-unknown-character:"+str(tbChannel_id)+":"+str(char_name), "Unknown character in EchoStation allocation", "Channel ID: "+str(tbChannel_id)+"\nCharacter: "+str(char_name), severity="warning")
+                                            if not bot_test_mode:
+                                                await monitoring_alerts.notify("echostation-unknown-character:"+str(tbChannel_id)+":"+str(char_name), "Unknown character in EchoStation allocation", "Channel ID: "+str(tbChannel_id)+"\nCharacter: "+str(char_name), severity="warning")
 
                                         if not char_name in dict_platoons_allocation[
                                                 platoon_name]:
