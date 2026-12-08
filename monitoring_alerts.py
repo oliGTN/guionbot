@@ -68,7 +68,7 @@ def _format_message(title, detail, count, first_at, last_at, severity, recovered
     )[:1900]
 
 
-async def notify(event_key, title, detail, severity="warning"):
+async def notify(event_key, title, detail, severity="warning", threshold=1):
     """Create the first alert, then edit that same webhook message on recurrence."""
     now = time.time()
     async with _lock:
@@ -77,6 +77,14 @@ async def notify(event_key, title, detail, severity="warning"):
         active = bool(entry.get("active")) and now - float(entry.get("last_at", 0)) < RECOVERY_AFTER_SECONDS
         count = int(entry.get("count", 0)) + 1 if active else 1
         first_at = float(entry.get("first_at", now)) if active else now
+        state[event_key] = {
+            "active": active, "message_id": entry.get("message_id"),
+            "title": title, "detail": detail, "severity": severity,
+            "count": count, "first_at": first_at, "last_at": now,
+        }
+        if count < max(1, int(threshold)):
+            _write_state(state)
+            return
         url = _webhook_url()
         content = _format_message(title, detail, count, first_at, now, severity)
         timeout = aiohttp.ClientTimeout(total=15)
@@ -94,11 +102,8 @@ async def notify(event_key, title, detail, severity="warning"):
                         raise RuntimeError("Discord webhook send failed: HTTP " + str(response.status))
                     result = await response.json()
                     message_id = result["id"]
-        state[event_key] = {
-            "active": True, "message_id": str(message_id), "title": title,
-            "detail": detail, "severity": severity, "count": count,
-            "first_at": first_at, "last_at": now,
-        }
+        state[event_key]["active"] = True
+        state[event_key]["message_id"] = str(message_id)
         _write_state(state)
 
 
