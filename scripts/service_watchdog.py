@@ -103,7 +103,7 @@ def evaluate(config, state, now):
         startup_grace = int(config.get("startup_grace_seconds", 600))
         if heartbeat:
             active.pop(name + ":missing_since", None)
-            stale = now - heartbeat > timeout and now - started > startup_grace
+            stale = service_ok and now - heartbeat > timeout and now - started > startup_grace
             heartbeat_message = (
                 unit + " heartbeat is stale (" +
                 str(max(0, int(now - heartbeat))) + " seconds old). "
@@ -130,7 +130,8 @@ def evaluate(config, state, now):
             connected = bool(status.get("discord_connected", False))
             disconnected_at = float(status.get("discord_disconnected_at", 0) or started or now)
             disconnected = (
-                not connected
+                service_ok
+                and not connected
                 and now - started > int(config.get("startup_grace_seconds", 600))
                 and now - disconnected_at > int(config.get("discord_disconnect_timeout_seconds", 180))
             )
