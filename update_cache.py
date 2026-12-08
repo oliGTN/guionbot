@@ -33,7 +33,7 @@ def write_monitor_status(status):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(status, stream, indent=2, sort_keys=True)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, STATUS_PATH)
