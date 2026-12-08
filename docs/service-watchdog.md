@@ -11,7 +11,7 @@ The watchdog itself runs from a systemd timer and sends Discord webhook messages
 
 ## Deployment
 
-Deploy the GuionBot branch changes to the production `guionbot-master` checkout and the RPC change to the `warstats` checkout before enabling the timer. The RPC heartbeat change is in the `oliGTN/swgoh_rpc_server` repository, branch `master`.
+Deploy the GuionBot branch changes to the production `guionbot-master` checkout and the RPC change to the `warstats` checkout before enabling the timer. The RPC heartbeat change is in the `oliGTN/swgoh_rpc_server` repository, branch `chatgpt`.
 
 Create the shared status directory:
 
