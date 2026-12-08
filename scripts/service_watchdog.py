@@ -40,7 +40,7 @@ def atomic_write_json(path, data):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(data, stream, indent=2, sort_keys=True)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
@@ -178,7 +178,7 @@ def main():
             return
 
         if args.test:
-            send_discord(webhook, "✅ **GUIONBOT — service watchdog test**\\nDiscord notifications are configured.")
+            send_discord(webhook, "✅ **GUIONBOT — service watchdog test**\nDiscord notifications are configured.")
             print("Test notification sent.")
             return
 
@@ -187,9 +187,9 @@ def main():
         state["active_alerts"] = active
         for key, action, detail in events:
             if action == "recovered":
-                message = "✅ **GUIONBOT — MONITORING RECOVERED**\\n" + detail
+                message = "✅ **GUIONBOT — MONITORING RECOVERED**\n" + detail
             else:
-                message = "🚨 **GUIONBOT — MONITORING ALERT**\\n" + detail
+                message = "🚨 **GUIONBOT — MONITORING ALERT**\n" + detail
             send_discord(webhook, message)
             print("Sent", action, "notification for", key)
 
