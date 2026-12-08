@@ -112,8 +112,8 @@ def format_message(kind, action, status, now):
             "Consecutive failures: " + str(status.get("consecutive_failures", 0)) +
             "\nLast successful refresh: " + utc_timestamp(status.get("last_success")) +
             "\nLast failure: " + utc_timestamp(status.get("last_failure")) +
-            "\nError:\n\u0060\u0060\u0060\n" + str(status.get("last_error") or "unknown")[:900] +
-            "\n\u0060\u0060\u0060"
+            "\nError:\n" + chr(96) * 3 + "\n" + str(status.get("last_error") or "unknown")[:900] +
+            "\n" + chr(96) * 3
         )
     return (
         "🚨 **GUIONBOT — update_cache.py HEARTBEAT LOST**\n"
