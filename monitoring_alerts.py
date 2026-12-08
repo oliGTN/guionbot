@@ -131,7 +131,11 @@ async def recovery_loop(interval=60):
                         changed = True
                         continue
                     if url is None:
-                        url = _webhook_url().split("?", 1)[0]
+                        try:
+                            url = _webhook_url().split("?", 1)[0]
+                        except Exception as error:
+                            print("GuionBot alert recovery check failed: " + repr(error), flush=True)
+                            break
                     content = _format_message(
                         entry.get("title", key), entry.get("detail", ""),
                         int(entry.get("count", 1)), float(entry.get("first_at", now)),
