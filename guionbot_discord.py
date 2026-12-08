@@ -2259,7 +2259,7 @@ async def manage_me(ctx, alias, allow_tw):
     if ctx!=None and ctx.author.id in dict_players_by_ID:
         if not "main" in dict_players_by_ID[ctx.author.id]:
             err_msg = "Le compte discord <@"+ctx.author.id+"> est mal enregistré - pas de compte main"
-            await pass  # User-account and connection events are not monitoring-channel alerts
+            pass  # User-account and connection events are not monitoring-channel alerts
             return "ERR: problème d'enregistrement du compte, contactez le support"
         cmd_allyCode_txt = str(dict_players_by_ID[ctx.author.id]["main"][0])
         cmd_guild_id = str(dict_players_by_ID[ctx.author.id]["main"][2])
@@ -2520,7 +2520,7 @@ async def on_ready():
     golog.log("INFO", msg)
 
     if not bot_test_mode:
-        await pass  # User-account and connection events are not monitoring-channel alerts
+        pass  # User-account and connection events are not monitoring-channel alerts
 
     golog.log("INFO", "on_ready() completed")
 
