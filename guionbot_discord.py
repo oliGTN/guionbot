@@ -10078,6 +10078,10 @@ async def main():
             golog.log("INFO", "lock bot commands for users")
             lock_bot()
 
+    # Start monitoring before database and Discord initialization so startup hangs are visible.
+    service_monitor.update(started_at=time.time(), heartbeat=time.time(), pid=os.getpid(), discord_connected=False)
+    service_heartbeat_task = asyncio.create_task(service_monitor.heartbeat_loop())
+
     #Clean tmp files
     list_cache_files = os.listdir("CACHE")
     for cache_file in list_cache_files:
@@ -10124,9 +10128,6 @@ async def main():
     locale.setlocale(locale.LC_ALL, 'fr_FR.UTF-8')
 
     try:
-        service_monitor.update(started_at=time.time(), heartbeat=time.time(), pid=os.getpid(), discord_connected=False)
-        service_heartbeat_task = asyncio.create_task(service_monitor.heartbeat_loop())
-
         if admin_ownership_mode:
             admin_ids = config.GO_ADMIN_IDS.split()
             await bot_command_ownership.acquire(admin_ids)
