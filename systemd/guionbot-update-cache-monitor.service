@@ -1,0 +1,11 @@
+[Unit]
+Description=GuionBot update_cache watchdog check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/GuionBot/guionbot-dev
+ExecStart=/usr/bin/python3 /home/pi/GuionBot/guionbot-dev/scripts/update_cache_monitor.py --check
