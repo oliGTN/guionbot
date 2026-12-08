@@ -14,6 +14,13 @@ _status = {
 
 
 
+def update(**values):
+    """Update and atomically persist the bot status without touching application data."""
+    with _lock:
+        _status.update(values)
+        _persist_locked()
+
+
 def _persist_locked():
     """Best-effort persistence: monitoring must never prevent bot operation."""
     temporary = None
