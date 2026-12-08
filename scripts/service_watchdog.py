@@ -142,15 +142,7 @@ def evaluate(config, state, now):
                 disconnected, now, repeat,
             )
 
-            failure_at = float(status.get("last_alert_failure", 0) or 0)
-            success_at = float(status.get("last_alert_success", 0) or 0)
-            delivery_failed = failure_at > success_at
-            failure_detail = str(status.get("last_alert_error") or "unknown")[:700]
-            add_transition(
-                events, active, "guionbot:admin_alert_delivery",
-                "send_alert_to_admins failed (" + str(status.get("alert_failures", 1)) + " recorded failure(s), " + str(status.get("alert_calls", 0)) + " call(s)). Last message: " + str(status.get("last_alert_message") or "unknown")[:250] + "\nLast error: " + failure_detail,
-                delivery_failed, now, repeat,
-            )
+
 
     return events, active
 
