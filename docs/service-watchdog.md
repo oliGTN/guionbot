@@ -5,7 +5,7 @@ This watchdog complements the existing `update_cache.py` watchdog. It independen
 - `guionbot.service`: systemd state and an asyncio heartbeat (a blocked event loop stops the heartbeat).
 - `guionbot-rpc.service`: systemd state and a heartbeat emitted by the HTTP server's main `serve_forever` loop.
 - Discord connectivity for GuionBot.
-- Every call to `send_alert_to_admins`: call count, successful deliveries, failures, last message, and last exception.
+- Application alerts are sent by GuionBot through an editable Discord webhook message; the watchdog independently monitors process and Discord health.
 
 The watchdog itself runs from a systemd timer and sends Discord webhook messages directly. It does not depend on either monitored process, MySQL, or the Discord bot. It does not restart services; the existing systemd restart policy remains responsible for process restarts.
 
@@ -61,7 +61,7 @@ cat /var/lib/guionbot-watchdog/rpc.json
 - Discord disconnect timeout: 180 seconds, with a 10-minute startup grace period.
 - Repeated reminders for an ongoing issue: every 6 hours.
 - Recovery notifications are sent when a monitored condition clears.
-- Admin alert delivery is considered successful only after DMs have been sent to all configured admin IDs. A failure is retained in the bot status file and reported by the independent webhook watchdog.
-- Duplicate admin alerts remain deduplicated as before; the call is still counted, but it is not counted as a new delivery.
+- Application alerts are created on the first command exception and first unknown EchoStation character. Repeated occurrences edit the same Discord message; after ten quiet minutes, the message is edited to show recovery.
+- Other background-task and RPC failures are escalated after three occurrences within ten minutes. Disk-management errors and new game-data versions are notified immediately.
 
 The watchdog state and heartbeat files live under `/var/lib/guionbot-watchdog`, outside the Git checkout. The existing `update_cache.py` watchdog remains separate and unchanged.
