@@ -1247,7 +1247,7 @@ async def read_eb_allocation(tbChannel_id, echostation_id, tbs_name):
         return 1, "Impossible de lire <#"+str(tbChannel_id)+"> (#"+tb_channel.name+")", None
 
     if len(current_tb_phase) == 0:
-        return 1, "Aucune affectation détectée dans <#"+str(tbChannel_id)+"> (#"+tb_channel.name+")", None
+        return 4, "Aucune affectation détectée dans <#"+str(tbChannel_id)+"> (#"+tb_channel.name+")", None
 
     #cleanup btX platoons
     tmp_d = dict_platoons_allocation.copy()
