@@ -1,0 +1,140 @@
+"""Discord webhook alerts with in-place updates and automatic recovery."""
+import asyncio
+import json
+import os
+import tempfile
+import time
+from pathlib import Path
+
+import aiohttp
+
+CONFIG_PATH = Path("/home/pi/GuionBot/SERVER_SECRETS/service_watchdog.json")
+STATE_PATH = Path("/var/lib/guionbot-watchdog/application-alerts.json")
+RECOVERY_AFTER_SECONDS = 600
+_lock = asyncio.Lock()
+
+
+def _read_state():
+    try:
+        with STATE_PATH.open("r", encoding="utf-8") as stream:
+            value = json.load(stream)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _write_state(state):
+    temporary = None
+    try:
+        STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix="application-alerts.", dir=str(STATE_PATH.parent))
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(state, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, str(STATE_PATH))
+        temporary = None
+    finally:
+        if temporary:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+
+def _webhook_url():
+    with CONFIG_PATH.open("r", encoding="utf-8") as stream:
+        config = json.load(stream)
+    url = config.get("discord_webhook", "").strip()
+    if not url or "REPLACE_WITH" in url:
+        raise RuntimeError("Discord webhook is not configured in " + str(CONFIG_PATH))
+    return url
+
+
+def _format_message(title, detail, count, first_at, last_at, severity, recovered=False):
+    import datetime
+    def stamp(value):
+        return datetime.datetime.fromtimestamp(value).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+    if recovered:
+        return "✅ **GUIONBOT — RECOVERED**\n**" + title + "**\n" + detail + "\nOccurrences: " + str(count) + "\nLast occurrence: " + stamp(last_at) + "\nNo recurrence for 10 minutes."
+    emoji = "🚨" if severity == "critical" else "⚠️"
+    return (
+        emoji + " **GUIONBOT — " + severity.upper() + "**\n"
+        "**" + title + "**\n" + detail + "\n"
+        "**Occurrences:** " + str(count) + "\n"
+        "**First occurrence:** " + stamp(first_at) + "\n"
+        "**Latest occurrence:** " + stamp(last_at)
+    )[:1900]
+
+
+async def notify(event_key, title, detail, severity="warning"):
+    """Create the first alert, then edit that same webhook message on recurrence."""
+    now = time.time()
+    async with _lock:
+        state = _read_state()
+        entry = state.get(event_key, {})
+        active = bool(entry.get("active")) and now - float(entry.get("last_at", 0)) < RECOVERY_AFTER_SECONDS
+        count = int(entry.get("count", 0)) + 1 if active else 1
+        first_at = float(entry.get("first_at", now)) if active else now
+        url = _webhook_url()
+        content = _format_message(title, detail, count, first_at, now, severity)
+        timeout = aiohttp.ClientTimeout(total=15)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            if active and entry.get("message_id"):
+                endpoint = url.split("?", 1)[0] + "/messages/" + str(entry["message_id"])
+                async with session.patch(endpoint, json={"content": content, "allowed_mentions": {"parse": []}}) as response:
+                    if response.status not in (200, 204):
+                        raise RuntimeError("Discord webhook edit failed: HTTP " + str(response.status))
+                message_id = entry["message_id"]
+            else:
+                separator = "&" if "?" in url else "?"
+                async with session.post(url + separator + "wait=true", json={"content": content, "allowed_mentions": {"parse": []}}) as response:
+                    if response.status not in (200, 204):
+                        raise RuntimeError("Discord webhook send failed: HTTP " + str(response.status))
+                    result = await response.json()
+                    message_id = result["id"]
+        state[event_key] = {
+            "active": True, "message_id": str(message_id), "title": title,
+            "detail": detail, "severity": severity, "count": count,
+            "first_at": first_at, "last_at": now,
+        }
+        _write_state(state)
+
+
+async def recovery_loop(interval=60):
+    """Edit active alert messages to RECOVERED after ten quiet minutes."""
+    while True:
+        await asyncio.sleep(interval)
+        now = time.time()
+        async with _lock:
+            state = _read_state()
+            changed = False
+            url = None
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                for key, entry in state.items():
+                    if not entry.get("active") or now - float(entry.get("last_at", 0)) < RECOVERY_AFTER_SECONDS:
+                        continue
+                    if not entry.get("message_id"):
+                        entry["active"] = False
+                        changed = True
+                        continue
+                    if url is None:
+                        url = _webhook_url().split("?", 1)[0]
+                    content = _format_message(
+                        entry.get("title", key), entry.get("detail", ""),
+                        int(entry.get("count", 1)), float(entry.get("first_at", now)),
+                        float(entry.get("last_at", now)), entry.get("severity", "warning"),
+                        recovered=True,
+                    )
+                    endpoint = url + "/messages/" + str(entry["message_id"])
+                    try:
+                        async with session.patch(endpoint, json={"content": content, "allowed_mentions": {"parse": []}}) as response:
+                            if response.status in (200, 204, 404):
+                                entry["active"] = False
+                                changed = True
+                    except (aiohttp.ClientError, asyncio.TimeoutError):
+                        pass
+            if changed:
+                _write_state(state)
