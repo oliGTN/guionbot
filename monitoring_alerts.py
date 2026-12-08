@@ -74,9 +74,10 @@ async def notify(event_key, title, detail, severity="warning", threshold=1):
     async with _lock:
         state = _read_state()
         entry = state.get(event_key, {})
-        active = bool(entry.get("active")) and now - float(entry.get("last_at", 0)) < RECOVERY_AFTER_SECONDS
-        count = int(entry.get("count", 0)) + 1 if active else 1
-        first_at = float(entry.get("first_at", now)) if active else now
+        same_window = bool(entry) and now - float(entry.get("last_at", 0)) < RECOVERY_AFTER_SECONDS
+        active = bool(entry.get("active")) and same_window
+        count = int(entry.get("count", 0)) + 1 if same_window else 1
+        first_at = float(entry.get("first_at", now)) if same_window else now
         state[event_key] = {
             "active": active, "message_id": entry.get("message_id"),
             "title": title, "detail": detail, "severity": severity,
