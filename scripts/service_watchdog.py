@@ -52,13 +52,16 @@ def atomic_write_json(path, data):
 
 
 def service_is_active(unit):
-    result = subprocess.run(
-        ["systemctl", "is-active", "--quiet", unit],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=10,
-    )
-    return result.returncode == 0
+    try:
+        result = subprocess.run(
+            ["systemctl", "is-active", "--quiet", unit],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def add_transition(events, active, key, message, condition, now, repeat_seconds):
@@ -130,7 +133,7 @@ def evaluate(config, state, now):
             failure_detail = str(status.get("last_alert_error") or "unknown")[:700]
             add_transition(
                 events, active, "guionbot:admin_alert_delivery",
-                "send_alert_to_admins failed. Last error: " + failure_detail,
+                "send_alert_to_admins failed (" + str(status.get("alert_failures", 1)) + " recorded failure(s), " + str(status.get("alert_calls", 0)) + " call(s)). Last message: " + str(status.get("last_alert_message") or "unknown")[:250] + "\\nLast error: " + failure_detail,
                 delivery_failed, now, repeat,
             )
 
