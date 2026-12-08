@@ -1,0 +1,11 @@
+[Unit]
+Description=GuionBot and RPC service watchdog check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/GuionBot/guionbot-master
+ExecStart=/usr/bin/python3 /home/pi/GuionBot/guionbot-master/scripts/service_watchdog.py --check
