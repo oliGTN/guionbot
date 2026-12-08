@@ -1,0 +1,12 @@
+[Unit]
+Description=Run GuionBot and RPC watchdog every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=15s
+Persistent=true
+Unit=guionbot-service-watchdog.service
+
+[Install]
+WantedBy=timers.target
