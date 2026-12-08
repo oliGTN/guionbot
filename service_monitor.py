@@ -53,21 +53,27 @@ def record_alert_failure(error):
 
 
 def _persist_locked():
-    directory = os.path.dirname(STATUS_PATH)
-    os.makedirs(directory, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix="bot-status.", dir=directory)
+    """Best-effort persistence: monitoring must never prevent bot operation."""
+    temporary = None
     try:
+        directory = os.path.dirname(STATUS_PATH)
+        os.makedirs(directory, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix="bot-status.", dir=directory)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(_status, stream, indent=2, sort_keys=True)
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, STATUS_PATH)
+        temporary = None
+    except OSError as error:
+        print("GuionBot watchdog status write failed: " + repr(error), flush=True)
     finally:
-        try:
-            os.unlink(temporary)
-        except FileNotFoundError:
-            pass
+        if temporary is not None:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
 
 
 async def heartbeat_loop(interval=30):
