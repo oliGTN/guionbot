@@ -86,26 +86,30 @@ async def notify(event_key, title, detail, severity="warning", threshold=1):
         if count < max(1, int(threshold)):
             _write_state(state)
             return
-        url = _webhook_url()
-        content = _format_message(title, detail, count, first_at, now, severity)
-        timeout = aiohttp.ClientTimeout(total=15)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            if active and entry.get("message_id"):
-                endpoint = url.split("?", 1)[0] + "/messages/" + str(entry["message_id"])
-                async with session.patch(endpoint, json={"content": content, "allowed_mentions": {"parse": []}}) as response:
-                    if response.status not in (200, 204):
-                        raise RuntimeError("Discord webhook edit failed: HTTP " + str(response.status))
-                message_id = entry["message_id"]
-            else:
-                separator = "&" if "?" in url else "?"
-                async with session.post(url + separator + "wait=true", json={"content": content, "allowed_mentions": {"parse": []}}) as response:
-                    if response.status not in (200, 204):
-                        raise RuntimeError("Discord webhook send failed: HTTP " + str(response.status))
-                    result = await response.json()
-                    message_id = result["id"]
-        state[event_key]["active"] = True
-        state[event_key]["message_id"] = str(message_id)
-        _write_state(state)
+        try:
+            url = _webhook_url()
+            content = _format_message(title, detail, count, first_at, now, severity)
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                if active and entry.get("message_id"):
+                    endpoint = url.split("?", 1)[0] + "/messages/" + str(entry["message_id"])
+                    async with session.patch(endpoint, json={"content": content, "allowed_mentions": {"parse": []}}) as response:
+                        if response.status not in (200, 204):
+                            raise RuntimeError("Discord webhook edit failed: HTTP " + str(response.status))
+                    message_id = entry["message_id"]
+                else:
+                    separator = "&" if "?" in url else "?"
+                    async with session.post(url + separator + "wait=true", json={"content": content, "allowed_mentions": {"parse": []}}) as response:
+                        if response.status not in (200, 204):
+                            raise RuntimeError("Discord webhook send failed: HTTP " + str(response.status))
+                        result = await response.json()
+                        message_id = result["id"]
+            state[event_key]["active"] = True
+            state[event_key]["message_id"] = str(message_id)
+            _write_state(state)
+        except Exception as error:
+            print("GuionBot application alert delivery failed: " + repr(error), flush=True)
+            _write_state(state)
 
 
 async def recovery_loop(interval=60):
