@@ -6668,8 +6668,14 @@ async def print_tb_special_results_from_rpc(guild, mapstats, mission_shortname, 
     if zone_name==None:
         return 1, "Zone inconnue: "+zone_shortname, None
 
-    tb = guild["territoryBattleStatus"][0]
-    list_covert_zones = [x["zoneStatus"]["zoneId"] for x in tb["covertZoneStatus"] \
+    tb = next(
+        (status for status in guild.get("territoryBattleStatus", []) if status.get("selected")),
+        None,
+    )
+    if tb is None:
+        return 1, "Aucune bataille territoriale sélectionnée", None
+
+    list_covert_zones = [x["zoneStatus"]["zoneId"] for x in tb.get("covertZoneStatus", []) \
                             if x["zoneStatus"]["zoneId"].startswith(zone_name) \
                                 and (mission_id is None \
                                     or x["zoneStatus"]["zoneId"][-1]==mission_id) \
