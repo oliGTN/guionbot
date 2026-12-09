@@ -259,14 +259,14 @@ for unit in game_data["units"]:
                     dict_categories_by_name[tag_name] = [unit_id]
 
     #attach ships to crew
-    print(unit_id, unit['combatType'] , 'crew' in unit)
+    #print(unit_id, unit['combatType'] , 'crew' in unit)
     if unit['combatType'] == 2 and 'crew' in unit:
         for pilot in unit['crew']:
             pilot_id = pilot['unitId']
-            print(pilot_id)
+            #print(pilot_id)
             tag = 'crewmember'
             for tag_name in dict_tags_by_id[tag]:
-                print(tag_name)
+                #print(tag_name)
                 if tag_name in dict_categories_by_name:
                     if not pilot_id in dict_categories_by_name[tag_name]:
                         dict_categories_by_name[tag_name].append(pilot_id)
