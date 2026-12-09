@@ -26,8 +26,7 @@ The two timers are independent of the services they monitor. Neither watchdog re
 
 | Path | Purpose |
 |---|---|
-| `/home/pi/GuionBot/guionbot-master/` | Production GuionBot checkout used by the bot, updater, general watchdog, and web-command service |
-| `/home/pi/GuionBot/guionbot-dev/` | Development checkout; the update-cache monitor unit currently runs its script from here |
+| `/home/pi/GuionBot/guionbot-master/` | Production GuionBot checkout used by the bot, updater, watchdogs, and web-command service |
 | `/home/pi/GuionBot/warstats/` | RPC server checkout and working directory |
 | `/home/pi/GuionBot/swgoh-stat-calc/swgoh-stats/` | Node.js statistics application working directory |
 | `/home/pi/GuionBot/SERVER_SECRETS/` | Private configuration/secrets outside Git checkouts |
@@ -188,8 +187,8 @@ The two timers are independent of the services they monitor. Neither watchdog re
 ### 3.7 `guionbot-update-cache-monitor.service` and `.timer` — updater watchdog
 
 **Execution**
-- Service working directory: `/home/pi/GuionBot/guionbot-dev`
-- Command: `/usr/bin/python3 /home/pi/GuionBot/guionbot-dev/scripts/update_cache_monitor.py --check`
+- Working directory: `/home/pi/GuionBot/guionbot-master`
+- Command: `/usr/bin/python3 /home/pi/GuionBot/guionbot-master/scripts/update_cache_monitor.py --check`
 - Script: `scripts/update_cache_monitor.py`
 - One-shot service, started by `guionbot-update-cache-monitor.timer`.
 
@@ -284,15 +283,13 @@ cat /var/lib/guionbot-update-cache/status.json
 cat /var/lib/guionbot-update-cache/monitor-state.json
 ```
 
-## 6. Deployment/version caveats to verify on the Raspberry Pi
+## 6. Deployment/version checks
 
-The checked-in unit definitions are not all pointed at the same checkout:
+All GuionBot Python services and watchdog scripts should run from the production `/home/pi/GuionBot/guionbot-master` checkout. The RPC server runs from `/home/pi/GuionBot/warstats`, and the stats application runs from its dedicated checkout.
 
-- `guionbot.service`, `guionbot-rpc.service`, `guionbot-stats.service`, `guionbot-update.service`, and `guionbot-webcommands.service` use the production `guionbot-master` / `warstats` / stats paths.
-- `guionbot-service-watchdog.service` uses `guionbot-master`.
-- **`guionbot-update-cache-monitor.service` currently uses `guionbot-dev`**, even though it monitors the updater status file produced by the production updater. This may be intentional during rollout, but should be checked against the live unit before deployment.
-- The watchdog deployment guide refers to the RPC heartbeat implementation in `oliGTN/swgoh_rpc_server`, branch `chatgpt`; ensure that version is deployed to `/home/pi/GuionBot/warstats`.
-- The unit files shown in Git do not prove that the installed `/etc/systemd/system/*.service` files are identical. Compare the live files with the intended branch before changing or restarting services.
+The update-cache monitor must use `guionbot-master`, not `guionbot-dev`. Its unit definition in this branch has been aligned accordingly. Confirm that the installed unit on the Raspberry Pi has also been updated; Git does not automatically change files under `/etc/systemd/system`.
+
+The watchdog deployment guide refers to the RPC heartbeat implementation in `oliGTN/swgoh_rpc_server`, branch `chatgpt`; ensure that version is deployed to `/home/pi/GuionBot/warstats`.
 
 To capture the actual live configuration:
 
