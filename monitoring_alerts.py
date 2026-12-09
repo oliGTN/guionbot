@@ -69,8 +69,27 @@ def _format_message(title, detail, count, first_at, last_at, severity, recovered
 
 
 async def notify(event_key, title, detail, severity="warning", threshold=1):
-    """Create the first alert, then edit that same webhook message on recurrence."""
+    """Send an alert, or emit a standalone informational event."""
     now = time.time()
+    if severity == "info":
+        # Informational events are independent notifications, not alert lifecycles.
+        # Do not persist them, count them, edit prior messages, or recover them.
+        content = "ℹ️ **GUIONBOT — INFO**\\n**" + title + "**\\n" + detail
+        try:
+            url = _webhook_url()
+            separator = "&" if "?" in url else "?"
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.post(
+                    url + separator + "wait=true",
+                    json={"content": content[:1900], "allowed_mentions": {"parse": []}}
+                ) as response:
+                    if response.status not in (200, 204):
+                        raise RuntimeError("Discord information event send failed: HTTP " + str(response.status))
+        except Exception as error:
+            print("GuionBot information event delivery failed: " + repr(error), flush=True)
+        return
+
     async with _lock:
         state = _read_state()
         entry = state.get(event_key, {})
