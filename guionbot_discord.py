@@ -568,7 +568,12 @@ async def bot_loop_60minutes(bot):
         and latestLocalizationBundleVersion != "":
 
         if not bot_test_mode:
-            await monitoring_alerts.notify("swgoh-localization-version", "New LocalizationBundle detected", "A new LocalizationBundle version was detected.", severity="info")
+            await monitoring_alerts.notify(
+                "swgoh-localization-version",
+                "New LocalizationBundle detected",
+                "New LocalizationBundle version: " + LocalizationBundleVersion,
+                severity="info"
+            )
     latestLocalizationBundleVersion = LocalizationBundleVersion
 
     GamedataVersion = metadata["latestGamedataVersion"]
@@ -577,7 +582,12 @@ async def bot_loop_60minutes(bot):
         and latestGamedataVersion != "":
 
         if not bot_test_mode:
-            await monitoring_alerts.notify("swgoh-gamedata-version", "New GameData version detected", "A new GameData version was detected.", severity="info")
+            await monitoring_alerts.notify(
+                "swgoh-gamedata-version",
+                "New GameData version detected",
+                "New GameData version: " + GamedataVersion,
+                severity="info"
+            )
     latestGamedataVersion = GamedataVersion
     
     t_end = time.time()
