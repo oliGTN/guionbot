@@ -2115,6 +2115,9 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
                                 fight_estimation_type=fight_estimation_type,
                                 compute_estimated_platoons=True,
                                 allyCode=allyCode,
+                                dict_guild=dict_guild,
+                                dict_TBmapstats=ret_data[1],
+                                dict_all_events=dict_events,
                                 update_db=True)
     golog.log(
         "INFO",
