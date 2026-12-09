@@ -7,5 +7,5 @@ Wants=network-online.target
 Type=oneshot
 User=pi
 Group=pi
-WorkingDirectory=/home/pi/GuionBot/guionbot-dev
-ExecStart=/usr/bin/python3 /home/pi/GuionBot/guionbot-dev/scripts/update_cache_monitor.py --check
+WorkingDirectory=/home/pi/GuionBot/guionbot-master
+ExecStart=/usr/bin/python3 /home/pi/GuionBot/guionbot-master/scripts/update_cache_monitor.py --check
