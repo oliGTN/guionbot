@@ -2514,34 +2514,35 @@ async def on_ready():
         )
     )
 
-    try:
-        async with bot.http_session.get(
-            "https://v4.ident.me"
-        ) as response:
-            ip = await response.text()
+    await send_discord_connection_info()
 
+    golog.log("INFO", "on_ready() completed")
+
+async def send_discord_connection_info():
+    """Send a standalone informational event for each successful Discord connection."""
+    try:
+        async with bot.http_session.get("https://v4.ident.me") as response:
+            response.raise_for_status()
+            ip = (await response.text()).strip() or "unknown"
     except Exception:
         ip = "unknown"
-        golog.log("ERR", traceback.format_exc())
+        golog.log("ERR", "Unable to retrieve public IP address: " + traceback.format_exc())
 
-    msg = (
-        bot.user.name
-        + " has connected to Discord from ip "
-        + ip
-    )
-
+    msg = bot.user.name + " has connected to Discord from ip " + ip
     golog.log("INFO", msg)
 
     if not bot_test_mode:
-        pass  # User-account and connection events are not monitoring-channel alerts
-
-    golog.log("INFO", "on_ready() completed")
+        await monitoring_alerts.notify(
+            "discord-connection:" + str(time.time_ns()),
+            "Discord connection",
+            msg,
+            severity="info"
+        )
 
 @bot.event
 async def on_resumed():
     service_monitor.update(discord_connected=True, discord_connected_at=time.time())
-    msg = "Bot has reconnected to Discord"
-    golog.log("INFO", msg)
+    await send_discord_connection_info()
 
 @bot.event
 async def on_disconnect():
