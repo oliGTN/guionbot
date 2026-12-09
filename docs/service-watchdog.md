@@ -64,5 +64,6 @@ cat /var/lib/guionbot-watchdog/rpc.json
 - Application alerts are created on the first command exception and first unknown EchoStation character. Repeated occurrences edit the same Discord message; after ten quiet minutes, the message is edited to show recovery.
 - Other background-task and RPC failures are escalated after three occurrences within ten minutes. Disk-management errors are notified immediately.
 - New LocalizationBundle and GameData versions each create a separate informational notification. These events are not tracked as alerts, are not counted or edited, and never receive a recovery status.
+- Each successful Discord connection or session resume sends a separate informational notification containing the bot name and the host's public IP address.
 
 The watchdog state and heartbeat files live under `/var/lib/guionbot-watchdog`, outside the Git checkout. The existing `update_cache.py` watchdog remains separate and unchanged.
