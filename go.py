@@ -6650,13 +6650,31 @@ async def print_tb_special_results(guild_id, mission_shortname, allyCode=None):
     if zone_name==None:
         return 1, "Zone inconnue: "+mission_shortname, None
 
-    #Get TB data
-    ec, et, tb_data = await connect_rpc.get_tb_status(guild_id, "", 0, allyCode=allyCode)
-    if ec!=0:
+    # Special-mission results only need the TB command guild fields.
+    # Avoid get_tb_status(), which also retrieves TB events and Coliseum data.
+    ec, et, guild = await connect_rpc.get_guild_data_from_id(
+        guild_id, 0, allyCode=allyCode, category="TB_COMMAND"
+    )
+    if ec != 0:
         return 1, et, None
 
-    guild = tb_data["guild"]
-    mapstats = tb_data["mapstats"]
+    # Check the selected TB before requesting mapstats. The RPC server uses the
+    # same cached TB_COMMAND snapshot to resolve the mapstats instance.
+    selected_tb = next(
+        (
+            status for status in guild.get("territoryBattleStatus", [])
+            if status.get("selected")
+        ),
+        None,
+    )
+    if selected_tb is None:
+        return 1, "Aucune bataille territoriale sélectionnée", None
+
+    ec, et, mapstats = await connect_rpc.get_TBmapstats_data(
+        guild_id, 0, allyCode=allyCode
+    )
+    if ec != 0:
+        return 1, et, None
 
     return await print_tb_special_results_from_rpc(guild, mapstats, mission_shortname)
 
