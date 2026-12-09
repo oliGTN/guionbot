@@ -74,7 +74,7 @@ async def notify(event_key, title, detail, severity="warning", threshold=1):
     if severity == "info":
         # Informational events are independent notifications, not alert lifecycles.
         # Do not persist them, count them, edit prior messages, or recover them.
-        content = "ℹ️ **GUIONBOT — INFO**\\n**" + title + "**\\n" + detail
+        content = "ℹ️ **GUIONBOT — INFO**\n**" + title + "**\n" + detail
         try:
             url = _webhook_url()
             separator = "&" if "?" in url else "?"
