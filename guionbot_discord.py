@@ -142,8 +142,7 @@ class DiscordDiagnosticFilter(logging.Filter):
 
     _interesting = re.compile(
         r"gateway|websocket|heartbeat|resume|reconnect|disconnect|closed|closing|"
-        r"shard|connection|identify|invalid session|session"
-        ,
+        r"shard|connection|identify|invalid session|session",
         re.IGNORECASE,
     )
 
