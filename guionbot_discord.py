@@ -7,6 +7,7 @@ import asyncio
 import datetime
 import difflib
 import locale
+import logging
 import os
 import re
 import sys
@@ -134,6 +135,45 @@ intents.members = True
 intents.presences = True
 intents.message_content = True
 bot = MyClient(command_prefix=['go.', 'Go.', 'GO.'], intents=intents)
+
+
+class DiscordDiagnosticFilter(logging.Filter):
+    """Keep Discord gateway logs focused on connection and heartbeat diagnostics."""
+
+    _interesting = re.compile(
+        r"gateway|websocket|heartbeat|resume|reconnect|disconnect|closed|closing|"
+        r"shard|connection|identify|invalid session|session"
+        ,
+        re.IGNORECASE,
+    )
+
+    def filter(self, record):
+        if record.levelno >= logging.WARNING:
+            return True
+        return bool(self._interesting.search(record.getMessage()))
+
+
+def configure_discord_diagnostics():
+    """Route useful discord.py connection diagnostics to the service journal."""
+    formatter = logging.Formatter(
+        "%(asctime)s:%(levelname)s:%(name)s: %(message)s",
+        datefmt="%Y/%m/%d %H:%M:%S",
+    )
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(formatter)
+    handler.addFilter(DiscordDiagnosticFilter())
+
+    for logger_name, level in (
+        ("discord.gateway", logging.DEBUG),
+        ("discord.client", logging.INFO),
+    ):
+        logger = logging.getLogger(logger_name)
+        logger.setLevel(level)
+        logger.propagate = False
+        logger.addHandler(handler)
+
+
+configure_discord_diagnostics()
 
 
 class AdminCommandOwnedElsewhere(commands.CheckFailure):
@@ -2540,14 +2580,21 @@ async def send_discord_connection_info():
         )
 
 @bot.event
+async def on_connect():
+    shard_id = getattr(bot, "shard_id", None)
+    golog.log("INFO", "Discord gateway connected (shard_id=" + str(shard_id) + ")")
+
+@bot.event
 async def on_resumed():
     service_monitor.update(discord_connected=True, discord_connected_at=time.time())
-    await send_discord_connection_info()
+    shard_id = getattr(bot, "shard_id", None)
+    golog.log("INFO", "Discord gateway session resumed (shard_id=" + str(shard_id) + ")")
 
 @bot.event
 async def on_disconnect():
     service_monitor.update(discord_connected=False, discord_disconnected_at=time.time())
-    msg = "Bot has disconnected from Discord"
+    shard_id = getattr(bot, "shard_id", None)
+    msg = "Bot has disconnected from Discord (shard_id=" + str(shard_id) + ")"
     golog.log("INFO", msg)
 
 
