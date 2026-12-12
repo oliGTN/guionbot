@@ -400,7 +400,7 @@ async def update_rpc_60secs(bot):
                     "task.next_run_at=DATE_ADD(FROM_UNIXTIME("
                     "ROUND(UNIX_TIMESTAMP(NOW()) / 60 / bot.period, 0) * 60 * bot.period"
                     "), INTERVAL bot.period MINUTE), "
-                    "task.last_error=NULL "
+                    "task.task_state='active', task.last_error=NULL "
                     "WHERE task.guild_id='"+guild_id+"' "
                     "AND task.task_name='rpc_refresh'"
                 )
@@ -409,7 +409,7 @@ async def update_rpc_60secs(bot):
                 query = (
                     "UPDATE guild_task_schedule "
                     "SET last_run_at=CURRENT_TIMESTAMP, "
-                    "last_error='"+safe_error+"' "
+                    "task_state='error', last_error='"+safe_error+"' "
                     "WHERE guild_id='"+guild_id+"' "
                     "AND task_name='rpc_refresh'"
                 )
