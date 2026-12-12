@@ -2151,14 +2151,15 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
     selected_tb = next((
         status for status in dict_guild.get("territoryBattleStatus", [])
         if status.get("selected", False)), None)
-    previous_event_state = dict_guild_event_state.get(guild_id, {})
-    is_initial_guild_refresh = not bool(previous_event_state)
-    dict_guild_event_state[guild_id] = {
-        "tb_active": selected_tb is not None,
-        "tb_id": selected_tb.get("instanceId") if selected_tb else None,
-        "tw_active": bool(dict_guild.get("territoryWarStatus", [])),
-        "last_refresh": time.time(),
-    }
+    previous_event_state = dict_guild_event_state.get(guild_id, {}) if allyCode is None else {}
+    is_initial_guild_refresh = allyCode is None and not bool(previous_event_state)
+    if allyCode is None:
+        dict_guild_event_state[guild_id] = {
+            "tb_active": selected_tb is not None,
+            "tb_id": selected_tb.get("instanceId") if selected_tb else None,
+            "tw_active": bool(dict_guild.get("territoryWarStatus", [])),
+            "last_refresh": time.time(),
+        }
 
     if allyCode is None:
         # Process TW immediately from the same fresh EVENT_SYNC response.
