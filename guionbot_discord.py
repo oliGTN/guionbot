@@ -213,6 +213,8 @@ list_tw_opponent_msgIDs: list[tuple[User, list[tuple[Message, list[int]]]]] = []
 
 dict_platoons_previously_done = {} #Empy set
 dict_tb_alerts_previously_done = {}
+# Latest event state discovered by a successful fresh EVENT_SYNC refresh.
+dict_guild_event_state = {}
 
 ##############################################################
 #                                                            #
@@ -401,161 +403,173 @@ async def bot_loop_5minutes(bot):
     guild_bots = await connect_rpc.get_dict_bot_accounts()
 
     for guild_id in guild_bots:
-        #################################
-        # Manage TW alerts and start of TW
-        #################################
-        golog.log("INFO", "before try TW "+guild_id)
-        try:
-            #CHECK ALERTS FOR TERRITORY WAR
-            ec, et, statusChan = await update_tw_status(guild_id)
+        event_state = dict_guild_event_state.get(guild_id)
+        if not event_state:
+            golog.log("DBG", f"[{guild_id}] Event state unknown; waiting for successful RPC refresh")
+            continue
+        if not event_state["tw_active"] and not event_state["tb_active"]:
+            golog.log("DBG", f"[{guild_id}] No active TB/TW; skipping event monitoring")
+            continue
 
-        except Exception as e:
-            golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
-            if not bot_test_mode:
-                await monitoring_alerts.notify("loop:bot_loop_5minutes:2", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
+        if event_state["tw_active"]:
+            #################################
+            # Manage TW alerts and start of TW
+            #################################
+            golog.log("INFO", "before try TW "+guild_id)
+            try:
+                #CHECK ALERTS FOR TERRITORY WAR
+                ec, et, statusChan = await update_tw_status(guild_id)
 
-        #################################
-        # Manage TB alerts
-        #################################
-        golog.log("INFO", "before try TB "+guild_id)
-        try:
-            if not guild_id in dict_tb_alerts_previously_done:
-                dict_tb_alerts_previously_done[guild_id] = []
+            except Exception as e:
+                golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
+                if not bot_test_mode:
+                    await monitoring_alerts.notify("loop:bot_loop_5minutes:2", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
 
-            #CHECK ALERTS FOR BT
-            ec, et, ret_data = await go.get_tb_alerts(guild_id, -1)
-            if ec == 0:
-                list_tb_alerts = ret_data
-                for tb_alert in list_tb_alerts:
-                    if not tb_alert in dict_tb_alerts_previously_done[guild_id]:
-                        if not first_bot_loop_5minutes:
-                            await send_alert_to_echocommanders(guild_id, tb_alert)
-                            golog.log("INFO", "["+guild_id+"] New TB alert: "+tb_alert)
+
+        if event_state["tb_active"]:
+            #################################
+            # Manage TB alerts
+            #################################
+            golog.log("INFO", "before try TB "+guild_id)
+            try:
+                if not guild_id in dict_tb_alerts_previously_done:
+                    dict_tb_alerts_previously_done[guild_id] = []
+
+                #CHECK ALERTS FOR BT
+                ec, et, ret_data = await go.get_tb_alerts(guild_id, -1)
+                if ec == 0:
+                    list_tb_alerts = ret_data
+                    for tb_alert in list_tb_alerts:
+                        if not tb_alert in dict_tb_alerts_previously_done[guild_id]:
+                            if not first_bot_loop_5minutes:
+                                await send_alert_to_echocommanders(guild_id, tb_alert)
+                                golog.log("INFO", "["+guild_id+"] New TB alert: "+tb_alert)
+                            else:
+                                golog.log("DBG", "["+guild_id+"] New TB alert within the first 5 minutes: "+tb_alert)
                         else:
-                            golog.log("DBG", "["+guild_id+"] New TB alert within the first 5 minutes: "+tb_alert)
+                            golog.log("DBG", "["+guild_id+"] Already known TB alert: "+tb_alert)
+
+                    dict_tb_alerts_previously_done[guild_id] = list_tb_alerts
+
+                elif ec == 2:
+                    # Display TB summary
+                    tb_summary = ret_data
+                    await send_tb_summary(guild_bots[guild_id]["guildName"],
+                                          tb_summary,
+                                          guild_bots[guild_id]["tb_channel_end"])
+
+            except Exception as e:
+                golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
+                if not bot_test_mode:
+                    await monitoring_alerts.notify("loop:bot_loop_5minutes:3", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
+
+
+            #################################
+            # Check progress of platoons
+            #################################
+            golog.log("INFO", "before try platoons "+guild_id)
+            try:
+                #Check if guild can use RPC
+                #get bot config from DB
+                ec, et, bot_infos = await get_mysql.get_warbot_info_from_guild(guild_id)
+                if ec==0:
+                    guild_id = bot_infos["guild_id"]
+
+                    if not guild_id in dict_platoons_previously_done:
+                        dict_platoons_previously_done[guild_id] = {}
+
+                    err_code, err_txt, ret_data = await connect_rpc.get_actual_tb_platoons(guild_id, -1)
+
+                    if err_code != 0:
+                        golog.log("DBG", "["+guild_id+"] "+str(err_txt))
+                        dict_platoons_previously_done[guild_id] = {}
                     else:
-                        golog.log("DBG", "["+guild_id+"] Already known TB alert: "+tb_alert)
+                        tb_id = ret_data["tb_id"]
+                        tbs_round = ret_data["round"]
+                        dict_platoons_done = ret_data["platoons"]
 
-                dict_tb_alerts_previously_done[guild_id] = list_tb_alerts
+                        await update_mysql.update_tb_platoons(guild_id, tb_id, tbs_round, dict_platoons_done)
 
-            elif ec == 2:
-                # Display TB summary
-                tb_summary = ret_data
-                await send_tb_summary(guild_bots[guild_id]["guildName"],
-                                      tb_summary,
-                                      guild_bots[guild_id]["tb_channel_end"])
-
-        except Exception as e:
-            golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
-            if not bot_test_mode:
-                await monitoring_alerts.notify("loop:bot_loop_5minutes:3", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
-
-        #################################
-        # Check progress of platoons
-        #################################
-        golog.log("INFO", "before try platoons "+guild_id)
-        try:
-            #Check if guild can use RPC
-            #get bot config from DB
-            ec, et, bot_infos = await get_mysql.get_warbot_info_from_guild(guild_id)
-            if ec==0:
-                guild_id = bot_infos["guild_id"]
-
-                if not guild_id in dict_platoons_previously_done:
-                    dict_platoons_previously_done[guild_id] = {}
-
-                err_code, err_txt, ret_data = await connect_rpc.get_actual_tb_platoons(guild_id, -1)
-
-                if err_code != 0:
-                    golog.log("DBG", "["+guild_id+"] "+str(err_txt))
-                    dict_platoons_previously_done[guild_id] = {}
-                else:
-                    tb_id = ret_data["tb_id"]
-                    tbs_round = ret_data["round"]
-                    dict_platoons_done = ret_data["platoons"]
-
-                    await update_mysql.update_tb_platoons(guild_id, tb_id, tbs_round, dict_platoons_done)
-
-                    golog.log("DBG", "["+guild_id+"] Current state of platoon filling: "+str(dict_platoons_done))
-                    golog.log("INFO", "["+guild_id+"] End of parsing for actual platoons for TB: round " + tbs_round)
-                    new_allocation_detected = False
-                    dict_msg_platoons = {}
-                    for territory_platoon in dict_platoons_done:
-                        current_progress = compute_platoon_progress(dict_platoons_done[territory_platoon])
-                        #golog.log("DBG", "["+guild_id+"] Progress of platoon "+territory_platoon+": "+str(current_progress))
-                        if not territory_platoon in dict_platoons_previously_done[guild_id]:
-                            #If the territory was not already detected, then all allocation within that territory are new
-                            for character in dict_platoons_done[territory_platoon]:
-                                for player in dict_platoons_done[territory_platoon][character]:
-                                    if player != '':
-                                        #golog.log("INFO", "["+guild_id+"] New platoon allocation: " + territory_platoon + ":" + character + " by " + player)
-                                        new_allocation_detected = True
-
-                            if current_progress == 1:
-                                territory = territory_platoon[:-1]
-                                territory_full_count = compute_territory_progress(dict_platoons_done, territory)
-                                territory_display = territory.split("-")[1]
-                                if not territory_display in dict_msg_platoons:
-                                    dict_msg_platoons[territory_display] = [0, []]
-                                dict_msg_platoons[territory_display][0] = territory_full_count
-                                dict_msg_platoons[territory_display][1].append(territory_platoon)
-
-                        else:
-                            for character in dict_platoons_done[territory_platoon]:
-                                if not character in dict_platoons_previously_done[guild_id][territory_platoon]:
+                        golog.log("DBG", "["+guild_id+"] Current state of platoon filling: "+str(dict_platoons_done))
+                        golog.log("INFO", "["+guild_id+"] End of parsing for actual platoons for TB: round " + tbs_round)
+                        new_allocation_detected = False
+                        dict_msg_platoons = {}
+                        for territory_platoon in dict_platoons_done:
+                            current_progress = compute_platoon_progress(dict_platoons_done[territory_platoon])
+                            #golog.log("DBG", "["+guild_id+"] Progress of platoon "+territory_platoon+": "+str(current_progress))
+                            if not territory_platoon in dict_platoons_previously_done[guild_id]:
+                                #If the territory was not already detected, then all allocation within that territory are new
+                                for character in dict_platoons_done[territory_platoon]:
                                     for player in dict_platoons_done[territory_platoon][character]:
                                         if player != '':
                                             #golog.log("INFO", "["+guild_id+"] New platoon allocation: " + territory_platoon + ":" + character + " by " + player)
                                             new_allocation_detected = True
-                                else:
-                                    for player in dict_platoons_done[territory_platoon][character]:
-                                        if not player in dict_platoons_previously_done[guild_id][territory_platoon][character]:
+
+                                if current_progress == 1:
+                                    territory = territory_platoon[:-1]
+                                    territory_full_count = compute_territory_progress(dict_platoons_done, territory)
+                                    territory_display = territory.split("-")[1]
+                                    if not territory_display in dict_msg_platoons:
+                                        dict_msg_platoons[territory_display] = [0, []]
+                                    dict_msg_platoons[territory_display][0] = territory_full_count
+                                    dict_msg_platoons[territory_display][1].append(territory_platoon)
+
+                            else:
+                                for character in dict_platoons_done[territory_platoon]:
+                                    if not character in dict_platoons_previously_done[guild_id][territory_platoon]:
+                                        for player in dict_platoons_done[territory_platoon][character]:
                                             if player != '':
                                                 #golog.log("INFO", "["+guild_id+"] New platoon allocation: " + territory_platoon + ":" + character + " by " + player)
                                                 new_allocation_detected = True
+                                    else:
+                                        for player in dict_platoons_done[territory_platoon][character]:
+                                            if not player in dict_platoons_previously_done[guild_id][territory_platoon][character]:
+                                                if player != '':
+                                                    #golog.log("INFO", "["+guild_id+"] New platoon allocation: " + territory_platoon + ":" + character + " by " + player)
+                                                    new_allocation_detected = True
 
-                            previous_progress = compute_platoon_progress(dict_platoons_previously_done[guild_id][territory_platoon])
-                            if current_progress == 1 and previous_progress < 1:
-                                territory = territory_platoon[:-1]
-                                territory_full_count = compute_territory_progress(dict_platoons_done, territory)
-                                territory_display = territory.split("-")[1]
-                                if not territory_display in dict_msg_platoons:
-                                    dict_msg_platoons[territory_display] = [0, []]
-                                dict_msg_platoons[territory_display][0] = territory_full_count
-                                dict_msg_platoons[territory_display][1].append(territory_platoon)
+                                previous_progress = compute_platoon_progress(dict_platoons_previously_done[guild_id][territory_platoon])
+                                if current_progress == 1 and previous_progress < 1:
+                                    territory = territory_platoon[:-1]
+                                    territory_full_count = compute_territory_progress(dict_platoons_done, territory)
+                                    territory_display = territory.split("-")[1]
+                                    if not territory_display in dict_msg_platoons:
+                                        dict_msg_platoons[territory_display] = [0, []]
+                                    dict_msg_platoons[territory_display][0] = territory_full_count
+                                    dict_msg_platoons[territory_display][1].append(territory_platoon)
 
-                    #if not new_allocation_detected:
-                        #golog.log("INFO", "["+guild_id+"] No new platoon allocation")
-                
-                    for territory_display in dict_msg_platoons:
-                        territory_full_count = dict_msg_platoons[territory_display][0]
-                        list_platoons = dict_msg_platoons[territory_display][1]
+                        #if not new_allocation_detected:
+                            #golog.log("INFO", "["+guild_id+"] No new platoon allocation")
+                    
+                        for territory_display in dict_msg_platoons:
+                            territory_full_count = dict_msg_platoons[territory_display][0]
+                            list_platoons = dict_msg_platoons[territory_display][1]
 
-                        if territory_full_count == 6:
-                            msg = '\N{WHITE HEAVY CHECK MARK}'
-                        else:
-                            msg = ''
-                        if len(list_platoons) <= 1:
-                            msg += "Nouveau peloton "
-                            msg += list_platoons[0]
-                            msg += " qui atteint 100% ("
-                        else:
-                            msg += "Nouveaux pelotons "
-                            for territory_platoon in list_platoons:
-                                msg += territory_platoon + " + "
-                            msg = msg[:-3]
-                            msg += " qui atteignent 100% ("
-                        msg += territory_display+": "+str(territory_full_count)+"/6)"
-                        if not first_bot_loop_5minutes:
-                            golog.log("INFO", "["+guild_id+"]"+msg)
-                            await send_alert_to_echocommanders(guild_id, msg)
+                            if territory_full_count == 6:
+                                msg = '\N{WHITE HEAVY CHECK MARK}'
+                            else:
+                                msg = ''
+                            if len(list_platoons) <= 1:
+                                msg += "Nouveau peloton "
+                                msg += list_platoons[0]
+                                msg += " qui atteint 100% ("
+                            else:
+                                msg += "Nouveaux pelotons "
+                                for territory_platoon in list_platoons:
+                                    msg += territory_platoon + " + "
+                                msg = msg[:-3]
+                                msg += " qui atteignent 100% ("
+                            msg += territory_display+": "+str(territory_full_count)+"/6)"
+                            if not first_bot_loop_5minutes:
+                                golog.log("INFO", "["+guild_id+"]"+msg)
+                                await send_alert_to_echocommanders(guild_id, msg)
 
-                    dict_platoons_previously_done[guild_id] = dict_platoons_done.copy()
+                        dict_platoons_previously_done[guild_id] = dict_platoons_done.copy()
 
-        except Exception as e:
-            golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
-            if not bot_test_mode:
-                await monitoring_alerts.notify("loop:bot_loop_5minutes:4", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
+            except Exception as e:
+                golog.log("ERR", "["+guild_id+"]"+traceback.format_exc())
+                if not bot_test_mode:
+                    await monitoring_alerts.notify("loop:bot_loop_5minutes:4", "Background task failure: bot_loop_5minutes", "["+guild_id+"] "+repr(e), severity="warning", threshold=3)
 
     first_bot_loop_5minutes = False
 
@@ -2162,6 +2176,15 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         return ec, et
     dict_guild = ret_data[0]
     dict_events = ret_data[2]
+
+    # EVENT_SYNC is authoritative for whether this guild currently has TB/TW.
+    dict_guild_event_state[guild_id] = {
+        "tb_active": any(
+            status.get("selected", False)
+            for status in dict_guild.get("territoryBattleStatus", [])),
+        "tw_active": bool(dict_guild.get("territoryWarStatus", [])),
+        "last_refresh": time.time(),
+    }
 
     # Process TW immediately from the same fresh EVENT_SYNC response.
     # This avoids waiting for the old five-minute loop and avoids another guild RPC.
