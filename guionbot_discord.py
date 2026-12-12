@@ -85,7 +85,6 @@ bot_on_message = True
 ## Shared runtime state
 
 #Global variables that may change during execution
-first_bot_refresh = True
 latestLocalizationBundleVersion = ""
 latestGamedataVersion = ""
 
@@ -417,8 +416,6 @@ async def update_rpc_60secs(bot):
             await connect_mysql.simple_execute_async(query)
     #fin code chatGPT
 
-    global first_bot_refresh
-    first_bot_refresh = False
     t_end = time.time()
     golog.log("INFO", "END loop ("+str(int(t_end-t_start))+" secs)")
 
@@ -2100,7 +2097,6 @@ async def send_tb_summary(guild_name, tb_summary, channel_id):
 ##############################################################
 async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
     global dict_tb_alerts_previously_done
-    global first_bot_refresh
 
     golog.log("START", (guild_id, allyCode))
 
@@ -2156,6 +2152,7 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         status for status in dict_guild.get("territoryBattleStatus", [])
         if status.get("selected", False)), None)
     previous_event_state = dict_guild_event_state.get(guild_id, {})
+    is_initial_guild_refresh = not bool(previous_event_state)
     dict_guild_event_state[guild_id] = {
         "tb_active": selected_tb is not None,
         "tb_id": selected_tb.get("instanceId") if selected_tb else None,
@@ -2244,7 +2241,7 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
             if alert_ec == 0:
                 for tb_alert in alert_data:
                     if tb_alert not in dict_tb_alerts_previously_done[guild_id]:
-                        if not first_bot_refresh:
+                        if not is_initial_guild_refresh:
                             await send_alert_to_echocommanders(guild_id, tb_alert)
                             golog.log("INFO", f"[{guild_id}] New TB alert: {tb_alert}")
                         else:
@@ -2267,7 +2264,7 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         platoon_started = time.perf_counter()
         platoon_ec, platoon_et = await update_tb_platoon_monitoring(
             guild_id, force_update=1 if is_new_tb else -1,
-            suppress_alerts=first_bot_refresh
+            suppress_alerts=is_initial_guild_refresh
         )
         await record_guild_task_status(
             guild_id, "tb_platoons",
