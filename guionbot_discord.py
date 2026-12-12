@@ -1857,17 +1857,20 @@ async def check_and_deploy_platoons(guild_id, tbChannel_id, echostation_id,
 # Purpose: crée ou met à jour le statut de GT
 ##############################################################
 async def update_tw_status(
-        guild_id, 
-        backup_channel_id=None, 
+        guild_id,
+        backup_channel_id=None,
         allyCode=None,
-        update_discord_logs=False):
+        update_discord_logs=False,
+        dict_guild=None,
+        dict_events=None):
 
     golog.log("INFO", (guild_id, backup_channel_id, allyCode))
     if allyCode==None:
         #using the warbot
         #ec, et, ret_tw_alerts = await go.get_tw_alerts(guild_id, -1)
-        ret_tw_status = await connect_rpc.get_tw_status(guild_id, -1,
-                                                        manage_tw_end=True)
+        ret_tw_status = await connect_rpc.get_tw_status(
+            guild_id, -1, manage_tw_end=True,
+            dict_guild=dict_guild, dict_events=dict_events)
     else:
         #using player connection
         #ec, et, ret_tw_alerts = await go.get_tw_alerts(guild_id, 1, allyCode=allyCode)
@@ -2156,6 +2159,22 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         return ec, et
     dict_guild = ret_data[0]
     dict_events = ret_data[2]
+
+    # Process TW immediately from the same fresh EVENT_SYNC response.
+    # This avoids waiting for the old five-minute loop and avoids another guild RPC.
+    try:
+        tw_started = time.perf_counter()
+        tw_ec, tw_et, _ = await update_tw_status(
+            guild_id, dict_guild=dict_guild, dict_events=dict_events)
+        golog.log(
+            "INFO",
+            f"RPC_UPDATE_TIMING guild={guild_id} stage=update_tw_status "
+            f"seconds={time.perf_counter() - tw_started:.3f} result={tw_ec}",
+            identifier=guild_id)
+        if tw_ec != 0:
+            golog.log("WAR", f"[{guild_id}] Immediate TW processing: {tw_et}")
+    except Exception:
+        golog.log("ERR", f"[{guild_id}] Immediate TW processing failed: {traceback.format_exc()}")
 
     #Update DB and website during TB
     stage_started = time.perf_counter()
