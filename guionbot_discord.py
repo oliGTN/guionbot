@@ -296,6 +296,25 @@ async def update_rpc_60secs(bot):
 
     rpc_semaphore_60secs = asyncio.Semaphore(MAX_CONCURRENT_RPC)
 
+    # Keep task-state rows in sync with guild_bots when a guild is newly
+    # configured after the one-time schema migration.
+    await connect_mysql.simple_execute_async(
+        "INSERT IGNORE INTO guild_task_schedule "
+        "(guild_id, task_name, last_success_at, next_run_at) "
+        "SELECT guild_id, 'rpc_refresh', "
+        "DATE_SUB(NOW(), INTERVAL period MINUTE), NOW() "
+        "FROM guild_bots"
+    )
+    await connect_mysql.simple_execute_async(
+        "INSERT IGNORE INTO guild_task_schedule (guild_id, task_name, next_run_at) "
+        "SELECT guild_id, task_name, NOW() FROM guild_bots "
+        "CROSS JOIN ("
+        "SELECT 'tb_status' AS task_name UNION ALL SELECT 'tb_alerts' "
+        "UNION ALL SELECT 'tb_platoons' UNION ALL SELECT 'tw_status' "
+        "UNION ALL SELECT 'guild_logs'"
+        ") task_names"
+    )
+
     #######################################################################
     # UPDATE RPC data
     #
