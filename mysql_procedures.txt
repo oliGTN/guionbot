@@ -251,7 +251,6 @@ CREATE TABLE `guild_bots` (
   `allyCode` int(11) NOT NULL,
   `period` tinyint(4) DEFAULT 15,
   `locked_since` timestamp NULL DEFAULT NULL,
-  `latest_update` timestamp NULL DEFAULT current_timestamp(),
   `priority_cache` tinyint(4) DEFAULT 0,
   `lock_when_played` tinyint(4) DEFAULT 1,
   `force_auth` tinyint(4) DEFAULT 0,
