@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS guild_task_schedule (
         ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 
+-- Also upgrade a table created by an earlier draft of this migration.
+ALTER TABLE guild_task_schedule
+    ADD COLUMN IF NOT EXISTS task_state ENUM('pending','active','inactive','error') NOT NULL DEFAULT 'pending' AFTER next_run_at;
+
 -- Preserve existing RPC refresh history and cadence.
 INSERT IGNORE INTO guild_task_schedule
     (guild_id, task_name, last_success_at, next_run_at)
