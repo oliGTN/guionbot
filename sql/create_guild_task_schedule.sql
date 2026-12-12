@@ -39,5 +39,6 @@ CROSS JOIN (
     UNION ALL SELECT 'guild_logs'
 ) AS task_names;
 
--- Drop latest_update only after deploying the code that uses rpc_refresh status.
-ALTER TABLE guild_bots DROP COLUMN latest_update;
+-- Keep guild_bots.latest_update temporarily for rollback compatibility.
+-- Drop it only after every running bot instance has been upgraded, using
+-- sql/drop_guild_bots_latest_update.sql.
