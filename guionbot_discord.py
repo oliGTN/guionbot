@@ -423,10 +423,7 @@ async def update_rpc_60secs(bot):
     golog.log("INFO", "END loop ("+str(int(t_end-t_start))+" secs)")
 
 ##############################################################
-# Function: bot_loop_5minutes
-# Parameters: none
-# Purpose: executed every 5 minutes
-# Output: none
+# Per-guild task status helpers
 ##############################################################
 async def record_guild_task_status(guild_id, task_name, state="active", error=None):
     """Persist task execution state using guild_bots.period as its cadence."""
@@ -458,6 +455,7 @@ async def update_tb_platoon_monitoring(guild_id, force_update=-1, suppress_alert
         if err_code != 0:
             golog.log("DBG", "["+guild_id+"] "+str(err_txt))
             dict_platoons_previously_done[guild_id] = {}
+            return err_code, err_txt
         else:
             tb_id = ret_data["tb_id"]
             tbs_round = ret_data["round"]
@@ -2283,9 +2281,12 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
             identifier=guild_id
         )
 
-    elif allyCode is None:
+    if allyCode is None and selected_tb is None:
         await record_guild_task_status(guild_id, "tb_alerts", state="inactive")
         await record_guild_task_status(guild_id, "tb_platoons", state="inactive")
+    elif allyCode is None and ec != 0:
+        await record_guild_task_status(guild_id, "tb_alerts", state="error", error=et)
+        await record_guild_task_status(guild_id, "tb_platoons", state="error", error=et)
 
     
     #Update log channels
