@@ -3405,8 +3405,6 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
 
         dict_guild = ret_data[0]
         dict_events = ret_data[2]
-    elif dict_events is None:
-        dict_events = {}
 
     golog.log("INFO", "TW_STATUS_TIMING stage=guild_data_ready seconds=%.3f" % (time.perf_counter() - timing_start))
     guildId = dict_guild["profile"]["id"]
