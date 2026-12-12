@@ -2189,21 +2189,22 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         "last_refresh": time.time(),
     }
 
-    # Process TW immediately from the same fresh EVENT_SYNC response.
-    # This avoids waiting for the old five-minute loop and avoids another guild RPC.
-    try:
-        tw_started = time.perf_counter()
-        tw_ec, tw_et, _ = await update_tw_status(
-            guild_id, dict_guild=dict_guild, dict_events=dict_events)
-        golog.log(
-            "INFO",
-            f"RPC_UPDATE_TIMING guild={guild_id} stage=update_tw_status "
-            f"seconds={time.perf_counter() - tw_started:.3f} result={tw_ec}",
-            identifier=guild_id)
-        if tw_ec != 0:
-            golog.log("WAR", f"[{guild_id}] Immediate TW processing: {tw_et}")
-    except Exception:
-        golog.log("ERR", f"[{guild_id}] Immediate TW processing failed: {traceback.format_exc()}")
+    if allyCode is None:
+        # Process TW immediately from the same fresh EVENT_SYNC response.
+        # This avoids waiting for the old five-minute loop and avoids another guild RPC.
+        try:
+            tw_started = time.perf_counter()
+            tw_ec, tw_et, _ = await update_tw_status(
+                guild_id, dict_guild=dict_guild, dict_events=dict_events)
+            golog.log(
+                "INFO",
+                f"RPC_UPDATE_TIMING guild={guild_id} stage=update_tw_status "
+                f"seconds={time.perf_counter() - tw_started:.3f} result={tw_ec}",
+                identifier=guild_id)
+            if tw_ec != 0:
+                golog.log("WAR", f"[{guild_id}] Immediate TW processing: {tw_et}")
+        except Exception:
+            golog.log("ERR", f"[{guild_id}] Immediate TW processing failed: {traceback.format_exc()}")
 
     #Update DB and website during TB
     stage_started = time.perf_counter()
