@@ -307,9 +307,11 @@ async def update_rpc_60secs(bot):
     query = "SELECT guild_bots.guild_id "\
             "FROM guild_bots "\
             "JOIN players ON guild_bots.allyCode=players.allyCode AND guild_bots.guild_id=players.guildId "\
-            "WHERE timestampdiff(MINUTE, latest_update, CURRENT_TIMESTAMP)>=(period-1) "\
-            "AND isnull(locked_since) "\
-            "AND mod(minute(CURRENT_TIMESTAMP), period)=0 "\
+            "JOIN guild_task_schedule task ON task.guild_id=guild_bots.guild_id "\
+            "AND task.task_name='rpc_refresh' "\
+            "WHERE timestampdiff(MINUTE, task.last_success_at, CURRENT_TIMESTAMP)>=(guild_bots.period-1) "\
+            "AND isnull(guild_bots.locked_since) "\
+            "AND mod(minute(CURRENT_TIMESTAMP), guild_bots.period)=0 "\
             "AND NOT isnull(guild_bots.allyCode) "
     golog.log("DBG", query)
     db_query_started = time.perf_counter()
@@ -365,20 +367,33 @@ async def update_rpc_60secs(bot):
             *(process_rpc_update(guild_id, guild_bots) for guild_id in db_data)
         )
 
-        #Update guilde latestUpdate
-        successful_guilds = [
-            guild_id
-            for guild_id, ec, et in results
-            if ec == 0
-        ]
-        if successful_guilds:
-            query = (
-                "UPDATE guild_bots "
-                "SET latest_update = FROM_UNIXTIME("
-                "ROUND(UNIX_TIMESTAMP(NOW()) / 60 / period, 0) * 60 * period"
-                ") "
-                "WHERE guild_id IN "+str(tuple(successful_guilds)).replace(",)", ")")
-            )
+        # Persist RPC refresh status in the common per-guild task table.
+        # guild_bots.period remains the single interval configuration.
+        for guild_id, ec, et in results:
+            if ec == 0:
+                query = (
+                    "UPDATE guild_task_schedule task "
+                    "JOIN guild_bots bot ON bot.guild_id=task.guild_id "
+                    "SET task.last_run_at=CURRENT_TIMESTAMP, "
+                    "task.last_success_at=FROM_UNIXTIME("
+                    "ROUND(UNIX_TIMESTAMP(NOW()) / 60 / bot.period, 0) * 60 * bot.period"
+                    "), "
+                    "task.next_run_at=DATE_ADD(FROM_UNIXTIME("
+                    "ROUND(UNIX_TIMESTAMP(NOW()) / 60 / bot.period, 0) * 60 * bot.period"
+                    "), INTERVAL bot.period MINUTE), "
+                    "task.last_error=NULL "
+                    "WHERE task.guild_id='"+guild_id+"' "
+                    "AND task.task_name='rpc_refresh'"
+                )
+            else:
+                safe_error = str(et or "RPC refresh failed").replace("'", "''")[:2000]
+                query = (
+                    "UPDATE guild_task_schedule "
+                    "SET last_run_at=CURRENT_TIMESTAMP, "
+                    "last_error='"+safe_error+"' "
+                    "WHERE guild_id='"+guild_id+"' "
+                    "AND task_name='rpc_refresh'"
+                )
             golog.log("DBG", query)
             await connect_mysql.simple_execute_async(query)
     #fin code chatGPT
