@@ -259,6 +259,27 @@ CREATE TABLE `guild_bots` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `guild_task_schedule`
+--
+
+DROP TABLE IF EXISTS `guild_task_schedule`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `guild_task_schedule` (
+  `guild_id` varchar(24) NOT NULL,
+  `task_name` varchar(32) NOT NULL,
+  `last_run_at` datetime DEFAULT NULL,
+  `last_success_at` datetime DEFAULT NULL,
+  `next_run_at` datetime DEFAULT NULL,
+  `task_state` enum('pending','active','inactive','error') NOT NULL DEFAULT 'pending',
+  `last_error` text DEFAULT NULL,
+  PRIMARY KEY (`guild_id`,`task_name`),
+  KEY `idx_guild_task_due` (`task_name`,`next_run_at`),
+  CONSTRAINT `fk_guild_task_schedule_guild` FOREIGN KEY (`guild_id`) REFERENCES `guild_bots` (`guild_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `guild_evolutions`
 --
 
