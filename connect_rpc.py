@@ -3365,7 +3365,7 @@ async def get_tw_opponent_leader(guild_id, allyCode=None):
 # }
 ########################################
 async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=None,
-                        manage_tw_end=False, dict_guild=None):
+                        manage_tw_end=False, dict_guild=None, dict_events=None):
     global prev_dict_guild
     global prev_mapstats
 
@@ -3393,18 +3393,20 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
     else:
         event_types=""
 
-    if with_attacks or dict_guild==None:
-        ec, et, ret_data = await get_guild_rpc_data(guild_id, event_types, force_update,
-                                                allyCode=allyCode,
-                                                dict_guild=dict_guild)
+    if with_attacks or dict_guild==None or dict_events is None:
+        ec, et, ret_data = await get_guild_rpc_data(
+            guild_id, event_types, force_update,
+            allyCode=allyCode,
+            dict_guild=dict_guild,
+            dict_events=dict_events)
         if ec!=0:
             golog.log("ERR", et)
             return {"tw_id": None, "rpc": None}
 
         dict_guild = ret_data[0]
         dict_events = ret_data[2]
-    else:
-        dict_events=None
+    elif dict_events is None:
+        dict_events = {}
 
     golog.log("INFO", "TW_STATUS_TIMING stage=guild_data_ready seconds=%.3f" % (time.perf_counter() - timing_start))
     guildId = dict_guild["profile"]["id"]
