@@ -2178,10 +2178,13 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
     dict_events = ret_data[2]
 
     # EVENT_SYNC is authoritative for whether this guild currently has TB/TW.
+    selected_tb = next((
+        status for status in dict_guild.get("territoryBattleStatus", [])
+        if status.get("selected", False)), None)
+    previous_event_state = dict_guild_event_state.get(guild_id, {})
     dict_guild_event_state[guild_id] = {
-        "tb_active": any(
-            status.get("selected", False)
-            for status in dict_guild.get("territoryBattleStatus", [])),
+        "tb_active": selected_tb is not None,
+        "tb_id": selected_tb.get("instanceId") if selected_tb else None,
         "tw_active": bool(dict_guild.get("territoryWarStatus", [])),
         "last_refresh": time.time(),
     }
@@ -2260,6 +2263,32 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
                 await send_tb_summary(guildName, alert_data, tb_channel_end)
         except Exception:
             golog.log("ERR", f"[{guild_id}] Immediate TB alert processing failed: {traceback.format_exc()}")
+
+        # A newly detected TB needs its separate TB_COMMAND category loaded
+        # immediately so platoon data is available without waiting for the
+        # next periodic monitoring pass. Do this only on TB start/instance
+        # change; subsequent checks reuse the category cache.
+        if (previous_event_state.get("tb_id") != dict_guild_event_state[guild_id]["tb_id"]
+                and selected_tb is not None):
+            try:
+                platoon_started = time.perf_counter()
+                platoon_ec, platoon_et, platoon_data = await connect_rpc.get_actual_tb_platoons(
+                    guild_id, 1)
+                if platoon_ec == 0 and platoon_data:
+                    await update_mysql.update_tb_platoons(
+                        guild_id,
+                        platoon_data["tb_id"],
+                        platoon_data["round"],
+                        platoon_data["platoons"])
+                golog.log(
+                    "INFO",
+                    f"RPC_UPDATE_TIMING guild={guild_id} stage=initial_tb_platoons "
+                    f"seconds={time.perf_counter() - platoon_started:.3f} result={platoon_ec}",
+                    identifier=guild_id)
+                if platoon_ec != 0:
+                    golog.log("DBG", f"[{guild_id}] Initial TB platoon data unavailable: {platoon_et}")
+            except Exception:
+                golog.log("ERR", f"[{guild_id}] Initial TB platoon loading failed: {traceback.format_exc()}")
 
     
     #Update log channels
