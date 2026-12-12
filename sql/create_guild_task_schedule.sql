@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS guild_task_schedule (
     last_run_at DATETIME DEFAULT NULL,
     last_success_at DATETIME DEFAULT NULL,
     next_run_at DATETIME DEFAULT NULL,
+    task_state ENUM('pending','active','inactive','error') NOT NULL DEFAULT 'pending',
     last_error TEXT DEFAULT NULL,
     PRIMARY KEY (guild_id, task_name),
     KEY idx_guild_task_due (task_name, next_run_at),
