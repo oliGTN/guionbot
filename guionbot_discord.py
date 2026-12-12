@@ -2111,6 +2111,9 @@ async def send_tb_summary(guild_name, tb_summary, channel_id):
 # Purpose: crée ou met à jour le statut de GT
 ##############################################################
 async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
+    global dict_tb_alerts_previously_done
+    global first_bot_loop_5minutes
+
     golog.log("START", (guild_id, allyCode))
 
     #Get guild infos from warbot or player
@@ -2198,6 +2201,42 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         if tb_data!=None and "tb_summary" in tb_data and tb_data["tb_summary"]!=None:
             # Display TB summary
             await send_tb_summary(guildName, tb_data["tb_summary"], tb_channel_end)
+    elif allyCode is None and any(
+            status.get("selected", False)
+            for status in dict_guild.get("territoryBattleStatus", [])):
+        # The refresh already contains the complete TB status/mapstats/events.
+        # Produce alerts immediately from this result instead of waiting for
+        # the periodic monitoring pass or issuing another guild RPC.
+        try:
+            if guild_id not in dict_tb_alerts_previously_done:
+                dict_tb_alerts_previously_done[guild_id] = []
+
+            alert_started = time.perf_counter()
+            alert_ec, alert_et, alert_data = await go.get_tb_alerts(
+                guild_id, -1,
+                dict_guild=dict_guild,
+                dict_TBmapstats=ret_data[1],
+                dict_all_events=dict_events,
+                tb_data=tb_data)
+            golog.log(
+                "INFO",
+                f"RPC_UPDATE_TIMING guild={guild_id} stage=get_tb_alerts "
+                f"seconds={time.perf_counter() - alert_started:.3f} result={alert_ec}",
+                identifier=guild_id)
+
+            if alert_ec == 0:
+                for tb_alert in alert_data:
+                    if tb_alert not in dict_tb_alerts_previously_done[guild_id]:
+                        if not first_bot_loop_5minutes:
+                            await send_alert_to_echocommanders(guild_id, tb_alert)
+                            golog.log("INFO", f"[{guild_id}] New TB alert: {tb_alert}")
+                        else:
+                            golog.log("DBG", f"[{guild_id}] New TB alert during initial monitoring: {tb_alert}")
+                dict_tb_alerts_previously_done[guild_id] = alert_data
+            elif alert_ec == 2 and alert_data:
+                await send_tb_summary(guildName, alert_data, tb_channel_end)
+        except Exception:
+            golog.log("ERR", f"[{guild_id}] Immediate TB alert processing failed: {traceback.format_exc()}")
 
     
     #Update log channels
