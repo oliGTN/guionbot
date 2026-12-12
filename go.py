@@ -4595,14 +4595,19 @@ def draw_tb_previsions(zone_name, zone_scores, current_score, estimated_platoons
     return zone_img
 
 async def get_tb_alerts(guild_id, force_update, dict_guild=None,
-                       dict_TBmapstats=None, dict_all_events=None):
-    ec, et, tb_data = await connect_rpc.get_tb_status(
-            guild_id,
-            "",
-            force_update,
-            dict_guild=dict_guild,
-            dict_TBmapstats=dict_TBmapstats,
-            dict_all_events=dict_all_events)
+                       dict_TBmapstats=None, dict_all_events=None,
+                       tb_data=None):
+    if tb_data is None:
+        ec, et, tb_data = await connect_rpc.get_tb_status(
+                guild_id,
+                "",
+                force_update,
+                dict_guild=dict_guild,
+                dict_TBmapstats=dict_TBmapstats,
+                dict_all_events=dict_all_events)
+    else:
+        ec, et = 0, ""
+
     if ec!=0:
         golog.log("INFO", "["+guild_id+"] tb_data="+str(tb_data)[:100])
         if tb_data!=None and "tb_summary" in tb_data and tb_data["tb_summary"]!=None:
