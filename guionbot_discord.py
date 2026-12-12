@@ -302,7 +302,7 @@ async def update_rpc_60secs(bot):
         "INSERT IGNORE INTO guild_task_schedule "
         "(guild_id, task_name, last_success_at, next_run_at) "
         "SELECT guild_id, 'rpc_refresh', "
-        "DATE_SUB(NOW(), INTERVAL period MINUTE), NOW() "
+        "NOW(), DATE_ADD(FROM_UNIXTIME(ROUND(UNIX_TIMESTAMP(NOW()) / 60 / period, 0) * 60 * period), INTERVAL period MINUTE) "
         "FROM guild_bots"
     )
     await connect_mysql.simple_execute_async(
@@ -2179,7 +2179,15 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
                 identifier=guild_id)
             if tw_ec != 0:
                 golog.log("WAR", f"[{guild_id}] Immediate TW processing: {tw_et}")
-        except Exception:
+            await record_guild_task_status(
+                guild_id, "tw_status",
+                state=("error" if tw_ec != 0 else
+                       "active" if dict_guild_event_state[guild_id]["tw_active"] else "inactive"),
+                error=tw_et if tw_ec != 0 else None
+            )
+        except Exception as tw_error:
+            await record_guild_task_status(
+                guild_id, "tw_status", state="error", error=repr(tw_error))
             golog.log("ERR", f"[{guild_id}] Immediate TW processing failed: {traceback.format_exc()}")
 
     #Update DB and website during TB
@@ -2199,6 +2207,14 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         f"seconds={time.perf_counter() - stage_started:.3f} result={ec}",
         identifier=guild_id
     )
+    if allyCode is None:
+        await record_guild_task_status(
+            guild_id, "tb_status",
+            state=("active" if selected_tb is not None and ec == 0 else
+                   "error" if selected_tb is not None else "inactive"),
+            error=et if selected_tb is not None and ec != 0 else None
+        )
+
     if ec != 0:
         # No TB ongoing - close TB
         if tb_data!=None and "tb_summary" in tb_data and tb_data["tb_summary"]!=None:
@@ -2238,7 +2254,14 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
                 dict_tb_alerts_previously_done[guild_id] = alert_data
             elif alert_ec == 2 and alert_data:
                 await send_tb_summary(guildName, alert_data, tb_channel_end)
-        except Exception:
+            await record_guild_task_status(
+                guild_id, "tb_alerts",
+                state="active" if alert_ec in (0, 2) else "error",
+                error=alert_et if alert_ec not in (0, 2) else None
+            )
+        except Exception as alert_error:
+            await record_guild_task_status(
+                guild_id, "tb_alerts", state="error", error=repr(alert_error))
             golog.log("ERR", f"[{guild_id}] Immediate TB alert processing failed: {traceback.format_exc()}")
 
         # Monitor platoons on the guild's configured period.
@@ -2260,6 +2283,10 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
             identifier=guild_id
         )
 
+    elif allyCode is None:
+        await record_guild_task_status(guild_id, "tb_alerts", state="inactive")
+        await record_guild_task_status(guild_id, "tb_platoons", state="inactive")
+
     
     #Update log channels
     stage_started = time.perf_counter()
@@ -2279,6 +2306,8 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
 
     golog.log("INFO", (ec, et), identifier=guild_id)
     if ec!=0:
+        if allyCode is None:
+            await record_guild_task_status(guild_id, "guild_logs", state="error", error=et)
         golog.log("ERR", et)
         return ec, et
     else:
@@ -2293,6 +2322,12 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
             f"seconds={time.perf_counter() - stage_started:.3f} result={ec}",
             identifier=guild_id
         )
+        if allyCode is None:
+            await record_guild_task_status(
+                guild_id, "guild_logs",
+                state="error" if ec != 0 else "active",
+                error=et if ec != 0 else None
+            )
         if ec!=0:
             #failure to send logs is not critical
             return 0, et
