@@ -1950,6 +1950,8 @@ async def tag_tb_undeployed_players(guild_id, force_update, allyCode=None,
     return 0, "", {"lines_player": lines_player,
                    "players_count": players_count,
                    "officers_count": officers_count,
+                   "remaining_total": total_remainingMix[0] + total_remainingChars[0] + total_remainingShips[0],
+                   "officers_remaining_total": total_remainingMix[1] + total_remainingChars[1] + total_remainingShips[1],
                    "round_endTime": dict_phase["round_endTime"],
                    "total": total}
 
