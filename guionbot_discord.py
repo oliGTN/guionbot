@@ -1223,8 +1223,13 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
         for user_id in pending_rows or []:
             member = eligible_members.get(int(user_id))
             if member is None:
-                # The member may have left the role/server since the snapshot
-                # was created. Keep the pending row for audit; don't DM them.
+                # The member may have left the role/server since the snapshot.
+                # Remove the obsolete pending row so it cannot block completion.
+                await connect_mysql.simple_execute_async(
+                    "DELETE FROM tb_alert_recipients "
+                    "WHERE alert_id=%s AND user_id=%s AND message_id IS NULL",
+                    (alert_id, int(user_id))
+                )
                 continue
             try:
                 channel = await member.create_dm()
