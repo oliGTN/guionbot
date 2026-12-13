@@ -62,7 +62,7 @@ async def load_config_players(guild_id=None):
 async def get_warbot_info(server_id, channel_id):
     golog.log("DBG", "looking for bot_infos from server ID...")
     query = "SELECT guild_bots.guild_id, guild_bots.allyCode, players.name, "\
-            "tbChanRead_id, tbChanOut_id, tbRoleOut, "\
+            "tbChanRead_id, tbChanOut_id, tbRoleOut_id, "\
             "twFulldefDetection, "\
             "guilds.name, gfile_name, echostation_id, "\
             "tbFightEstimationType "\
@@ -79,7 +79,7 @@ async def get_warbot_info(server_id, channel_id):
             #no warbot found from server, try it from the channel as test channel
             golog.log("DBG", "looking for bot_infos from guild channel ID...")
             query = "SELECT guild_bots.guild_id, guild_bots.allyCode, players.name, "\
-                    "tbChanRead_id, tbChanOut_id, tbRoleOut, "\
+                    "tbChanRead_id, tbChanOut_id, tbRoleOut_id, "\
                     "twFulldefDetection, "\
                     "guilds.name, gfile_name, echostation_id, "\
                     "tbFightEstimationType "\
@@ -96,7 +96,7 @@ async def get_warbot_info(server_id, channel_id):
                 #no warbot found as test channel, try it from connected user
                 golog.log("DBG", "looking for bot_infos from user channel ID...")
                 query = "SELECT guildId, players.allyCode, players.name, "\
-                        "tbChanRead_id, tbChanOut_id, tbRoleOut, "\
+                        "tbChanRead_id, tbChanOut_id, tbRoleOut_id, "\
                         "twFulldefDetection, "\
                         "guilds.name, gfile_name, echostation_id, "\
                         "tbFightEstimationType "\
@@ -118,7 +118,7 @@ async def get_warbot_info(server_id, channel_id):
                    "player_name": db_data[2],
                    "tbChanRead_id": db_data[3],
                    "tbChanOut_id": db_data[4],
-                   "tbRoleOut": db_data[5],
+                   "tbRoleOut_id": db_data[5],
                    "twFulldefDetection": db_data[6],
                    "guild_name": db_data[7],
                    "gfile_name": db_data[8],
@@ -127,7 +127,7 @@ async def get_warbot_info(server_id, channel_id):
 
 async def get_warbot_info_from_guild(guild_id):
     query = "SELECT guild_bots.guild_id, guild_bots.allyCode, players.name, "\
-            "tbChanRead_id, tbChanOut_id, tbRoleOut, "\
+            "tbChanRead_id, tbChanOut_id, tbRoleOut_id, "\
             "twFulldefDetection, "\
             "guilds.name, server_id, gfile_name, echostation_id, discord_id "\
             "FROM guild_bots "\
@@ -147,7 +147,7 @@ async def get_warbot_info_from_guild(guild_id):
                    "player_name": db_data[2],
                    "tbChanRead_id": db_data[3],
                    "tbChanOut_id": db_data[4],
-                   "tbRoleOut": db_data[5],
+                   "tbRoleOut_id": db_data[5],
                    "twFulldefDetection": db_data[6],
                    "guild_name": db_data[7],
                    "server_id": db_data[8],
