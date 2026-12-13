@@ -197,17 +197,16 @@ async def get_guild_rpc_data(
 
     ### events
     if dict_events==None:
-        # Channel events are deliberately kept separate from GetGuild. Fetch
-        # them only after the guild response confirms an active TB or TW.
+        # Channel events are deliberately kept separate from GetGuild.
+        # CHAT is always retrieved; TW/TB channel events are conditional on
+        # the active territory events confirmed by the guild snapshot.
         active_event_types = []
+        if event_types and "CHAT" in event_types:
+            active_event_types.append("CHAT")
         if active_tw and event_types and "TW" in event_types:
             active_event_types.append("TW")
         if selected_tb and event_types and "TB" in event_types:
             active_event_types.append("TB")
-        # CHAT event history is useful alongside an active territory event,
-        # but must not cause an otherwise idle guild to make an /events call.
-        if active_territory_event and event_types and "CHAT" in event_types:
-            active_event_types.append("CHAT")
 
         if active_event_types:
             ec, et, dict_events = await get_event_data(
