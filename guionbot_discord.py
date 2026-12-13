@@ -748,7 +748,7 @@ class TBAlertView(discord.ui.View):
         )
         if row is None or not row[5]:
             await interaction.response.send_message(
-                "Cette alerte a déjà été réinitialisée.", ephemeral=True
+                "Cette alerte a déjà été réinitialisée.", ephemeral=interaction.guild is not None
             )
             return
 
@@ -798,12 +798,16 @@ class TBAlertView(discord.ui.View):
 
 async def restore_tb_alert_views():
     """Re-register persistent component callbacks after a bot restart."""
-    rows = await connect_mysql.get_table_async(
-        "SELECT state.id, state.threshold_m, recipient.message_id "
-        "FROM tb_alert_state AS state "
-        "JOIN tb_alert_recipients AS recipient ON recipient.alert_id=state.id "
-        "WHERE state.alert_sent=1 AND recipient.message_id IS NOT NULL"
-    )
+    try:
+        rows = await connect_mysql.get_table_async(
+            "SELECT state.id, state.threshold_m, recipient.message_id "
+            "FROM tb_alert_state AS state "
+            "JOIN tb_alert_recipients AS recipient ON recipient.alert_id=state.id "
+            "WHERE state.alert_sent=1 AND recipient.message_id IS NOT NULL"
+        )
+    except Exception:
+        golog.log("WAR", "TB alert tables are not available yet; persistent views were not restored")
+        return
     for alert_id, threshold_m, message_id in rows or []:
         try:
             bot.add_view(TBAlertView(alert_id, threshold_m), message_id=int(message_id))
@@ -892,7 +896,6 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             (alert_id,)
         )
         sent_users = {int(user_id) for user_id in (sent_users or [])}
-        all_delivered = True
         delivered_count = 0
         for member in role.members:
             if member.bot or int(member.id) in sent_users:
@@ -909,11 +912,10 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
                 )
                 delivered_count += 1
             except Exception as error:
-                all_delivered = False
                 golog.log("WAR", f"[{guild_id}] Cannot DM TB alert to {member}: {error}")
 
         known_delivered = len(sent_users) + delivered_count
-        if all_delivered and known_delivered > 0 and known_delivered >= sum(1 for member in role.members if not member.bot):
+        if known_delivered > 0:
             await connect_mysql.simple_execute_async(
                 "UPDATE tb_alert_state SET alert_sent=1, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
                 (alert_id,)
