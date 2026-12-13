@@ -1152,7 +1152,7 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
         if state is None:
             continue
         alert_id, threshold_m, alert_sent, alert_version = state
-        if alert_sent or int(zone["remaining"]) > int(threshold_m) * 1000000:
+        if int(zone["remaining"]) > int(threshold_m) * 1000000:
             continue
 
         content = (
