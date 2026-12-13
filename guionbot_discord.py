@@ -743,8 +743,10 @@ class TBAlertView(discord.ui.View):
     async def reset_alert(self, interaction: discord.Interaction):
         row = await connect_mysql.get_line_async(
             "SELECT guild_id, tb_id, tb_round, zone_id, threshold_m, alert_sent, alert_version "
-            "FROM tb_alert_state WHERE id=%s",
-            (self.alert_id,)
+            "FROM tb_alert_state WHERE id=%s "
+            "AND EXISTS (SELECT 1 FROM tb_alert_recipients "
+            "WHERE alert_id=%s AND user_id=%s)",
+            (self.alert_id, self.alert_id, int(interaction.user.id))
         )
         if row is None or not row[5] or int(row[6]) != self.alert_version:
             await interaction.response.send_message(
@@ -845,7 +847,7 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
         "SELECT default_threshold_m FROM tb_alert_config WHERE guild_id=%s",
         (guild_id,)
     )
-    default_threshold = int(default_threshold or 30)
+    default_threshold = int(default_threshold if default_threshold is not None else 30)
 
     deployment = alert_data.get("deployment") or {}
     remaining_total = int(deployment.get("remaining_total", 0))
