@@ -2858,6 +2858,7 @@ async def on_ready():
     )
 
     await send_discord_connection_info()
+    await restore_tb_alert_views()
 
     golog.log("INFO", "on_ready() completed")
 
