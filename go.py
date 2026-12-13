@@ -4628,8 +4628,8 @@ async def get_tb_alerts(guild_id, force_update, dict_guild=None,
         "SELECT s.zone_id, s.zone_full "
         "FROM tb_strategy AS s "
         "JOIN tb_history AS h ON h.id=s.tb_id "
-        "WHERE h.tb_id=%s",
-        (phase["id"],)
+        "WHERE h.tb_id=%s AND s.round=%s",
+        (phase["id"], phase["round"])
     )
     strategy_by_zone = {
         row[0]: (1 if row[1] is None else int(row[1]))
