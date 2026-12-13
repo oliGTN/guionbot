@@ -55,6 +55,7 @@ import register
 import shard_mysql
 import statq
 import update_mysql
+import web_commands
 
 # GuionBot helpers
 from cmd_q import (
@@ -726,11 +727,11 @@ class TBAlertView(discord.ui.View):
     def __init__(self, alert_id, threshold_m, alert_version):
         super().__init__(timeout=None)
         close_button = discord.ui.Button(
-            label="Fermer la zone",
+            label="Gérer les zones",
             style=discord.ButtonStyle.secondary,
-            custom_id="tbalert:close:" + str(alert_id) + ":" + str(alert_version),
-            disabled=True
+            custom_id="tbalert:close:" + str(alert_id) + ":" + str(alert_version)
         )
+        close_button.callback = self.open_zone_manager
         reset_button = discord.ui.Button(
             label="Nouvelle alerte à " + str(max(1, (int(threshold_m) + 1) // 2)) + "M",
             style=discord.ButtonStyle.primary,
@@ -741,6 +742,56 @@ class TBAlertView(discord.ui.View):
         self.add_item(reset_button)
         self.alert_id = int(alert_id)
         self.alert_version = int(alert_version)
+
+    async def open_zone_manager(self, interaction: discord.Interaction):
+        row = await connect_mysql.get_line_async(
+            "SELECT guild_id, tb_id, tb_round, alert_sent, alert_version "
+            "FROM tb_alert_state WHERE id=%s "
+            "AND EXISTS (SELECT 1 FROM tb_alert_recipients "
+            "WHERE alert_id=%s AND user_id=%s)",
+            (self.alert_id, self.alert_id, int(interaction.user.id))
+        )
+        if row is None or not row[3] or int(row[4]) != self.alert_version:
+            await interaction.response.send_message(
+                "Cette alerte n'est plus active.", ephemeral=interaction.guild is not None
+            )
+            return
+
+        guild_id, tb_id, tb_round, _, _ = row
+        zone_rows = await connect_mysql.get_table_async(
+            "SELECT z.zone_id, z.zone_name, z.cmdCmd, z.cmdMsg "
+            "FROM tb_history AS h "
+            "JOIN tb_zones AS z ON z.tb_id=h.id "
+            "WHERE h.guild_id=%s AND h.tb_id=%s "
+            "AND h.current_round=%s AND z.round=h.current_round "
+            "ORDER BY z.zone_name",
+            (guild_id, tb_id, tb_round)
+        )
+        if not zone_rows:
+            await interaction.response.send_message(
+                "Impossible de retrouver les zones de cette phase TB. "
+                "L'alerte est peut-être devenue obsolète.",
+                ephemeral=interaction.guild is not None
+            )
+            return
+
+        zones = [
+            {
+                "zone_id": str(zone[0]),
+                "zone_name": str(zone[1] or zone[0]),
+                "cmdCmd": int(zone[2] or 1),
+                "cmdMsg": str(zone[3] or ""),
+            }
+            for zone in zone_rows
+        ]
+        view = TBZoneSelectionView(
+            guild_id, tb_id, tb_round, int(interaction.user.id), zones
+        )
+        await interaction.response.send_message(
+            "Sélectionnez jusqu'à **5 zones**. Leur état actuel est indiqué dans la liste.",
+            view=view,
+            ephemeral=interaction.guild is not None
+        )
 
     async def reset_alert(self, interaction: discord.Interaction):
         row = await connect_mysql.get_line_async(
@@ -798,6 +849,204 @@ class TBAlertView(discord.ui.View):
             "Alerte réinitialisée. Elle sera renvoyée lorsque le reste à déployer "
             + "atteindra " + str(new_threshold) + "M.",
             ephemeral=interaction.guild is not None
+        )
+
+
+
+def _tb_zone_command_label(command):
+    command = int(command or 1)
+    if command == 2:
+        return "Open (Focus)"
+    if command == 3:
+        return "Closed (Forbidden)"
+    return "No command"
+
+
+class TBZoneSelectionView(discord.ui.View):
+    """First step: choose up to five zones to update."""
+
+    def __init__(self, guild_id, tb_id, tb_round, user_id, zones):
+        super().__init__(timeout=300)
+        self.guild_id = str(guild_id)
+        self.tb_id = str(tb_id)
+        self.tb_round = int(tb_round)
+        self.user_id = int(user_id)
+        self.zones = zones
+
+        options = []
+        for zone in zones:
+            status = _tb_zone_command_label(zone["cmdCmd"])
+            options.append(discord.SelectOption(
+                label=zone["zone_name"][:100],
+                value=zone["zone_id"],
+                description=("Current: " + status)[:100]
+            ))
+
+        self.zone_select = discord.ui.Select(
+            placeholder="Choose up to 5 zones",
+            min_values=1,
+            max_values=min(5, len(options)),
+            options=options
+        )
+        self.zone_select.callback = self.select_zones
+        self.add_item(self.zone_select)
+
+    async def select_zones(self, interaction: discord.Interaction):
+        if int(interaction.user.id) != self.user_id:
+            await interaction.response.send_message(
+                "Cette sélection appartient à un autre utilisateur.", ephemeral=True
+            )
+            return
+
+        selected_ids = set(self.zone_select.values)
+        selected_zones = [
+            zone for zone in self.zones if zone["zone_id"] in selected_ids
+        ]
+        if not selected_zones or len(selected_zones) > 5:
+            await interaction.response.send_message(
+                "Sélection invalide : choisissez entre 1 et 5 zones.",
+                ephemeral=True
+            )
+            return
+
+        view = TBZoneChoiceView(
+            self.guild_id, self.tb_id, self.tb_round, self.user_id, selected_zones
+        )
+        await interaction.response.edit_message(
+            content=(
+                "Choisissez l'action pour chaque zone. **Keep as is** conserve "
+                "la consigne actuelle ; Open applique Focus (2), Closed applique "
+                "Forbidden (3)."
+            ),
+            view=view
+        )
+
+
+class TBZoneChoiceView(discord.ui.View):
+    """Second step: select one state per zone, then apply all changes together."""
+
+    def __init__(self, guild_id, tb_id, tb_round, user_id, zones):
+        super().__init__(timeout=300)
+        self.guild_id = str(guild_id)
+        self.tb_id = str(tb_id)
+        self.tb_round = int(tb_round)
+        self.user_id = int(user_id)
+        self.zones = zones
+
+        options = []
+        for index, zone in enumerate(zones):
+            current = _tb_zone_command_label(zone["cmdCmd"])
+            choices = (
+                ("keep", "Keep as is", "Keep current: " + current, True),
+                ("open", "Open (Focus)", "Set zone command to Focus (2)", False),
+                ("closed", "Closed (Forbidden)", "Set zone command to Forbidden (3)", False),
+            )
+            for value, label, description, is_default in choices:
+                options.append(discord.SelectOption(
+                    label=(zone["zone_name"] + " — " + label)[:100],
+                    value=str(index) + "|" + value,
+                    description=description[:100],
+                    default=is_default
+                ))
+
+        self.state_select = discord.ui.Select(
+            placeholder="Choose Keep / Open / Closed for each zone",
+            min_values=len(zones),
+            max_values=len(zones),
+            options=options
+        )
+        self.add_item(self.state_select)
+
+        apply_button = discord.ui.Button(
+            label="Apply changes",
+            style=discord.ButtonStyle.success
+        )
+        apply_button.callback = self.apply_changes
+        self.add_item(apply_button)
+
+    async def apply_changes(self, interaction: discord.Interaction):
+        if int(interaction.user.id) != self.user_id:
+            await interaction.response.send_message(
+                "Cette sélection appartient à un autre utilisateur.", ephemeral=True
+            )
+            return
+
+        choices_by_zone = {}
+        try:
+            for selected in self.state_select.values:
+                index_text, choice = selected.split("|", 1)
+                index = int(index_text)
+                if index in choices_by_zone or index < 0 or index >= len(self.zones):
+                    raise ValueError("duplicate or invalid zone selection")
+                if choice not in ("keep", "open", "closed"):
+                    raise ValueError("invalid zone command")
+                choices_by_zone[index] = choice
+        except (ValueError, TypeError):
+            await interaction.response.send_message(
+                "Sélection invalide. Chaque zone doit avoir exactement un choix.",
+                ephemeral=True
+            )
+            return
+
+        if len(choices_by_zone) != len(self.zones):
+            await interaction.response.send_message(
+                "Sélection incomplète. Choisissez une action pour chaque zone.",
+                ephemeral=True
+            )
+            return
+
+        orders = []
+        for index, zone in enumerate(self.zones):
+            choice = choices_by_zone[index]
+            if choice == "keep":
+                continue
+            command = 2 if choice == "open" else 3
+            if command == int(zone["cmdCmd"] or 1):
+                continue
+            orders.append({
+                "zone_id": zone["zone_id"],
+                "zone_msg": zone["cmdMsg"],
+                "zone_cmd": str(command)
+            })
+
+        if not orders:
+            await interaction.response.edit_message(
+                content="Aucune modification nécessaire : les zones conservent leur état actuel.",
+                view=None
+            )
+            return
+
+        try:
+            result = await web_commands.process_tbzone_order(
+                {
+                    "guild_id": self.guild_id,
+                    "tb_id": self.tb_id,
+                    "list_orders": orders
+                },
+                None
+            )
+        except Exception as error:
+            golog.log(
+                "ERR",
+                "[TB zone commands] " + traceback.format_exc()
+            )
+            await interaction.response.edit_message(
+                content="Erreur lors de la mise à jour des zones : " + str(error)[:500],
+                view=None
+            )
+            return
+
+        if result.get("err_code") != 0:
+            await interaction.response.edit_message(
+                content="La mise à jour a échoué : " + str(result.get("err_txt", "erreur inconnue")),
+                view=None
+            )
+            return
+
+        changed_zones = ", ".join(order["zone_id"] for order in orders)
+        await interaction.response.edit_message(
+            content="Mise à jour effectuée pour : " + changed_zones,
+            view=None
         )
 
 
