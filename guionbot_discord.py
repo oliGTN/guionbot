@@ -693,7 +693,7 @@ async def send_alert_to_echocommanders(guild_id, message):
 
         golog.log("INFO", warbot_infos)
         tbChanOut_id = warbot_infos["tbChanOut_id"]
-        tbRoleOut = warbot_infos["tbRoleOut"]
+        tbRoleOut_id = int(warbot_infos.get("tbRoleOut_id") or 0)
         guild_name = warbot_infos["guild_name"]
         server_id = warbot_infos["server_id"]
 
@@ -832,11 +832,11 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
         golog.log("WAR", f"[{guild_id}] Cannot resolve TB alert recipients: {et}")
         return
 
-    role_name = infos.get("tbRoleOut") or ""
+    role_id = int(infos.get("tbRoleOut_id") or 0)
     server = bot.get_guild(int(infos["server_id"])) if infos.get("server_id") else None
-    role = next((candidate for candidate in server.roles if candidate.name == role_name), None) if server and role_name else None
+    role = server.get_role(role_id) if server and role_id else None
     if role is None:
-        golog.log("WAR", f"[{guild_id}] TB alert role '{role_name}' not found")
+        golog.log("WAR", f"[{guild_id}] TB output role ID '{role_id}' not found")
         return
 
     await connect_mysql.simple_execute_async(
