@@ -1169,14 +1169,62 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             golog.log("INFO", f"[{guild_id}] TEST TB alert: {content}")
             continue
 
-        sent_users = await connect_mysql.get_column_async(
-            "SELECT user_id FROM tb_alert_recipients WHERE alert_id=%s",
+        # Keep a durable recipient snapshot for this alert. A NULL message_id
+        # means the recipient is pending (or their previous DM attempt failed).
+        eligible_members = {
+            int(member.id): member
+            for member in role.members
+            if not member.bot
+        }
+        recipient_rows = await connect_mysql.get_table_async(
+            "SELECT user_id, message_id FROM tb_alert_recipients WHERE alert_id=%s",
             (alert_id,)
         )
-        sent_users = {int(user_id) for user_id in (sent_users or [])}
+        recorded_users = {
+            int(row[0]) for row in (recipient_rows or [])
+            if row[0] is not None
+        }
+
+        # Older versions marked an alert sent after the first successful DM.
+        # Reconcile such partially delivered alerts against the current role
+        # membership once, so missing recipients are not silently abandoned.
+        missing_users = set(eligible_members) - recorded_users
+        if alert_sent and missing_users:
+            await connect_mysql.simple_execute_async(
+                "UPDATE tb_alert_state SET alert_sent=0 WHERE id=%s",
+                (alert_id,)
+            )
+            alert_sent = 0
+            golog.log(
+                "WAR",
+                f"[{guild_id}] Recovering partially delivered TB alert "
+                f"{alert_id}: {len(missing_users)} role member(s) had no delivery record"
+            )
+
+        if alert_sent and not missing_users:
+            continue
+
+        # Create pending rows before sending, so a failed recipient remains
+        # identifiable and can be retried on the next alert-processing pass.
+        for user_id in missing_users:
+            await connect_mysql.simple_execute_async(
+                "INSERT IGNORE INTO tb_alert_recipients "
+                "(alert_id, user_id, message_id) VALUES (%s, %s, NULL)",
+                (alert_id, user_id)
+            )
+
+        pending_rows = await connect_mysql.get_column_async(
+            "SELECT user_id FROM tb_alert_recipients "
+            "WHERE alert_id=%s AND message_id IS NULL",
+            (alert_id,)
+        )
         delivered_count = 0
-        for member in role.members:
-            if member.bot or int(member.id) in sent_users:
+        failed_count = 0
+        for user_id in pending_rows or []:
+            member = eligible_members.get(int(user_id))
+            if member is None:
+                # The member may have left the role/server since the snapshot
+                # was created. Keep the pending row for audit; don't DM them.
                 continue
             try:
                 channel = await member.create_dm()
@@ -1184,21 +1232,49 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
                     content, view=TBAlertView(alert_id, threshold_m, alert_version)
                 )
                 await connect_mysql.simple_execute_async(
-                    "INSERT IGNORE INTO tb_alert_recipients "
-                    "(alert_id, user_id, message_id) VALUES (%s, %s, %s)",
-                    (alert_id, int(member.id), int(message.id))
+                    "UPDATE tb_alert_recipients SET message_id=%s "
+                    "WHERE alert_id=%s AND user_id=%s AND message_id IS NULL",
+                    (int(message.id), alert_id, int(member.id))
                 )
                 delivered_count += 1
+                golog.log(
+                    "INFO",
+                    f"[{guild_id}] TB alert DM delivered: alert_id={alert_id} "
+                    f"user_id={member.id} message_id={message.id}"
+                )
             except Exception as error:
-                golog.log("WAR", f"[{guild_id}] Cannot DM TB alert to {member}: {error}")
+                failed_count += 1
+                golog.log(
+                    "WAR",
+                    f"[{guild_id}] Cannot DM TB alert alert_id={alert_id} "
+                    f"user_id={member.id}: {error}"
+                )
 
-        known_delivered = len(sent_users) + delivered_count
-        if known_delivered > 0:
+        pending_count = await connect_mysql.get_value_async(
+            "SELECT COUNT(*) FROM tb_alert_recipients "
+            "WHERE alert_id=%s AND message_id IS NULL",
+            (alert_id,)
+        )
+        pending_count = int(pending_count or 0)
+        if pending_count == 0:
             await connect_mysql.simple_execute_async(
                 "UPDATE tb_alert_state SET alert_sent=1, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
                 (alert_id,)
             )
-            golog.log("INFO", f"[{guild_id}] TB deployment alert sent for {zone['zone_id']} at threshold {threshold_m}M")
+            if delivered_count:
+                golog.log(
+                    "INFO",
+                    f"[{guild_id}] TB deployment alert delivery complete for "
+                    f"{zone['zone_id']} at threshold {threshold_m}M "
+                    f"(new DMs={delivered_count})"
+                )
+        else:
+            golog.log(
+                "WAR",
+                f"[{guild_id}] TB deployment alert {alert_id} remains pending "
+                f"for {zone['zone_id']}: pending={pending_count}, "
+                f"new_deliveries={delivered_count}, failed_attempts={failed_count}"
+            )
 
 
 def format_platoon_allocations(allocations):
