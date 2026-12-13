@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS `tb_alert_state` (
   `zone_id` varchar(128) NOT NULL,
   `threshold_m` int(10) unsigned NOT NULL DEFAULT 30,
   `alert_sent` tinyint(1) NOT NULL DEFAULT 0,
+  `alert_version` int(10) unsigned NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
