@@ -2425,9 +2425,6 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         # Produce alerts immediately from this result instead of waiting for
         # the periodic monitoring pass or issuing another guild RPC.
         try:
-            if guild_id not in dict_tb_alerts_previously_done:
-                dict_tb_alerts_previously_done[guild_id] = []
-
             alert_started = time.perf_counter()
             alert_ec, alert_et, alert_data = await go.get_tb_alerts(
                 guild_id, -1,
@@ -2442,20 +2439,11 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
                 identifier=guild_id)
 
             if alert_ec == 0:
-                for tb_alert in alert_data:
-                    if tb_alert not in dict_tb_alerts_previously_done[guild_id]:
-                        if not is_initial_guild_refresh:
-                            await send_alert_to_echocommanders(guild_id, tb_alert)
-                            golog.log("INFO", f"[{guild_id}] New TB alert: {tb_alert}")
-                        else:
-                            golog.log("DBG", f"[{guild_id}] New TB alert during initial monitoring: {tb_alert}")
-                dict_tb_alerts_previously_done[guild_id] = alert_data
-            elif alert_ec == 2 and alert_data:
-                await send_tb_summary(guildName, alert_data, tb_channel_end)
+                await process_tb_alerts_for_guild(guild_id, alert_data)
             await record_guild_task_status(
                 guild_id, "tb_alerts",
-                state="active" if alert_ec in (0, 2) else "error",
-                error=alert_et if alert_ec not in (0, 2) else None
+                state="active" if alert_ec == 0 else "error",
+                error=alert_et if alert_ec != 0 else None
             )
         except Exception as alert_error:
             await record_guild_task_status(
