@@ -211,7 +211,6 @@ bot.after_invoke(_performance_command_after)
 list_tw_opponent_msgIDs: list[tuple[User, list[tuple[Message, list[int]]]]] = []
 
 dict_platoons_previously_done = {} #Empy set
-dict_tb_alerts_previously_done = {}
 # Latest event state discovered by a successful fresh EVENT_SYNC refresh.
 dict_guild_event_state = {}
 
@@ -762,7 +761,7 @@ class TBAlertView(discord.ui.View):
         if changed != 1:
             await interaction.response.send_message(
                 "Cette alerte vient d'être réinitialisée par quelqu'un d'autre.",
-                ephemeral=True
+                ephemeral=interaction.guild is not None
             )
             return
 
@@ -792,7 +791,7 @@ class TBAlertView(discord.ui.View):
         await interaction.response.send_message(
             "Alerte réinitialisée. Elle sera renvoyée lorsque le reste à déployer "
             + "atteindra " + str(new_threshold) + "M.",
-            ephemeral=True
+            ephemeral=interaction.guild is not None
         )
 
 
@@ -2300,8 +2299,6 @@ async def send_tb_summary(guild_name, tb_summary, channel_id):
 # Purpose: crée ou met à jour le statut de GT
 ##############################################################
 async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
-    global dict_tb_alerts_previously_done
-
     golog.log("START", (guild_id, allyCode))
 
     #Get guild infos from warbot or player
@@ -4783,7 +4780,7 @@ class CodexRemodView(discord.ui.View):
 
     async def _check_owner(self, interaction):
         if self.owner_id is not None and interaction.user.id != self.owner_id:
-            await interaction.response.send_message("Cette action appartient à l'utilisateur qui a lancé la commande.", ephemeral=True)
+            await interaction.response.send_message("Cette action appartient à l'utilisateur qui a lancé la commande.", ephemeral=interaction.guild is not None)
             return False
         return True
 
@@ -4814,14 +4811,14 @@ class CodexRemodView(discord.ui.View):
         await interaction.response.send_message(
             "Voici le rapport HTML. Télécharge-le puis ouvre-le dans ton navigateur pour visualiser les suggestions.",
             file=html_file,
-            ephemeral=True
+            ephemeral=interaction.guild is not None
         )
 
     async def sell_required_mods(self, interaction):
         if not await self._check_owner(interaction):
             return
         if not self.mods_to_delete:
-            await interaction.response.send_message("La liste des mods à vendre est vide.", ephemeral=True)
+            await interaction.response.send_message("La liste des mods à vendre est vide.", ephemeral=interaction.guild is not None)
             return
 
         ret_add, resp_msg = await add_command_to_queue(interaction)
@@ -5835,11 +5832,11 @@ class AuthCog(commands.GroupCog, name="connect"):
             if str(interaction.user.id) not in config.GO_ADMIN_IDS.split():
                 await interaction.response.send_message(
                     emojis.prohibited + " Commande réservée aux administrateurs du bot.",
-                    ephemeral=True
+                    ephemeral=interaction.guild is not None
                 )
                 return
 
-            await interaction.response.defer(thinking=True, ephemeral=True)
+            await interaction.response.defer(thinking=True, ephemeral=interaction.guild is not None)
 
             allycode = str(allycode).strip()
             email = email.strip()
@@ -5894,7 +5891,7 @@ class AuthCog(commands.GroupCog, name="connect"):
                 )
             else:
                 await interaction.response.send_message(
-                    emojis.redcross + " erreur inconnue", ephemeral=True
+                    emojis.redcross + " erreur inconnue", ephemeral=interaction.guild is not None
                 )
 
     @app_commands.command(name="envoie-otc")
