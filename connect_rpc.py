@@ -1844,13 +1844,16 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
 
 ##################################################
 async def tag_tb_undeployed_players(guild_id, force_update, allyCode=None,
-                                    ignored_allyCodes=[]):
+                                    ignored_allyCodes=[], tb_data=None):
     dict_tb=godata.get("tb_definition.json")
-    ec, et, tb_data = await get_tb_status(guild_id, "", force_update,
-                                          ignored_allyCodes=ignored_allyCodes,
-                                          allyCode=allyCode)
-    if ec!=0:
-        return ec, et, None
+    if tb_data is None:
+        ec, et, tb_data = await get_tb_status(guild_id, "", force_update,
+                                              ignored_allyCodes=ignored_allyCodes,
+                                              allyCode=allyCode)
+        if ec!=0:
+            return ec, et, None
+    else:
+        ec, et = 0, ""
 
     dict_phase = tb_data["phase"]
     dict_strike_zones = tb_data["strike_zones"]
@@ -1875,6 +1878,8 @@ async def tag_tb_undeployed_players(guild_id, force_update, allyCode=None,
 
     #count remaining players
     lines_player = []
+    players_count = 0
+    officers_count = 0
     total_remainingMix = [0, 0] #total, officers only
     total_remainingChars = [0, 0] #total, officers only
     total_remainingShips = [0, 0] #total, officers only
@@ -1927,6 +1932,9 @@ async def tag_tb_undeployed_players(guild_id, force_update, allyCode=None,
 
         if undeployed_player:
             lines_player.append([playerName, ret_print_player])
+            players_count += 1
+            if player_isOff:
+                officers_count += 1
 
         total = ""
         if total_remainingMix[0] > 0:
@@ -1939,7 +1947,11 @@ async def tag_tb_undeployed_players(guild_id, force_update, allyCode=None,
             total += "Ships: {:,}".format(total_remainingShips[0]) \
                     +" (officiers : " + "{:,}".format(total_remainingShips[1]) + ") "
 
-    return 0, "", {"lines_player": lines_player, "round_endTime": dict_phase["round_endTime"], "total": total}
+    return 0, "", {"lines_player": lines_player,
+                   "players_count": players_count,
+                   "officers_count": officers_count,
+                   "round_endTime": dict_phase["round_endTime"],
+                   "total": total}
 
 ##################################################
 def add_fake_tb_zone(battleStatus, zone_id, score, zoneState):
