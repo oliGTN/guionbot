@@ -4597,134 +4597,77 @@ def draw_tb_previsions(zone_name, zone_scores, current_score, estimated_platoons
 async def get_tb_alerts(guild_id, force_update, dict_guild=None,
                        dict_TBmapstats=None, dict_all_events=None,
                        tb_data=None):
+    """Build deployment alerts from the already-refreshed TB snapshot.
+
+    Strategy is read from tb_strategy.zone_full: 0 means Pre-fill (1 star),
+    1 means Full (3 stars). Deployment totals are deliberately guild-wide
+    and reuse tag_tb_undeployed_players' existing all-open-zones counting.
+    """
     if tb_data is None:
         ec, et, tb_data = await connect_rpc.get_tb_status(
-                guild_id,
-                "",
-                force_update,
-                dict_guild=dict_guild,
-                dict_TBmapstats=dict_TBmapstats,
-                dict_all_events=dict_all_events)
-    else:
-        ec, et = 0, ""
+            guild_id, "", force_update,
+            dict_guild=dict_guild,
+            dict_TBmapstats=dict_TBmapstats,
+            dict_all_events=dict_all_events)
+        if ec != 0:
+            return ec, et, None
 
-    if ec!=0:
-        golog.log("INFO", "["+guild_id+"] tb_data="+str(tb_data)[:100])
-        if tb_data!=None and "tb_summary" in tb_data and tb_data["tb_summary"]!=None:
-            return 2, "", tb_data["tb_summary"]
-        else:
-            return 1, et, None
+    phase = tb_data["phase"]
+    open_zones = tb_data["open_zones"]
+    zones = tb_data["zones"]
+    if not open_zones:
+        return 0, "", {
+            "tb_id": phase["id"],
+            "round": phase["round"],
+            "zones": [],
+            "deployment": None,
+        }
 
-    dict_phase = tb_data["phase"]
-    dict_strike_zones = tb_data["strike_zones"]
-    list_open_zones = tb_data["open_zones"]
-    dict_zones = tb_data["zones"]
+    dict_tb = godata.get("tb_definition.json")
+    strategy_rows = await connect_mysql.get_table_async(
+        "SELECT s.zone_id, s.zone_full "
+        "FROM tb_strategy AS s "
+        "JOIN tb_history AS h ON h.id=s.tb_id "
+        "WHERE h.tb_id=%s",
+        (phase["id"],)
+    )
+    strategy_by_zone = {
+        row[0]: (1 if row[1] is None else int(row[1]))
+        for row in (strategy_rows or [])
+    }
 
-    territory_scores, active_round = await connect_rpc.get_tb_guild_scores(guild_id,
-                                                                           dict_phase,
-                                                                           dict_strike_zones,
-                                                                           list_open_zones,
-                                                                           dict_zones)
-    golog.log("DBG", "["+guild_id+"] territory_scores="+str(territory_scores))
+    alert_zones = []
+    for zone_id in open_zones:
+        zone_definition = dict_tb.get(zone_id)
+        zone_status = zones.get(zone_id)
+        if zone_definition is None or zone_status is None:
+            continue
 
-    if active_round != "":
-        dict_tb = godata.get("tb_definition.json")
-        
-        err_code, [daily_targets, margin] = await connect_gsheets.get_tb_triggers(guild_id, False)
-        if err_code!=0:
-            return 1, "No TB target for "+guild_id, None
+        zone_full = strategy_by_zone.get(zone_id, 1)
+        target_index = 2 if zone_full else 0
+        target_score = int(zone_definition["scores"][target_index])
+        current_score = int(zone_status["score"])
+        remaining = max(0, target_score - current_score)
+        alert_zones.append({
+            "zone_id": zone_id,
+            "zone_name": zone_definition.get("name", zone_id),
+            "strategy": "Full" if zone_full else "Pre-fill",
+            "current_score": current_score,
+            "target_score": target_score,
+            "remaining": remaining,
+        })
 
-        golog.log("DBG", "["+guild_id+"] tb_triggers="+str([daily_targets, margin]))
+    deploy_ec, deploy_et, deployment = await connect_rpc.tag_tb_undeployed_players(
+        guild_id, force_update, tb_data=tb_data)
+    if deploy_ec != 0:
+        return deploy_ec, deploy_et, None
 
-        #print(territory_scores)
-        tb_name = dict_tb[list(territory_scores.keys())[0]]["name"].split("-")[0][:-1]
-        base_zonename = "_".join(list(territory_scores.keys())[0].split("_")[:-2])
-        round_number = int(active_round[-1])
-        if round_number > len(daily_targets[tb_name]):
-            #virtual round, after the end of TB
-            return 0, "", []
-
-        #transform targets by using zone names
-        zone_daily_targets = [] # list by day
-        if tb_name == "ROTE":
-            pos_conflict = [[0, "02"], [1, "03"], [2, "01"]]
-        else:
-            if tb_name in ["GDS", "HDS"] and round_number==1:
-                pos_conflict = [[0, "01"], [2, "02"]]
-            elif tb_name in ["HDS"] and round_number==2:
-                pos_conflict = [[0, "01"], [2, "02"]]
-            else:
-                pos_conflict = [[0, "01"], [1, "02"], [2, "03"]]
-
-        #loop on days in TB targets
-        for tb_daily_target in daily_targets[tb_name]:
-            zone_daily_target = {}
-            for pos, conflict in pos_conflict:
-                zone_target = tb_daily_target[pos]
-                if zone_target == "-":
-                    continue
-                phase = zone_target.split('-')[0][-1]
-                stars = int(zone_target.split('-')[1])
-                zone_name = base_zonename+"_phase0"+phase+"_conflict"+conflict
-                zone_daily_target[zone_name] = stars
-
-            zone_daily_targets.append(zone_daily_target)
-
-        current_targets = zone_daily_targets[round_number-1]
-
-        tb_trigger_messages=[]
-        for zone in current_targets:
-            zone_short_name = dict_tb[zone]["name"]
-            if not zone in territory_scores:
-                tb_trigger_messages.append("ERREUR: phase "+zone_short_name+" non atteinte")
-            else:
-                current_target_stars = current_targets[zone]
-                current_score = territory_scores[zone]
-                star_scores = dict_tb[zone]["scores"]
-
-                if current_target_stars == 0:
-                    if current_score >= star_scores[0]:
-                        tb_trigger_messages.append(":x: 1ère étoile atteinte en "+zone_short_name+" alors qu'il ne fallait pas !")
-                    elif current_score >= (star_scores[0]-margin):
-                        delta_score_M = round((star_scores[0]-current_score)/1000000, 1)
-                        tb_trigger_messages.append(":warning: la 1ère étoile se rapproche en "+zone_short_name+" et il ne faut pas l'atteindre (il reste "+str(delta_score_M)+"M)")
-                elif current_target_stars == 1:
-                    if current_score >= star_scores[2]:
-                        tb_trigger_messages.append(":heart_eyes: 3e étoile atteinte en "+zone_short_name+" alors qu'on en visait une seule !")
-                    elif current_score >= star_scores[1]:
-                        tb_trigger_messages.append(":heart_eyes: 2e étoile atteinte en "+zone_short_name+" alors qu'on en visait une seule !")
-                    elif current_score >= star_scores[0]:
-                        tb_trigger_messages.append(":white_check_mark: 1ère étoile atteinte en "+zone_short_name+", objectif atteint")
-                    elif current_score >= (star_scores[0]-margin):
-                        delta_score_M = round((star_scores[0]-current_score)/1000000, 1)
-                        tb_trigger_messages.append(":point_right: la 1ère étoile se rapproche en "+zone_short_name+" (il reste "+str(delta_score_M)+"M)")
-    
-                elif current_target_stars == 2:
-                    if current_score >= star_scores[2]:
-                        tb_trigger_messages.append(":heart_eyes: 3e étoile atteinte en "+zone_short_name+" alors qu'on en visait seulement deux !")
-                    elif current_score >= star_scores[1]:
-                        tb_trigger_messages.append(":white_check_mark: 2e étoile atteinte en "+zone_short_name+", objectif atteint")
-                    elif current_score >= (star_scores[1]-margin):
-                        delta_score_M = round((star_scores[1]-current_score)/1000000, 1)
-                        tb_trigger_messages.append(":point_right: la 2e étoile se rapproche en "+zone_short_name+" (il reste "+str(delta_score_M)+"M)")
-                    elif current_score >= star_scores[0]:
-                        tb_trigger_messages.append(":thumbsup: 1ère étoile atteinte en "+zone_short_name+", en route vers la 2e")
-
-                elif current_target_stars == 3:
-                    if current_score >= star_scores[2]:
-                        tb_trigger_messages.append(":white_check_mark: 3e étoile atteinte en "+zone_short_name+", objectif atteint")
-                    elif current_score >= (star_scores[2]-margin):
-                        delta_score_M = round((star_scores[2]-current_score)/1000000, 1)
-                        tb_trigger_messages.append(":point_right: la 3e étoile se rapproche en "+zone_short_name+" (il reste "+str(delta_score_M)+"M)")
-                    elif current_score >= star_scores[1]:
-                        tb_trigger_messages.append(":thumbsup: 2e étoile atteinte en "+zone_short_name+", en route vers la 3e")
-                    elif current_score >= star_scores[0]:
-                        tb_trigger_messages.append(":thumbsup: 1ère étoile atteinte en "+zone_short_name+", en route vers la 3e")
-    else:
-        tb_trigger_messages = []
-
-    return 0, "", tb_trigger_messages
-    
+    return 0, "", {
+        "tb_id": phase["id"],
+        "round": phase["round"],
+        "zones": alert_zones,
+        "deployment": deployment,
+    }
 def get_tw_player_def(fevents_name, player_name):
     dict_units = godata.get("unitsList_dict.json")
     dict_tw = godata.dict_tw
