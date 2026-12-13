@@ -769,8 +769,7 @@ class TBAlertView(discord.ui.View):
         )
         if not zone_rows:
             await interaction.response.send_message(
-                "Impossible de retrouver les zones de cette phase TB. "
-                "L'alerte est peut-être devenue obsolète.",
+                "Toutes les zones de cette phase TB sont déjà complètes.",
                 ephemeral=interaction.guild is not None
             )
             return
