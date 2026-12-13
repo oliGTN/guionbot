@@ -721,42 +721,44 @@ async def send_alert_to_echocommanders(guild_id, message):
 class TBAlertView(discord.ui.View):
     """Persistent controls attached to each TB deployment alert DM."""
 
-    def __init__(self, alert_id, threshold_m):
+    def __init__(self, alert_id, threshold_m, alert_version):
         super().__init__(timeout=None)
         close_button = discord.ui.Button(
             label="Fermer la zone",
             style=discord.ButtonStyle.secondary,
-            custom_id="tbalert:close:" + str(alert_id),
+            custom_id="tbalert:close:" + str(alert_id) + ":" + str(alert_version),
             disabled=True
         )
         reset_button = discord.ui.Button(
             label="Nouvelle alerte à " + str(max(1, (int(threshold_m) + 1) // 2)) + "M",
             style=discord.ButtonStyle.primary,
-            custom_id="tbalert:reset:" + str(alert_id)
+            custom_id="tbalert:reset:" + str(alert_id) + ":" + str(alert_version)
         )
         reset_button.callback = self.reset_alert
         self.add_item(close_button)
         self.add_item(reset_button)
         self.alert_id = int(alert_id)
+        self.alert_version = int(alert_version)
 
     async def reset_alert(self, interaction: discord.Interaction):
         row = await connect_mysql.get_line_async(
-            "SELECT guild_id, tb_id, tb_round, zone_id, threshold_m, alert_sent "
+            "SELECT guild_id, tb_id, tb_round, zone_id, threshold_m, alert_sent, alert_version "
             "FROM tb_alert_state WHERE id=%s",
             (self.alert_id,)
         )
-        if row is None or not row[5]:
+        if row is None or not row[5] or int(row[6]) != self.alert_version:
             await interaction.response.send_message(
                 "Cette alerte a déjà été réinitialisée.", ephemeral=interaction.guild is not None
             )
             return
 
-        guild_id, tb_id, tb_round, zone_id, threshold_m, _ = row
+        guild_id, tb_id, tb_round, zone_id, threshold_m, _, _ = row
         new_threshold = max(1, (int(threshold_m) + 1) // 2)
         changed = await connect_mysql.simple_execute_async(
             "UPDATE tb_alert_state SET threshold_m=%s, alert_sent=0, "
-            "updated_at=CURRENT_TIMESTAMP WHERE id=%s AND alert_sent=1",
-            (new_threshold, self.alert_id)
+            "alert_version=alert_version+1, updated_at=CURRENT_TIMESTAMP "
+            "WHERE id=%s AND alert_sent=1 AND alert_version=%s",
+            (new_threshold, self.alert_id, self.alert_version)
         )
         if changed != 1:
             await interaction.response.send_message(
@@ -799,7 +801,7 @@ async def restore_tb_alert_views():
     """Re-register persistent component callbacks after a bot restart."""
     try:
         rows = await connect_mysql.get_table_async(
-            "SELECT state.id, state.threshold_m, recipient.message_id "
+            "SELECT state.id, state.threshold_m, state.alert_version, recipient.message_id "
             "FROM tb_alert_state AS state "
             "JOIN tb_alert_recipients AS recipient ON recipient.alert_id=state.id "
             "WHERE state.alert_sent=1 AND recipient.message_id IS NOT NULL"
@@ -807,9 +809,9 @@ async def restore_tb_alert_views():
     except Exception:
         golog.log("WAR", "TB alert tables are not available yet; persistent views were not restored")
         return
-    for alert_id, threshold_m, message_id in rows or []:
+    for alert_id, threshold_m, alert_version, message_id in rows or []:
         try:
-            bot.add_view(TBAlertView(alert_id, threshold_m), message_id=int(message_id))
+            bot.add_view(TBAlertView(alert_id, threshold_m, alert_version), message_id=int(message_id))
         except Exception:
             golog.log("WAR", "Unable to restore TB alert view for message " + str(message_id))
 
@@ -866,13 +868,13 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
              zone["zone_id"], default_threshold)
         )
         state = await connect_mysql.get_line_async(
-            "SELECT id, threshold_m, alert_sent FROM tb_alert_state "
+            "SELECT id, threshold_m, alert_sent, alert_version FROM tb_alert_state "
             "WHERE guild_id=%s AND tb_id=%s AND tb_round=%s AND zone_id=%s",
             (guild_id, alert_data["tb_id"], alert_data["round"], zone["zone_id"])
         )
         if state is None:
             continue
-        alert_id, threshold_m, alert_sent = state
+        alert_id, threshold_m, alert_sent, alert_version = state
         if alert_sent or int(zone["remaining"]) > int(threshold_m) * 1000000:
             continue
 
@@ -902,7 +904,7 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             try:
                 channel = await member.create_dm()
                 message = await channel.send(
-                    content, view=TBAlertView(alert_id, threshold_m)
+                    content, view=TBAlertView(alert_id, threshold_m, alert_version)
                 )
                 await connect_mysql.simple_execute_async(
                     "INSERT IGNORE INTO tb_alert_recipients "
