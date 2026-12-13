@@ -55,7 +55,6 @@ import register
 import shard_mysql
 import statq
 import update_mysql
-import web_commands
 
 # GuionBot helpers
 from cmd_q import (
@@ -862,6 +861,89 @@ def _tb_zone_command_label(command):
     return "No command"
 
 
+async def _apply_tb_zone_orders(guild_id, tb_id, orders):
+    """Apply TB zone commands directly through the RPC client and persist them."""
+    accounts = await connect_rpc.get_dict_bot_accounts()
+    guild_id = str(guild_id)
+
+    if guild_id not in accounts:
+        return {"err_code": 400, "err_txt": "no warbot"}
+
+    account = accounts[guild_id]
+    if account["locked_since"] is not None:
+        return {"err_code": 400, "err_txt": "warbot in use"}
+
+    ally_code = account["allyCode"]
+    tb_type = str(tb_id).split(":")[0]
+
+    for order in orders:
+        zone_id = str(order["zone_id"])
+        zone_msg = str(order.get("zone_msg") or "")
+        zone_cmd = int(order["zone_cmd"])
+
+        if zone_cmd not in (2, 3):
+            return {"err_code": 400, "err_txt": "invalid zone command"}
+
+        ec, et = await connect_rpc.set_zoneOrder(
+            guild_id,
+            str(tb_id),
+            zone_id,
+            zone_msg,
+            zone_cmd,
+            None,
+            allyCode=ally_code
+        )
+        if ec != 0:
+            return {"err_code": ec, "err_txt": et}
+
+        if "recon" in zone_id:
+            tb_zone_id = zone_id[:-8]
+            db_cmd_msg = "recon_cmdMsg"
+            db_cmd_cmd = "recon_cmdCmd"
+        else:
+            tb_zone_id = zone_id
+            db_cmd_msg = "cmdMsg"
+            db_cmd_cmd = "cmdCmd"
+
+        # Column names are selected from fixed internal values; all data is bound.
+        await connect_mysql.simple_execute_async(
+            "UPDATE tb_zones "
+            "JOIN tb_history ON tb_history.id=tb_zones.tb_id "
+            "SET " + db_cmd_msg + "=%s, " + db_cmd_cmd + "=%s "
+            "WHERE tb_history.tb_id=%s AND tb_history.guild_id=%s "
+            "AND tb_zones.round=tb_history.current_round "
+            "AND tb_zones.zone_id=%s",
+            (zone_msg, zone_cmd, str(tb_id), guild_id, tb_zone_id)
+        )
+
+        order_id = await connect_mysql.get_value_async(
+            "SELECT id FROM tb_orders "
+            "WHERE guild_id=%s AND tb_type=%s AND zone_id=%s",
+            (guild_id, tb_type, zone_id)
+        )
+        if order_id is None:
+            await connect_mysql.simple_execute_async(
+                "INSERT IGNORE INTO tb_orders(guild_id, tb_type, zone_id) "
+                "VALUES(%s, %s, %s)",
+                (guild_id, tb_type, zone_id)
+            )
+            order_id = await connect_mysql.get_value_async(
+                "SELECT id FROM tb_orders "
+                "WHERE guild_id=%s AND tb_type=%s AND zone_id=%s",
+                (guild_id, tb_type, zone_id)
+            )
+
+        if order_id is not None:
+            await connect_mysql.simple_execute_async(
+                "UPDATE tb_orders SET cmdMsg=%s, cmdCmd=%s WHERE id=%s",
+                (zone_msg, zone_cmd, order_id)
+            )
+
+        golog.log("INFO", "[TB zone commands] RPC and DB updated for " + zone_id)
+
+    return {"err_code": 0, "err_txt": ""}
+
+
 class TBZoneSelectionView(discord.ui.View):
     """First step: choose up to five zones to update."""
 
@@ -972,14 +1054,16 @@ class TBZoneChoiceView(discord.ui.View):
             return
 
         choices_by_zone = {index: "keep" for index in range(len(self.zones))}
+        selected_indexes = set()
         try:
             for selected in self.state_select.values:
                 index_text, choice = selected.split("|", 1)
                 index = int(index_text)
-                if index in choices_by_zone or index < 0 or index >= len(self.zones):
+                if index in selected_indexes or index < 0 or index >= len(self.zones):
                     raise ValueError("duplicate or invalid zone selection")
                 if choice not in ("keep", "open", "closed"):
                     raise ValueError("invalid zone command")
+                selected_indexes.add(index)
                 choices_by_zone[index] = choice
         except (ValueError, TypeError):
             await interaction.response.send_message(
@@ -1017,13 +1101,10 @@ class TBZoneChoiceView(discord.ui.View):
             return
 
         try:
-            result = await web_commands.process_tbzone_order(
-                {
-                    "guild_id": self.guild_id,
-                    "tb_id": self.tb_id,
-                    "list_orders": orders
-                },
-                None
+            result = await _apply_tb_zone_orders(
+                self.guild_id,
+                self.tb_id,
+                orders
             )
         except Exception as error:
             golog.log(
