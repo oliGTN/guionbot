@@ -1176,6 +1176,14 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             for member in role.members
             if not member.bot
         }
+        if not eligible_members:
+            golog.log(
+                "WAR",
+                f"[{guild_id}] TB alert {alert_id} remains pending: "
+                "no non-bot members found in the configured role"
+            )
+            continue
+
         recipient_rows = await connect_mysql.get_table_async(
             "SELECT user_id, message_id FROM tb_alert_recipients WHERE alert_id=%s",
             (alert_id,)
@@ -1238,24 +1246,37 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
                 message = await channel.send(
                     content, view=TBAlertView(alert_id, threshold_m, alert_version)
                 )
+            except Exception as error:
+                failed_count += 1
+                golog.log(
+                    "WAR",
+                    f"[{guild_id}] TB alert DM failed: alert_id={alert_id} "
+                    f"user_id={member.id}: {error}"
+                )
+                continue
+
+            try:
                 await connect_mysql.simple_execute_async(
                     "UPDATE tb_alert_recipients SET message_id=%s "
                     "WHERE alert_id=%s AND user_id=%s AND message_id IS NULL",
                     (int(message.id), alert_id, int(member.id))
                 )
-                delivered_count += 1
-                golog.log(
-                    "INFO",
-                    f"[{guild_id}] TB alert DM delivered: alert_id={alert_id} "
-                    f"user_id={member.id} message_id={message.id}"
-                )
             except Exception as error:
                 failed_count += 1
                 golog.log(
-                    "WAR",
-                    f"[{guild_id}] Cannot DM TB alert alert_id={alert_id} "
-                    f"user_id={member.id}: {error}"
+                    "ERR",
+                    f"[{guild_id}] TB alert DM was accepted by Discord but its "
+                    f"delivery record could not be saved: alert_id={alert_id} "
+                    f"user_id={member.id} message_id={message.id}: {error}"
                 )
+                continue
+
+            delivered_count += 1
+            golog.log(
+                "INFO",
+                f"[{guild_id}] TB alert DM delivered: alert_id={alert_id} "
+                f"user_id={member.id} message_id={message.id}"
+            )
 
         pending_count = await connect_mysql.get_value_async(
             "SELECT COUNT(*) FROM tb_alert_recipients "
