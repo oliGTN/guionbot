@@ -719,6 +719,208 @@ async def send_alert_to_echocommanders(guild_id, message):
                             except discorderrors.Forbidden as e:
                                 golog.log("WAR", "["+guild_name+"] Cannot send DM to "+member.name)
 
+class TBAlertView(discord.ui.View):
+    """Persistent controls attached to each TB deployment alert DM."""
+
+    def __init__(self, alert_id, threshold_m):
+        super().__init__(timeout=None)
+        close_button = discord.ui.Button(
+            label="Fermer la zone",
+            style=discord.ButtonStyle.secondary,
+            custom_id="tbalert:close:" + str(alert_id),
+            disabled=True
+        )
+        reset_button = discord.ui.Button(
+            label="Nouvelle alerte à " + str(max(1, (int(threshold_m) + 1) // 2)) + "M",
+            style=discord.ButtonStyle.primary,
+            custom_id="tbalert:reset:" + str(alert_id)
+        )
+        reset_button.callback = self.reset_alert
+        self.add_item(close_button)
+        self.add_item(reset_button)
+        self.alert_id = int(alert_id)
+
+    async def reset_alert(self, interaction: discord.Interaction):
+        row = await connect_mysql.get_line_async(
+            "SELECT guild_id, tb_id, tb_round, zone_id, threshold_m, alert_sent "
+            "FROM tb_alert_state WHERE id=%s",
+            (self.alert_id,)
+        )
+        if row is None or not row[5]:
+            await interaction.response.send_message(
+                "Cette alerte a déjà été réinitialisée.", ephemeral=True
+            )
+            return
+
+        guild_id, tb_id, tb_round, zone_id, threshold_m, _ = row
+        new_threshold = max(1, (int(threshold_m) + 1) // 2)
+        changed = await connect_mysql.simple_execute_async(
+            "UPDATE tb_alert_state SET threshold_m=%s, alert_sent=0, "
+            "updated_at=CURRENT_TIMESTAMP WHERE id=%s AND alert_sent=1",
+            (new_threshold, self.alert_id)
+        )
+        if changed != 1:
+            await interaction.response.send_message(
+                "Cette alerte vient d'être réinitialisée par quelqu'un d'autre.",
+                ephemeral=True
+            )
+            return
+
+        recipients = await connect_mysql.get_column_async(
+            "SELECT user_id FROM tb_alert_recipients WHERE alert_id=%s",
+            (self.alert_id,)
+        )
+        resetter = getattr(interaction.user, "display_name", interaction.user.name)
+        notification = (
+            "[" + str(guild_id) + "] " + resetter
+            + " a réinitialisé l'alerte TB pour " + str(zone_id)
+            + ". La prochaine alerte sera déclenchée à " + str(new_threshold) + "M."
+        )
+        for user_id in recipients or []:
+            if int(user_id) == int(interaction.user.id):
+                continue
+            try:
+                recipient = bot.get_user(int(user_id)) or await bot.fetch_user(int(user_id))
+                await recipient.send(notification)
+            except Exception as error:
+                golog.log("WAR", f"[{guild_id}] Cannot notify TB alert recipient {user_id}: {error}")
+
+        await connect_mysql.simple_execute_async(
+            "DELETE FROM tb_alert_recipients WHERE alert_id=%s",
+            (self.alert_id,)
+        )
+        await interaction.response.send_message(
+            "Alerte réinitialisée. Elle sera renvoyée lorsque le reste à déployer "
+            + "atteindra " + str(new_threshold) + "M.",
+            ephemeral=True
+        )
+
+
+async def restore_tb_alert_views():
+    """Re-register persistent component callbacks after a bot restart."""
+    rows = await connect_mysql.get_table_async(
+        "SELECT state.id, state.threshold_m, recipient.message_id "
+        "FROM tb_alert_state AS state "
+        "JOIN tb_alert_recipients AS recipient ON recipient.alert_id=state.id "
+        "WHERE state.alert_sent=1 AND recipient.message_id IS NOT NULL"
+    )
+    for alert_id, threshold_m, message_id in rows or []:
+        try:
+            bot.add_view(TBAlertView(alert_id, threshold_m), message_id=int(message_id))
+        except Exception:
+            golog.log("WAR", "Unable to restore TB alert view for message " + str(message_id))
+
+
+def _format_tb_gp(value):
+    return ("%.1f" % (float(value) / 1000000)).rstrip("0").rstrip(".")
+
+
+async def process_tb_alerts_for_guild(guild_id, alert_data):
+    """Evaluate per-zone thresholds and DM the configured TB output role."""
+    if not alert_data or not alert_data.get("zones"):
+        return
+
+    ec, et, infos = await get_mysql.get_warbot_info_from_guild(guild_id)
+    if ec != 0:
+        golog.log("WAR", f"[{guild_id}] Cannot resolve TB alert recipients: {et}")
+        return
+
+    role_name = infos.get("tbRoleOut") or ""
+    server = bot.get_guild(int(infos["server_id"])) if infos.get("server_id") else None
+    role = next((candidate for candidate in server.roles if candidate.name == role_name), None) if server and role_name else None
+    if role is None:
+        golog.log("WAR", f"[{guild_id}] TB alert role '{role_name}' not found")
+        return
+
+    await connect_mysql.simple_execute_async(
+        "INSERT IGNORE INTO tb_alert_config (guild_id, default_threshold_m) VALUES (%s, 30)",
+        (guild_id,)
+    )
+    default_threshold = await connect_mysql.get_value_async(
+        "SELECT default_threshold_m FROM tb_alert_config WHERE guild_id=%s",
+        (guild_id,)
+    )
+    default_threshold = int(default_threshold or 30)
+
+    deployment = alert_data.get("deployment") or {}
+    remaining_total = int(deployment.get("remaining_total", 0))
+    officers_remaining = int(deployment.get("officers_remaining_total", 0))
+    players_count = int(deployment.get("players_count", 0))
+    officers_count = int(deployment.get("officers_count", 0))
+    deployment_txt = (
+        "\nDéploiement restant (toutes zones) : "
+        + _format_tb_gp(remaining_total) + "M · " + str(players_count) + " joueurs"
+        + "\n(Officiers : " + _format_tb_gp(officers_remaining)
+        + "M · " + str(officers_count) + " joueurs)"
+    )
+
+    for zone in alert_data["zones"]:
+        await connect_mysql.simple_execute_async(
+            "INSERT IGNORE INTO tb_alert_state "
+            "(guild_id, tb_id, tb_round, zone_id, threshold_m) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (guild_id, alert_data["tb_id"], alert_data["round"],
+             zone["zone_id"], default_threshold)
+        )
+        state = await connect_mysql.get_line_async(
+            "SELECT id, threshold_m, alert_sent FROM tb_alert_state "
+            "WHERE guild_id=%s AND tb_id=%s AND tb_round=%s AND zone_id=%s",
+            (guild_id, alert_data["tb_id"], alert_data["round"], zone["zone_id"])
+        )
+        if state is None:
+            continue
+        alert_id, threshold_m, alert_sent = state
+        if alert_sent or int(zone["remaining"]) > int(threshold_m) * 1000000:
+            continue
+
+        content = (
+            "**Alerte déploiement TB – " + str(zone["zone_name"]) + "**"
+            + "\nPhase " + str(alert_data["round"])
+            + " · Stratégie : **" + str(zone["strategy"]) + "**"
+            + "\n" + _format_tb_gp(zone["current_score"]) + " / "
+            + _format_tb_gp(zone["target_score"]) + "M (reste "
+            + _format_tb_gp(zone["remaining"]) + "M)"
+            + deployment_txt
+        )
+
+        if bot_test_mode:
+            golog.log("INFO", f"[{guild_id}] TEST TB alert: {content}")
+            continue
+
+        sent_users = await connect_mysql.get_column_async(
+            "SELECT user_id FROM tb_alert_recipients WHERE alert_id=%s",
+            (alert_id,)
+        )
+        sent_users = {int(user_id) for user_id in (sent_users or [])}
+        all_delivered = True
+        delivered_count = 0
+        for member in role.members:
+            if member.bot or int(member.id) in sent_users:
+                continue
+            try:
+                channel = await member.create_dm()
+                message = await channel.send(
+                    content, view=TBAlertView(alert_id, threshold_m)
+                )
+                await connect_mysql.simple_execute_async(
+                    "INSERT IGNORE INTO tb_alert_recipients "
+                    "(alert_id, user_id, message_id) VALUES (%s, %s, %s)",
+                    (alert_id, int(member.id), int(message.id))
+                )
+                delivered_count += 1
+            except Exception as error:
+                all_delivered = False
+                golog.log("WAR", f"[{guild_id}] Cannot DM TB alert to {member}: {error}")
+
+        known_delivered = len(sent_users) + delivered_count
+        if all_delivered and known_delivered > 0 and known_delivered >= sum(1 for member in role.members if not member.bot):
+            await connect_mysql.simple_execute_async(
+                "UPDATE tb_alert_state SET alert_sent=1, updated_at=CURRENT_TIMESTAMP WHERE id=%s",
+                (alert_id,)
+            )
+            golog.log("INFO", f"[{guild_id}] TB deployment alert sent for {zone['zone_id']} at threshold {threshold_m}M")
+
+
 def format_platoon_allocations(allocations):
     """Convert legacy platoon -> unit -> players lists to the common structure."""
     formatted = {}
