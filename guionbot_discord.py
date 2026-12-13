@@ -2340,7 +2340,8 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
             ["TW", "TB", "CHAT"],
             1,
             allyCode=allyCode,
-            guild_bots=guild_bots)
+            guild_bots=guild_bots,
+            guild_category="PERIODIC_REFRESH")
     golog.log(
         "INFO",
         f"RPC_UPDATE_TIMING guild={guild_id} stage=get_guild_rpc_data "
@@ -2351,25 +2352,6 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
     if ec!=0:
         golog.log("ERR", et)
         return ec, et
-
-    # Refresh the dedicated raid category as part of the periodic guild refresh.
-    # Keep the command's own force_update handling unchanged in get_raid_status().
-    raid_started = time.perf_counter()
-    raid_ec, raid_et, _ = await connect_rpc.get_guild_data_from_id(
-        guild_id,
-        1,
-        allyCode=allyCode,
-        guild_bots=guild_bots,
-        category="RAID_COMMAND"
-    )
-    golog.log(
-        "INFO",
-        f"RPC_UPDATE_TIMING guild={guild_id} stage=raid_command_refresh "
-        f"seconds={time.perf_counter() - raid_started:.3f} result={raid_ec}",
-        identifier=guild_id
-    )
-    if raid_ec != 0:
-        golog.log("WAR", f"RAID_COMMAND refresh failed: {raid_et}", identifier=guild_id)
 
     dict_guild = ret_data[0]
     dict_events = ret_data[2]
