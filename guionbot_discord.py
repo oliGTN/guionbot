@@ -2340,7 +2340,8 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
             ["TW", "TB", "CHAT"],
             1,
             allyCode=allyCode,
-            guild_bots=guild_bots)
+            guild_bots=guild_bots,
+            guild_category="PERIODIC_REFRESH")
     golog.log(
         "INFO",
         f"RPC_UPDATE_TIMING guild={guild_id} stage=get_guild_rpc_data "
@@ -2351,6 +2352,7 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
     if ec!=0:
         golog.log("ERR", et)
         return ec, et
+
     dict_guild = ret_data[0]
     dict_events = ret_data[2]
 

@@ -146,7 +146,8 @@ async def get_guild_rpc_data(
         dict_guild=None,
         dict_TBmapstats=None,
         dict_events=None,
-        guild_bots=None):
+        guild_bots=None,
+        guild_category="EVENT_SYNC"):
 
     calling_func = inspect.stack()[1][3]
     golog.log(
@@ -168,15 +169,25 @@ async def get_guild_rpc_data(
                 force_update,
                 allyCode=allyCode,
                 guild_bots=guild_bots,
-                category="EVENT_SYNC")
+                category=guild_category)
 
         if ec!=0:
             golog.log("WAR", [ec, et])
             return ec, et, None
 
+    # Only request the separate TB mapstats endpoint when the guild snapshot
+    # confirms that a TB is actually selected/active. The key may be absent
+    # entirely when no TB is running.
+    selected_tb = any(
+        status.get("selected", False)
+        for status in dict_guild.get("territoryBattleStatus", [])
+    )
+    active_tw = bool(dict_guild.get("territoryWarStatus", []))
+    active_territory_event = selected_tb or active_tw
+
     ### TBmapstats
     if dict_TBmapstats==None:
-        if "territoryBattleStatus" in dict_guild:
+        if selected_tb:
             ec, et, dict_TBmapstats = await get_TBmapstats_data(guild_id, force_update, allyCode=allyCode)
             if ec!=0:
                 golog.log("WAR", [ec, et])
@@ -186,8 +197,21 @@ async def get_guild_rpc_data(
 
     ### events
     if dict_events==None:
-        if event_types!=None and event_types!=[]:
-            ec, et, dict_events = await get_event_data(dict_guild, event_types, force_update, allyCode=allyCode)
+        # Channel events are deliberately kept separate from GetGuild.
+        # CHAT is always retrieved; TW/TB channel events are conditional on
+        # the active territory events confirmed by the guild snapshot.
+        active_event_types = []
+        if event_types and "CHAT" in event_types:
+            active_event_types.append("CHAT")
+        if active_tw and event_types and "TW" in event_types:
+            active_event_types.append("TW")
+        if selected_tb and event_types and "TB" in event_types:
+            active_event_types.append("TB")
+
+        if active_event_types:
+            ec, et, dict_events = await get_event_data(
+                dict_guild, active_event_types, force_update, allyCode=allyCode
+            )
             if ec!=0:
                 golog.log("WAR", [ec, et])
                 return ec, et, None
