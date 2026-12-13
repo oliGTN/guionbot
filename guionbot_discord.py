@@ -148,7 +148,16 @@ class DiscordDiagnosticFilter(logging.Filter):
     def filter(self, record):
         if record.levelno >= logging.WARNING:
             return True
-        return bool(self._interesting.search(record.getMessage()))
+
+        message = record.getMessage()
+
+        # discord.py logs every dispatched Gateway payload at DEBUG when
+        # discord.gateway is enabled. These high-volume event dumps (typing,
+        # presence updates, message events, etc.) are not connection diagnostics.
+        if "WebSocket Event:" in message:
+            return False
+
+        return bool(self._interesting.search(message))
 
 
 def configure_discord_diagnostics():
