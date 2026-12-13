@@ -763,6 +763,7 @@ class TBAlertView(discord.ui.View):
             "JOIN tb_zones AS z ON z.tb_id=h.id "
             "WHERE h.guild_id=%s AND h.tb_id=%s "
             "AND h.current_round=%s AND z.round=h.current_round "
+            "AND z.score < z.score_step3 "
             "ORDER BY z.zone_name",
             (guild_id, tb_id, tb_round)
         )
@@ -783,11 +784,12 @@ class TBAlertView(discord.ui.View):
             }
             for zone in zone_rows
         ]
-        view = TBZoneSelectionView(
+        view = TBZoneChoiceView(
             guild_id, tb_id, tb_round, int(interaction.user.id), zones
         )
         await interaction.response.send_message(
-            "Sélectionnez jusqu'à **5 zones**. Leur état actuel est indiqué dans la liste.",
+            "Choisissez les commandes à appliquer. Les zones sans sélection "
+            "conserveront leur commande actuelle.",
             view=view,
             ephemeral=interaction.guild is not None
         )
@@ -944,68 +946,8 @@ async def _apply_tb_zone_orders(guild_id, tb_id, orders):
     return {"err_code": 0, "err_txt": ""}
 
 
-class TBZoneSelectionView(discord.ui.View):
-    """First step: choose up to five zones to update."""
-
-    def __init__(self, guild_id, tb_id, tb_round, user_id, zones):
-        super().__init__(timeout=300)
-        self.guild_id = str(guild_id)
-        self.tb_id = str(tb_id)
-        self.tb_round = int(tb_round)
-        self.user_id = int(user_id)
-        self.zones = zones
-
-        options = []
-        for zone in zones:
-            status = _tb_zone_command_label(zone["cmdCmd"])
-            options.append(discord.SelectOption(
-                label=zone["zone_name"][:100],
-                value=zone["zone_id"],
-                description=("Current: " + status)[:100]
-            ))
-
-        self.zone_select = discord.ui.Select(
-            placeholder="Choose up to 5 zones",
-            min_values=1,
-            max_values=min(5, len(options)),
-            options=options
-        )
-        self.zone_select.callback = self.select_zones
-        self.add_item(self.zone_select)
-
-    async def select_zones(self, interaction: discord.Interaction):
-        if int(interaction.user.id) != self.user_id:
-            await interaction.response.send_message(
-                "Cette sélection appartient à un autre utilisateur.", ephemeral=True
-            )
-            return
-
-        selected_ids = set(self.zone_select.values)
-        selected_zones = [
-            zone for zone in self.zones if zone["zone_id"] in selected_ids
-        ]
-        if not selected_zones or len(selected_zones) > 5:
-            await interaction.response.send_message(
-                "Sélection invalide : choisissez entre 1 et 5 zones.",
-                ephemeral=True
-            )
-            return
-
-        view = TBZoneChoiceView(
-            self.guild_id, self.tb_id, self.tb_round, self.user_id, selected_zones
-        )
-        await interaction.response.edit_message(
-            content=(
-                "Choisissez les actions à appliquer. Les zones sans choix restent "
-                "inchangées ; **Keep as is** est également disponible. Open applique "
-                "Focus (2), Closed applique Forbidden (3)."
-            ),
-            view=view
-        )
-
-
 class TBZoneChoiceView(discord.ui.View):
-    """Second step: select one state per zone, then apply all changes together."""
+    """Choose Focus or Forbidden for incomplete zones; unselected zones stay unchanged."""
 
     def __init__(self, guild_id, tb_id, tb_round, user_id, zones):
         super().__init__(timeout=300)
@@ -1018,22 +960,22 @@ class TBZoneChoiceView(discord.ui.View):
         options = []
         for index, zone in enumerate(zones):
             current = _tb_zone_command_label(zone["cmdCmd"])
-            choices = (
-                ("keep", "Keep as is", "Current: " + current, False),
-                ("open", "Open (Focus)", "Current: " + current + " · Set command to 2", False),
-                ("closed", "Closed (Forbidden)", "Current: " + current + " · Set command to 3", False),
-            )
-            for value, label, description, is_default in choices:
-                options.append(discord.SelectOption(
-                    label=(zone["zone_name"] + " — " + label)[:100],
-                    value=str(index) + "|" + value,
-                    description=description[:100],
-                    default=False
-                ))
+            options.extend((
+                discord.SelectOption(
+                    label=(zone["zone_name"] + " — Focus")[:100],
+                    value=str(index) + "|open",
+                    description=("Current: " + current + " · Set command to Focus")[:100],
+                ),
+                discord.SelectOption(
+                    label=(zone["zone_name"] + " — Forbidden")[:100],
+                    value=str(index) + "|closed",
+                    description=("Current: " + current + " · Set command to Forbidden")[:100],
+                ),
+            ))
 
         self.state_select = discord.ui.Select(
-            placeholder="Choose Keep / Open / Closed for each zone",
-            min_values=1,
+            placeholder="Choose Focus or Forbidden for zones",
+            min_values=0,
             max_values=len(zones),
             options=options
         )
@@ -1053,7 +995,7 @@ class TBZoneChoiceView(discord.ui.View):
             )
             return
 
-        choices_by_zone = {index: "keep" for index in range(len(self.zones))}
+        choices_by_zone = {}
         selected_indexes = set()
         try:
             for selected in self.state_select.values:
@@ -1061,28 +1003,21 @@ class TBZoneChoiceView(discord.ui.View):
                 index = int(index_text)
                 if index in selected_indexes or index < 0 or index >= len(self.zones):
                     raise ValueError("duplicate or invalid zone selection")
-                if choice not in ("keep", "open", "closed"):
+                if choice not in ("open", "closed"):
                     raise ValueError("invalid zone command")
                 selected_indexes.add(index)
                 choices_by_zone[index] = choice
         except (ValueError, TypeError):
             await interaction.response.send_message(
-                "Sélection invalide. Chaque zone doit avoir exactement un choix.",
-                ephemeral=True
-            )
-            return
-
-        if len(choices_by_zone) != len(self.zones):
-            await interaction.response.send_message(
-                "Sélection incomplète. Choisissez une action pour chaque zone.",
+                "Sélection invalide. Une seule commande peut être choisie par zone.",
                 ephemeral=True
             )
             return
 
         orders = []
         for index, zone in enumerate(self.zones):
-            choice = choices_by_zone[index]
-            if choice == "keep":
+            choice = choices_by_zone.get(index)
+            if choice is None:
                 continue
             command = 2 if choice == "open" else 3
             if command == int(zone["cmdCmd"] or 1):
