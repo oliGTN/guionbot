@@ -914,9 +914,9 @@ class TBZoneSelectionView(discord.ui.View):
         )
         await interaction.response.edit_message(
             content=(
-                "Choisissez l'action pour chaque zone. **Keep as is** conserve "
-                "la consigne actuelle ; Open applique Focus (2), Closed applique "
-                "Forbidden (3)."
+                "Choisissez les actions à appliquer. Les zones sans choix restent "
+                "inchangées ; **Keep as is** est également disponible. Open applique "
+                "Focus (2), Closed applique Forbidden (3)."
             ),
             view=view
         )
@@ -937,21 +937,21 @@ class TBZoneChoiceView(discord.ui.View):
         for index, zone in enumerate(zones):
             current = _tb_zone_command_label(zone["cmdCmd"])
             choices = (
-                ("keep", "Keep as is", "Keep current: " + current, True),
-                ("open", "Open (Focus)", "Set zone command to Focus (2)", False),
-                ("closed", "Closed (Forbidden)", "Set zone command to Forbidden (3)", False),
+                ("keep", "Keep as is", "Current: " + current, False),
+                ("open", "Open (Focus)", "Current: " + current + " · Set command to 2", False),
+                ("closed", "Closed (Forbidden)", "Current: " + current + " · Set command to 3", False),
             )
             for value, label, description, is_default in choices:
                 options.append(discord.SelectOption(
                     label=(zone["zone_name"] + " — " + label)[:100],
                     value=str(index) + "|" + value,
                     description=description[:100],
-                    default=is_default
+                    default=False
                 ))
 
         self.state_select = discord.ui.Select(
             placeholder="Choose Keep / Open / Closed for each zone",
-            min_values=len(zones),
+            min_values=1,
             max_values=len(zones),
             options=options
         )
@@ -971,7 +971,7 @@ class TBZoneChoiceView(discord.ui.View):
             )
             return
 
-        choices_by_zone = {}
+        choices_by_zone = {index: "keep" for index in range(len(self.zones))}
         try:
             for selected in self.state_select.values:
                 index_text, choice = selected.split("|", 1)
