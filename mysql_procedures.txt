@@ -284,17 +284,9 @@ CREATE TABLE `guild_task_schedule` (
 --
 
 DROP TABLE IF EXISTS `tb_alert_recipients`;
-CREATE TABLE `tb_alert_recipients` (
-  `alert_id` bigint(20) NOT NULL,
-  `user_id` bigint(20) NOT NULL,
-  `message_id` bigint(20) DEFAULT NULL,
-  PRIMARY KEY (`alert_id`,`user_id`),
-  KEY `idx_tb_alert_recipient_user` (`user_id`),
-  CONSTRAINT `fk_tb_alert_recipient_state`
-    FOREIGN KEY (`alert_id`) REFERENCES `tb_alert_state` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
-
+DROP TABLE IF EXISTS `tb_alert_config`;
 DROP TABLE IF EXISTS `tb_alert_state`;
+
 CREATE TABLE `tb_alert_state` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `guild_id` varchar(24) NOT NULL,
@@ -312,13 +304,22 @@ CREATE TABLE `tb_alert_state` (
     FOREIGN KEY (`guild_id`) REFERENCES `guild_bots` (`guild_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 
-DROP TABLE IF EXISTS `tb_alert_config`;
 CREATE TABLE `tb_alert_config` (
   `guild_id` varchar(24) NOT NULL,
   `default_threshold_m` int(10) unsigned NOT NULL DEFAULT 30,
   PRIMARY KEY (`guild_id`),
   CONSTRAINT `fk_tb_alert_config_guild`
     FOREIGN KEY (`guild_id`) REFERENCES `guild_bots` (`guild_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
+
+CREATE TABLE `tb_alert_recipients` (
+  `alert_id` bigint(20) NOT NULL,
+  `user_id` bigint(20) NOT NULL,
+  `message_id` bigint(20) DEFAULT NULL,
+  PRIMARY KEY (`alert_id`,`user_id`),
+  KEY `idx_tb_alert_recipient_user` (`user_id`),
+  CONSTRAINT `fk_tb_alert_recipient_state`
+    FOREIGN KEY (`alert_id`) REFERENCES `tb_alert_state` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 
 --
