@@ -704,19 +704,21 @@ async def send_alert_to_echocommanders(guild_id, message):
             except discorderrors.Forbidden as e:
                 golog.log("WAR", "["+guild_name+"] Cannot send message to "+str(tbChanOut_id))
 
-        if tbRoleOut != "":
-            server = bot.get_guild(server_id)
-            if server == None:
+        if tbRoleOut_id:
+            server = bot.get_guild(int(server_id)) if server_id else None
+            if server is None:
                 golog.log("WAR", "server "+str(server_id)+" not found > cannot send alert to echocommanders")
             else:
-                for role in server.roles:
-                    if role.name == tbRoleOut:
-                        for member in role.members:
-                            channel = await member.create_dm()
-                            try:
-                                await channel.send("["+guild_name+"]"+ message)
-                            except discorderrors.Forbidden as e:
-                                golog.log("WAR", "["+guild_name+"] Cannot send DM to "+member.name)
+                role = server.get_role(tbRoleOut_id)
+                if role is None:
+                    golog.log("WAR", "TB output role "+str(tbRoleOut_id)+" not found on server "+str(server_id))
+                else:
+                    for member in role.members:
+                        channel = await member.create_dm()
+                        try:
+                            await channel.send("["+guild_name+"]"+ message)
+                        except discorderrors.Forbidden:
+                            golog.log("WAR", "["+guild_name+"] Cannot send DM to "+member.name)
 
 class TBAlertView(discord.ui.View):
     """Persistent controls attached to each TB deployment alert DM."""
