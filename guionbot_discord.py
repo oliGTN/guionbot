@@ -1038,7 +1038,7 @@ class TBZoneChoiceView(discord.ui.View):
 
         if result.get("err_code") != 0:
             await interaction.response.edit_message(
-                content="La mise à jour a échoué : " + str(result.get("err_txt", "erreur inconnue")),
+                content=("Erreur pendant l’application des changements : " + str(result.get("err_txt", "erreur inconnue")) + ". Certaines zones précédentes ont peut-être déjà été modifiées ; vérifiez leur état."),
                 view=None
             )
             return
