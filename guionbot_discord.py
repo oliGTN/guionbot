@@ -1180,15 +1180,17 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             "SELECT user_id, message_id FROM tb_alert_recipients WHERE alert_id=%s",
             (alert_id,)
         )
-        recorded_users = {
+        # A recipient is delivered only when Discord returned a message ID
+        # and that ID was persisted. Rows with NULL message_id remain retryable.
+        delivered_users = {
             int(row[0]) for row in (recipient_rows or [])
-            if row[0] is not None
+            if row[0] is not None and row[1] is not None
         }
 
         # Older versions marked an alert sent after the first successful DM.
         # Reconcile such partially delivered alerts against the current role
-        # membership once, so missing recipients are not silently abandoned.
-        missing_users = set(eligible_members) - recorded_users
+        # membership so missing or previously failed recipients are retried.
+        missing_users = set(eligible_members) - delivered_users
         if alert_sent and missing_users:
             await connect_mysql.simple_execute_async(
                 "UPDATE tb_alert_state SET alert_sent=0 WHERE id=%s",
