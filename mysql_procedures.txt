@@ -220,7 +220,7 @@ CREATE TABLE `guild_bot_infos` (
   `tbChanRead_id` bigint(20) DEFAULT 0,
   `tbChanOut_id` bigint(20) DEFAULT 0,
   `tbChanEnd_id` bigint(20) DEFAULT 0,
-  `tbRoleOut` varchar(45) DEFAULT '',
+  `tbRoleOut_id` bigint(20) DEFAULT 0,
   `tbFightEstimationType` tinyint(4) DEFAULT 0,
   `twChanOut_id` bigint(20) DEFAULT 0,
   `twFulldefDetection` tinyint(4) DEFAULT 0,
