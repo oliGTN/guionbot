@@ -137,7 +137,12 @@ function load_cached_json_file($file, $transform = null) {
 
     if ($useApcu) {
         $cacheHit = false;
+        $cacheFetchStartedAt = microtime(true);
         $cached = apcu_fetch($cacheKey, $cacheHit);
+        if (isset($GLOBALS['ptw_cache_stats'])) {
+            $GLOBALS['ptw_cache_stats']['fetch_ms'][basename($file)] =
+                round((microtime(true) - $cacheFetchStartedAt) * 1000, 1);
+        }
         if ($cacheHit) {
             if (isset($GLOBALS['ptw_cache_stats'])) {
                 $GLOBALS['ptw_cache_stats']['hits']++;
