@@ -336,27 +336,6 @@ $dict_capas = load_cached_json_file($dict_capas_file);
 $dict_capas = is_array($dict_capas) ? $dict_capas : [];
 $ptw_timings['capa_dictionary_cached_load_ms'] = round((microtime(true) - $dict_capas_started_at) * 1000, 1);
 
-$dict_abilities_file = __DIR__ . '/../DATA/abilityList_dict.json';
-$dict_abilities_started_at = microtime(true);
-$dict_abilities = load_cached_json_file($dict_abilities_file, function ($source) {
-    $compact = [];
-    foreach ($source as $ability_id => $ability) {
-        if (is_array($ability) && isset($ability['descKey']) && is_string($ability['descKey'])) {
-            $compact[$ability_id] = ['descKey' => $ability['descKey']];
-        }
-    }
-    return $compact;
-}, 'ptw-desc-key-v1');
-$dict_abilities = is_array($dict_abilities) ? $dict_abilities : [];
-$ptw_timings['ability_dictionary_cached_load_ms'] = round((microtime(true) - $dict_abilities_started_at) * 1000, 1);
-
-$ability_loc_keys = [];
-foreach ($dict_abilities as $ability) {
-    if (!empty($ability['descKey'])) {
-        $ability_loc_keys[$ability['descKey']] = true;
-    }
-}
-
 $icons_started_at = microtime(true);
 $datacron_icons = load_datacron_icons($conn_guionbot);
 $ptw_timings['datacron_icons_ms'] = round((microtime(true) - $icons_started_at) * 1000, 1);
@@ -375,19 +354,6 @@ $dict_categories = load_cached_json_file($dict_categories_file, function ($sourc
 $dict_categories = is_array($dict_categories) ? $dict_categories : [];
 $ptw_timings['categories_dictionary_ms'] = round((microtime(true) - $categories_started_at) * 1000, 1);
 
-$localization_started_at = microtime(true);
-$dict_loc_file = __DIR__ . '/../DATA/FRE_FR.json';
-clearstatcache(true, $dict_abilities_file);
-$ability_dictionary_version = implode('|', [
-    (string) @filemtime($dict_abilities_file),
-    (string) @filesize($dict_abilities_file),
-    (string) @fileinode($dict_abilities_file),
-]);
-$FRE_FR = load_cached_json_file($dict_loc_file, function ($source) use ($ability_loc_keys) {
-    return array_intersect_key($source, $ability_loc_keys);
-}, 'ptw-ability-desc-v1|' . $ability_dictionary_version);
-$FRE_FR = is_array($FRE_FR) ? $FRE_FR : [];
-$ptw_timings['localization_dictionary_ms'] = round((microtime(true) - $localization_started_at) * 1000, 1);
 $ptw_mark('other_dictionaries');
 
 // Historical TW imports are loaded on demand. This endpoint deliberately runs
@@ -451,6 +417,25 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
         error_log('Error fetching historical TW squads: ' . $e->getMessage());
         $respondHistory(500, ['error' => 'Unable to load historical teams.']);
     }
+
+    $historyDatacrons = [];
+    foreach ($importSquadList as $historyCell) {
+        if (empty($historyCell['datacron_id'])) continue;
+        $historyDatacrons[(string) $historyCell['datacron_id']] = [
+            'id' => $historyCell['datacron_id'],
+            'setId' => $historyCell['datacron_setId'],
+            'level_3' => $historyCell['datacron_level_3'],
+            'level_6' => $historyCell['datacron_level_6'],
+            'level_9' => $historyCell['datacron_level_9'],
+            'level_12' => $historyCell['datacron_level_12'],
+            'level_15' => $historyCell['datacron_level_15'],
+        ];
+    }
+    $historyDictionaryStartedAt = microtime(true);
+    $historyDictionaries = load_ptw_datacron_dictionaries(array_values($historyDatacrons));
+    $dict_abilities = $historyDictionaries['abilities'];
+    $FRE_FR = $historyDictionaries['localization'];
+    $historyDictionaryMs = round((microtime(true) - $historyDictionaryStartedAt) * 1000, 1);
 
     $rarityValues = [
         'ONE_STAR' => 1, 'TWO_STAR' => 2, 'THREE_STAR' => 3,
@@ -570,6 +555,9 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
         'teams' => array_sum(array_map('count', $importTeamsByZone)),
         'elapsed_ms' => round((microtime(true) - $historyLoadStartedAt) * 1000, 1),
         'html_bytes' => strlen($historyHtml),
+        'dictionary_ms' => $historyDictionaryMs,
+        'ability_count' => $historyDictionaries['ability_count'],
+        'localization_count' => $historyDictionaries['localization_count'],
         'peak_memory_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
     ], JSON_UNESCAPED_SLASHES));
     $respondHistory(200, ['html' => $historyHtml, 'teamCount' => array_sum(array_map('count', $importTeamsByZone))]);
@@ -780,6 +768,33 @@ if ($tw) {
 } else {
     $player_datacron_ids = [];
 }
+
+$currentDatacrons = [];
+foreach ($squad_list as $currentCell) {
+    if (empty($currentCell['datacron_id'])) continue;
+    $currentDatacrons[(string) $currentCell['datacron_id']] = [
+        'id' => $currentCell['datacron_id'],
+        'setId' => $currentCell['datacron_setId'],
+        'level_3' => $currentCell['datacron_level_3'],
+        'level_6' => $currentCell['datacron_level_6'],
+        'level_9' => $currentCell['datacron_level_9'],
+        'level_12' => $currentCell['datacron_level_12'],
+        'level_15' => $currentCell['datacron_level_15'],
+    ];
+}
+foreach ($player_datacrons as $currentDatacron) {
+    if (!empty($currentDatacron['id'])) {
+        $currentDatacrons[(string) $currentDatacron['id']] = $currentDatacron;
+    }
+}
+$dictionaryStartedAt = microtime(true);
+$ptwDictionaries = load_ptw_datacron_dictionaries(array_values($currentDatacrons));
+$dict_abilities = $ptwDictionaries['abilities'];
+$FRE_FR = $ptwDictionaries['localization'];
+$ptw_timings['ability_dictionary_cached_load_ms'] = round((microtime(true) - $dictionaryStartedAt) * 1000, 1);
+$ptw_timings['localization_dictionary_ms'] = $ptw_timings['ability_dictionary_cached_load_ms'];
+$ptw_timings['datacron_ability_count'] = $ptwDictionaries['ability_count'];
+$ptw_timings['datacron_localization_count'] = $ptwDictionaries['localization_count'];
 
 $ptw_mark('datacron_queries', count($player_datacrons));
 $player_datacron_html = [];
