@@ -199,6 +199,7 @@ function load_ptw_datacron_dictionaries($datacrons) {
     }
 
     $abilityKeyMap = array_fill_keys($abilityIds, true);
+    $abilityStartedAt = microtime(true);
     $abilitiesFile = __DIR__ . '/../DATA/abilityList_dict.json';
     $abilities = load_cached_json_file(
         $abilitiesFile,
@@ -214,6 +215,7 @@ function load_ptw_datacron_dictionaries($datacrons) {
         'ptw-ability-subset-v1-' . sha1(implode("\n", $abilityIds))
     );
     $abilities = is_array($abilities) ? $abilities : [];
+    $abilityLoadMs = round((microtime(true) - $abilityStartedAt) * 1000, 1);
 
     $locKeys = [];
     foreach ($abilities as $ability) {
@@ -225,6 +227,7 @@ function load_ptw_datacron_dictionaries($datacrons) {
     sort($locKeyList, SORT_STRING);
 
     $localization = [];
+    $localizationStartedAt = microtime(true);
     if ($locKeyList) {
         $locFile = __DIR__ . '/../DATA/FRE_FR.json';
         $localization = load_cached_json_file(
@@ -241,6 +244,8 @@ function load_ptw_datacron_dictionaries($datacrons) {
         'localization' => is_array($localization) ? $localization : [],
         'ability_count' => count($abilities),
         'localization_count' => count($locKeys),
+        'ability_load_ms' => $abilityLoadMs,
+        'localization_load_ms' => round((microtime(true) - $localizationStartedAt) * 1000, 1),
     ];
 }
 
