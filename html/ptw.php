@@ -341,7 +341,7 @@ $dict_abilities_started_at = microtime(true);
 $dict_abilities = load_cached_json_file($dict_abilities_file, function ($source) {
     $compact = [];
     foreach ($source as $ability_id => $ability) {
-        if (isset($ability['descKey']) && is_string($ability['descKey'])) {
+        if (is_array($ability) && isset($ability['descKey']) && is_string($ability['descKey'])) {
             $compact[$ability_id] = ['descKey' => $ability['descKey']];
         }
     }
@@ -366,7 +366,7 @@ $dict_categories_file = __DIR__ . '/../DATA/categoryList_dict.json';
 $dict_categories = load_cached_json_file($dict_categories_file, function ($source) {
     $compact = [];
     foreach ($source as $category_id => $category) {
-        if (isset($category['descKey']) && is_string($category['descKey'])) {
+        if (is_array($category) && isset($category['descKey']) && is_string($category['descKey'])) {
             $compact[$category_id] = ['descKey' => $category['descKey']];
         }
     }
