@@ -120,7 +120,7 @@ function load_datacron_icons($conn) {
  * The optional transform is applied only on cache misses, allowing callers
  * to cache a compact representation rather than a large source dictionary.
  */
-function load_cached_json_file($file, $transform = null) {
+function load_cached_json_file($file, $transform = null, $cacheVersion = '') {
     clearstatcache(true, $file);
     if (!is_readable($file)) {
         return null;
@@ -129,7 +129,7 @@ function load_cached_json_file($file, $transform = null) {
     $mtime = @filemtime($file);
     $size = @filesize($file);
     $inode = @fileinode($file);
-    $cacheKey = 'guionbot_json_' . sha1($file . '|' . $mtime . '|' . $size . '|' . $inode);
+    $cacheKey = 'guionbot_json_' . sha1($file . '|' . $mtime . '|' . $size . '|' . $inode . '|' . $cacheVersion);
     $useApcu = function_exists('apcu_fetch')
         && function_exists('apcu_store')
         && function_exists('apcu_enabled')
