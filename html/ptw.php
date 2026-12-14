@@ -338,18 +338,55 @@ $ptw_timings['capa_dictionary_cached_load_ms'] = round((microtime(true) - $dict_
 
 $dict_abilities_file = __DIR__ . '/../DATA/abilityList_dict.json';
 $dict_abilities_started_at = microtime(true);
-$dict_abilities = load_cached_json_file($dict_abilities_file);
+$dict_abilities = load_cached_json_file($dict_abilities_file, function ($source) {
+    $compact = [];
+    foreach ($source as $ability_id => $ability) {
+        if (isset($ability['descKey']) && is_string($ability['descKey'])) {
+            $compact[$ability_id] = ['descKey' => $ability['descKey']];
+        }
+    }
+    return $compact;
+}, 'ptw-desc-key-v1');
 $dict_abilities = is_array($dict_abilities) ? $dict_abilities : [];
 $ptw_timings['ability_dictionary_cached_load_ms'] = round((microtime(true) - $dict_abilities_started_at) * 1000, 1);
+
+$ability_loc_keys = [];
+foreach ($dict_abilities as $ability) {
+    if (!empty($ability['descKey'])) {
+        $ability_loc_keys[$ability['descKey']] = true;
+    }
+}
 
 $icons_started_at = microtime(true);
 $datacron_icons = load_datacron_icons($conn_guionbot);
 $ptw_timings['datacron_icons_ms'] = round((microtime(true) - $icons_started_at) * 1000, 1);
+
 $categories_started_at = microtime(true);
-$dict_categories = load_categories();
+$dict_categories_file = __DIR__ . '/../DATA/categoryList_dict.json';
+$dict_categories = load_cached_json_file($dict_categories_file, function ($source) {
+    $compact = [];
+    foreach ($source as $category_id => $category) {
+        if (isset($category['descKey']) && is_string($category['descKey'])) {
+            $compact[$category_id] = ['descKey' => $category['descKey']];
+        }
+    }
+    return $compact;
+}, 'ptw-desc-key-v1');
+$dict_categories = is_array($dict_categories) ? $dict_categories : [];
 $ptw_timings['categories_dictionary_ms'] = round((microtime(true) - $categories_started_at) * 1000, 1);
+
 $localization_started_at = microtime(true);
-$FRE_FR = load_loc('FRE_FR');
+$dict_loc_file = __DIR__ . '/../DATA/FRE_FR.json';
+clearstatcache(true, $dict_abilities_file);
+$ability_dictionary_version = implode('|', [
+    (string) @filemtime($dict_abilities_file),
+    (string) @filesize($dict_abilities_file),
+    (string) @fileinode($dict_abilities_file),
+]);
+$FRE_FR = load_cached_json_file($dict_loc_file, function ($source) use ($ability_loc_keys) {
+    return array_intersect_key($source, $ability_loc_keys);
+}, 'ptw-ability-desc-v1|' . $ability_dictionary_version);
+$FRE_FR = is_array($FRE_FR) ? $FRE_FR : [];
 $ptw_timings['localization_dictionary_ms'] = round((microtime(true) - $localization_started_at) * 1000, 1);
 $ptw_mark('other_dictionaries');
 
