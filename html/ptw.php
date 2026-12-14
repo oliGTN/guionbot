@@ -2,7 +2,7 @@
 $ptw_request_started_at = microtime(true);
 $ptw_stage_started_at = $ptw_request_started_at;
 $ptw_timings = [];
-$ptw_cache_stats = ['hits' => 0, 'misses' => 0];
+$ptw_cache_stats = ['hits' => 0, 'misses' => 0, 'fetch_ms' => []];
 $ptw_mark = function ($stage, $count = null) use (&$ptw_stage_started_at, &$ptw_timings) {
     $now = microtime(true);
     $ptw_timings[$stage] = round(($now - $ptw_stage_started_at) * 1000, 1);
@@ -771,6 +771,7 @@ $ptw_timings['peak_memory_mb'] = round(memory_get_peak_usage(true) / 1048576, 1)
 $ptw_timings['response_content_length_before_html'] = 0;
 $ptw_timings['dictionary_cache_hits'] = $ptw_cache_stats['hits'];
 $ptw_timings['dictionary_cache_misses'] = $ptw_cache_stats['misses'];
+$ptw_timings['dictionary_cache_fetch_ms'] = $ptw_cache_stats['fetch_ms'];
 error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES));
 ?>
 <!DOCTYPE html>
