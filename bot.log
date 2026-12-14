@@ -1,0 +1,984 @@
+-- Journal begins at Sat 2026-12-12 02:15:01 CET, ends at Mon 2026-12-14 22:28:49 CET. --
+déc. 14 22:06:59 raspberrypi kernel: node invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+déc. 14 22:06:59 raspberrypi kernel: CPU: 0 PID: 509 Comm: node Tainted: G         C         6.1.21-v8+ #1642
+déc. 14 22:06:59 raspberrypi kernel: Hardware name: Raspberry Pi 4 Model B Rev 1.2 (DT)
+déc. 14 22:06:59 raspberrypi kernel: Call trace:
+déc. 14 22:06:59 raspberrypi kernel:  dump_backtrace+0x120/0x130
+déc. 14 22:06:59 raspberrypi kernel:  show_stack+0x20/0x30
+déc. 14 22:06:59 raspberrypi kernel:  dump_stack_lvl+0x8c/0xb8
+déc. 14 22:06:59 raspberrypi kernel:  dump_stack+0x18/0x34
+déc. 14 22:06:59 raspberrypi kernel:  dump_header+0x4c/0x21c
+déc. 14 22:06:59 raspberrypi kernel:  oom_kill_process+0x2a8/0x2b0
+déc. 14 22:06:59 raspberrypi kernel:  out_of_memory+0xf0/0x350
+déc. 14 22:06:59 raspberrypi kernel:  __alloc_pages_slowpath.constprop.158+0x7d4/0xbc0
+déc. 14 22:06:59 raspberrypi kernel:  __alloc_pages+0x2a8/0x318
+déc. 14 22:06:59 raspberrypi kernel:  __folio_alloc+0x1c/0x28
+déc. 14 22:06:59 raspberrypi kernel:  __filemap_get_folio+0x214/0x5f0
+déc. 14 22:06:59 raspberrypi kernel:  filemap_fault+0x644/0xc40
+déc. 14 22:06:59 raspberrypi kernel:  __do_fault+0x44/0x170
+déc. 14 22:06:59 raspberrypi kernel:  __handle_mm_fault+0x508/0x9c0
+déc. 14 22:06:59 raspberrypi kernel:  handle_mm_fault+0x1c4/0x2e0
+déc. 14 22:06:59 raspberrypi kernel:  do_page_fault+0x1f4/0x480
+déc. 14 22:06:59 raspberrypi kernel:  do_translation_fault+0x54/0x70
+déc. 14 22:06:59 raspberrypi kernel:  do_mem_abort+0x48/0x98
+déc. 14 22:06:59 raspberrypi kernel:  el0_ia+0x70/0x100
+déc. 14 22:06:59 raspberrypi kernel:  el0t_32_sync_handler+0xdc/0x100
+déc. 14 22:06:59 raspberrypi kernel:  el0t_32_sync+0x190/0x194
+déc. 14 22:06:59 raspberrypi kernel: Mem-Info:
+déc. 14 22:06:59 raspberrypi kernel: active_anon:229145 inactive_anon:686520 isolated_anon:0
+                                       active_file:1018 inactive_file:543 isolated_file:0
+                                       unevictable:4 dirty:0 writeback:0
+                                       slab_reclaimable:18599 slab_unreclaimable:10270
+                                       mapped:654 shmem:626 pagetables:5436
+                                       sec_pagetables:0 bounce:0
+                                       kernel_misc_reclaimable:0
+                                       free:6845 free_pcp:1072 free_cma:1517
+déc. 14 22:06:59 raspberrypi kernel: Node 0 active_anon:916580kB inactive_anon:2746080kB active_file:4220kB inactive_file:2024kB unevictable:16kB isolated(anon):0kB isolated(file):0kB mapped:2616kB dirty:0kB writeback:0kB shmem:2504kB writeback_tmp:0kB kernel_stack:6256kB pagetables:21744kB sec_pagetables:0kB all_unreclaimable? no
+déc. 14 22:06:59 raspberrypi kernel: DMA free:15204kB boost:0kB min:3732kB low:4664kB high:5596kB reserved_highatomic:0KB active_anon:75096kB inactive_anon:762608kB active_file:1296kB inactive_file:1832kB unevictable:0kB writepending:0kB present:969728kB managed:885392kB mlocked:0kB bounce:0kB free_pcp:2552kB local_pcp:776kB free_cma:6068kB
+déc. 14 22:06:59 raspberrypi kernel: lowmem_reserve[]: 0 2928 2928 2928
+déc. 14 22:06:59 raspberrypi kernel: DMA32 free:12176kB boost:0kB min:12648kB low:15808kB high:18968kB reserved_highatomic:0KB active_anon:841484kB inactive_anon:1983472kB active_file:2648kB inactive_file:508kB unevictable:16kB writepending:0kB present:3080192kB managed:2998980kB mlocked:16kB bounce:0kB free_pcp:1736kB local_pcp:288kB free_cma:0kB
+déc. 14 22:06:59 raspberrypi kernel: lowmem_reserve[]: 0 0 0 0
+déc. 14 22:06:59 raspberrypi kernel: DMA: 21*4kB (UEC) 40*8kB (UEC) 56*16kB (UEC) 52*32kB (UEC) 17*64kB (UEC) 38*128kB (UEC) 9*256kB (UEC) 0*512kB 2*1024kB (UE) 1*2048kB (E) 0*4096kB = 15316kB
+déc. 14 22:06:59 raspberrypi kernel: DMA32: 783*4kB (ME) 463*8kB (ME) 210*16kB (UME) 26*32kB (ME) 6*64kB (M) 2*128kB (UM) 1*256kB (U) 0*512kB 0*1024kB 0*2048kB 0*4096kB = 11924kB
+déc. 14 22:06:59 raspberrypi kernel: 3404 total pagecache pages
+déc. 14 22:06:59 raspberrypi kernel: 1043 pages in swap cache
+déc. 14 22:06:59 raspberrypi kernel: Free swap  = 12kB
+déc. 14 22:06:59 raspberrypi kernel: Total swap = 102396kB
+déc. 14 22:06:59 raspberrypi kernel: 1012480 pages RAM
+déc. 14 22:06:59 raspberrypi kernel: 0 pages HighMem/MovableOnly
+déc. 14 22:06:59 raspberrypi kernel: 41387 pages reserved
+déc. 14 22:06:59 raspberrypi kernel: 131072 pages cma reserved
+déc. 14 22:06:59 raspberrypi kernel: Tasks state (memory values in pages):
+déc. 14 22:06:59 raspberrypi kernel: [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+déc. 14 22:06:59 raspberrypi kernel: [    171]     0   171     5027       13    45056      367         -1000 systemd-udevd
+déc. 14 22:06:59 raspberrypi kernel: [    354]   103   354     5563       24    61440      114             0 systemd-timesyn
+déc. 14 22:06:59 raspberrypi kernel: [    389]   108   389     1727       40    36864       47             0 avahi-daemon
+déc. 14 22:06:59 raspberrypi kernel: [    390]     0   390     2049       19    45056       35             0 cron
+déc. 14 22:06:59 raspberrypi kernel: [    391]   104   391     1961       91    40960       56          -900 dbus-daemon
+déc. 14 22:06:59 raspberrypi kernel: [    399]     0   399     9888       78    73728       83             0 polkitd
+déc. 14 22:06:59 raspberrypi kernel: [    402]   108   402     1687        6    36864       61             0 avahi-daemon
+déc. 14 22:06:59 raspberrypi kernel: [    411]     0   411     6634      160    57344      117             0 rsyslogd
+déc. 14 22:06:59 raspberrypi kernel: [    423]     0   423     3253       93    49152       62             0 systemd-logind
+déc. 14 22:06:59 raspberrypi kernel: [    425] 65534   425     1326        5    36864       43             0 thd
+déc. 14 22:06:59 raspberrypi kernel: [    439]     0   439     2940       13    49152       89             0 wpa_supplicant
+déc. 14 22:06:59 raspberrypi kernel: [    495]     0   495    14449       64    94208      265             0 ModemManager
+déc. 14 22:06:59 raspberrypi kernel: [    502]     0   502     6922       21    40960       14             0 rngd
+déc. 14 22:06:59 raspberrypi kernel: [    509]  1000   509    52932    10367   741376      741             0 node
+déc. 14 22:06:59 raspberrypi kernel: [    541]     0   541     3006       17    49152      123             0 wpa_supplicant
+déc. 14 22:06:59 raspberrypi kernel: [    548]     0   548     1119        0    32768       27             0 agetty
+déc. 14 22:06:59 raspberrypi kernel: [    574]     0   574     3095       22    53248      145         -1000 sshd
+déc. 14 22:06:59 raspberrypi kernel: [    646]     0   646    51485      586   139264      809             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [    761]     0   761      512        1    32768       29             0 hciattach
+déc. 14 22:06:59 raspberrypi kernel: [    775]     0   775     5367        0    69632      217             0 bluetoothd
+déc. 14 22:06:59 raspberrypi kernel: [    849]     0   849      733       37    32768       63             0 dhcpcd
+déc. 14 22:06:59 raspberrypi kernel: [    993]     0   993     3615        4    53248      231             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   1000]  1000  1000     3592        1    53248      216             0 systemd
+déc. 14 22:06:59 raspberrypi kernel: [   1001]  1000  1001     9322       67    77824      433             0 (sd-pam)
+déc. 14 22:06:59 raspberrypi kernel: [   1019]  1000  1019     3615       33    53248      207             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   1020]  1000  1020     2148       39    45056      202             0 bash
+déc. 14 22:06:59 raspberrypi kernel: [   1054]  1000  1054    53557      240   221184    11587             0 python
+déc. 14 22:06:59 raspberrypi kernel: [   2232]     0  2232     3615        9    53248      225             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   2238]  1000  2238     3615       42    53248      192             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   2247]     0  2247     3623       33    61440      204             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   2253]  1000  2253     3623       54    61440      182             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   2254]  1000  2254     2148       44    45056      198             0 bash
+déc. 14 22:06:59 raspberrypi kernel: [   2435]     0  2435     3623       37    57344      200             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   2444]  1000  2444     3623       47    57344      191             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   2446]  1000  2446     2178      142    40960      110             0 bash
+déc. 14 22:06:59 raspberrypi kernel: [   6136]  1000  6136   116734    88752   901120      601             0 python
+déc. 14 22:06:59 raspberrypi kernel: [   6176]  1000  6176    67015    24834   409600      304             0 python
+déc. 14 22:06:59 raspberrypi kernel: [   6269]   110  6269   158256    46731   667648     6686             0 mariadbd
+déc. 14 22:06:59 raspberrypi kernel: [   6416]     0  6416     3623      229    53248        7             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   6423]     0  6423     3623      233    57344        4             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   6466]     0  6466    11400      173    86016        2          -250 systemd-journal
+déc. 14 22:06:59 raspberrypi kernel: [   6538]  1000  6538     3623      229    53248        8             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   6539]  1000  6539     2148      241    40960        1             0 bash
+déc. 14 22:06:59 raspberrypi kernel: [   6550]  1000  6550     3623      233    57344        5             0 sshd
+déc. 14 22:06:59 raspberrypi kernel: [   6554]  1000  6554     2148      241    49152        1             0 bash
+déc. 14 22:06:59 raspberrypi kernel: [   6697]  1000  6697   104360    51283   675840      249             0 python
+déc. 14 22:06:59 raspberrypi kernel: [   8202]    33  8202    58717     8547   192512      718             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8206]    33  8206    69997    19495   282624      717             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8225]    33  8225    72719    22407   307200      716             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8229]    33  8229    69997    19764   282624      716             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8257]    33  8257    73248    22494   311296      717             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8259]    33  8259    60785    10544   208896      717             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8262]    33  8262    63852    13576   233472      717             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8269]    33  8269    65387    14986   245760      718             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8270]    33  8270    61788    11182   217088      717             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8271]    33  8271    70182    15053   249856      718             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8284]    33  8284    51624     1480   135168      717             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8304]    33  8304    62831    12505   225280      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8305]    33  8305    51585     1300   135168      720             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8306]    33  8306    65389    14912   245760      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8308]    33  8308    60269     9876   204800      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8309]    33  8309    51655     1306   135168      720             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8310]    33  8310    63853    13458   233472      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8311]    33  8311    59760     9282   200704      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8316]    33  8316    67906    17265   266240      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8317]    33  8317    56694     2166   143360      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8318]    33  8318    65901    15191   249856      720             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8320]    33  8320    67906    17350   266240      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8321]    33  8321    56690     6466   176128      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8322]    33  8322    59256     8639   196608      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8323]    33  8323    57167     6943   180224      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8324]    33  8324    60781    10563   208896      718             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8325]    33  8325    51639     1235   135168      724             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8326]    33  8326    66882    16348   258048      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8327]    33  8327    63445    12729   233472      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8328]    33  8328    58370     8124   192512      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8329]    33  8329    59757     9161   200704      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8330]    33  8330    66882    16323   258048      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8331]    33  8331    58227     7927   188416      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8332]    33  8332    64881    14211   241664      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8333]    33  8333    63298    12515   229376      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8334]    33  8334    58737     8104   192512      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8335]    33  8335    61305    10624   212992      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8336]    33  8336    59253     8728   196608      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8337]    33  8337    51650     1291   135168      720             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8338]    33  8338    65346    14721   245760      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8339]    33  8339    66370    15567   253952      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8340]    33  8340    66370    15587   253952      722             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8341]    33  8341    51644     1295   135168      720             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8342]    33  8342    58368     7977   192512      718             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8343]    33  8343    62786    12095   225280      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8344]    33  8344    58225     7921   188416      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8345]    33  8345    56644     3671   159744      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8346]    33  8346    62274    11537   221184      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8347]    33  8347    57203     6674   180224      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8351]    33  8351    64834    14554   241664      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8352]    33  8352    65346    15049   245760      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8355]    33  8355    62274    11894   221184      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8356]    33  8356    61250    10622   212992      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8357]    33  8357    56693     1965   143360      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8358]    33  8358    65346    14859   245760      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8362]    33  8362    61762    11420   217088      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8364]    33  8364    60226     9700   204800      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8365]    33  8365    58178     7847   188416      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8366]    33  8366    56691     2076   143360      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8367]    33  8367    51586     1275   135168      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8369]    33  8369    51644     1304   135168      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8374]    33  8374    60781    10175   208896      718             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8380]    33  8380    59202     8875   196608      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8382]    33  8382    58733     8066   192512      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8383]    33  8383    59757     9286   200704      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8384]    33  8384    59245     9032   196608      718             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8385]    33  8385    58733     7991   192512      724             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8386]    33  8386    61250    10520   212992      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8387]    33  8387    56691     1957   143360      719             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8391]    33  8391    61250    10568   212992      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8394]    33  8394    51650     1285   135168      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8395]    33  8395    51639     1251   135168      723             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8396]    33  8396    60738    10387   208896      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8397]    33  8397    51646     1251   135168      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8403]    33  8403    61762    11068   217088      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8405]    33  8405    58178     7655   188416      721             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8406]    33  8406    51648     1291   135168      720             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8407]    33  8407    51646     1250   135168      722             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8408]    33  8408    51584     1253   135168      720             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8409]    33  8409    51646     1289   135168      720             0 apache2
+déc. 14 22:06:59 raspberrypi kernel: [   8440]     0  8440     2698       63    53248       14             0 cron
+déc. 14 22:06:59 raspberrypi kernel: [   8443]     0  8443     2641       59    49152       14             0 cron
+déc. 14 22:06:59 raspberrypi kernel: [   8444]     0  8444      492       34    28672        0             0 dhcpcd-run-hook
+déc. 14 22:06:59 raspberrypi kernel: [   8446]     0  8446     2049       37    45056       17             0 cron
+déc. 14 22:06:59 raspberrypi kernel: [   8447]     0  8447     2049       25    45056       29             0 cron
+déc. 14 22:06:59 raspberrypi kernel: [   8448]     0  8448     2049       23    40960       31             0 cron
+déc. 14 22:06:59 raspberrypi kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=/,task=python,pid=6136,uid=1000
+déc. 14 22:06:59 raspberrypi kernel: Out of memory: Killed process 6136 (python) total-vm:466936kB, anon-rss:355008kB, file-rss:0kB, shmem-rss:0kB, UID:1000 pgtables:880kB oom_score_adj:0
+déc. 14 22:10:01 raspberrypi kernel: python3 invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+déc. 14 22:10:02 raspberrypi kernel: CPU: 2 PID: 8454 Comm: python3 Tainted: G         C         6.1.21-v8+ #1642
+déc. 14 22:10:02 raspberrypi kernel: Hardware name: Raspberry Pi 4 Model B Rev 1.2 (DT)
+déc. 14 22:10:02 raspberrypi kernel: Call trace:
+déc. 14 22:10:02 raspberrypi kernel:  dump_backtrace+0x120/0x130
+déc. 14 22:10:02 raspberrypi kernel:  show_stack+0x20/0x30
+déc. 14 22:10:02 raspberrypi kernel:  dump_stack_lvl+0x8c/0xb8
+déc. 14 22:10:02 raspberrypi kernel:  dump_stack+0x18/0x34
+déc. 14 22:10:02 raspberrypi kernel:  dump_header+0x4c/0x21c
+déc. 14 22:10:02 raspberrypi kernel:  oom_kill_process+0x2a8/0x2b0
+déc. 14 22:10:02 raspberrypi kernel:  out_of_memory+0xf0/0x350
+déc. 14 22:10:02 raspberrypi kernel:  __alloc_pages_slowpath.constprop.158+0x7d4/0xbc0
+déc. 14 22:10:02 raspberrypi kernel:  __alloc_pages+0x2a8/0x318
+déc. 14 22:10:02 raspberrypi kernel:  __folio_alloc+0x1c/0x28
+déc. 14 22:10:02 raspberrypi kernel:  __filemap_get_folio+0x214/0x5f0
+déc. 14 22:10:02 raspberrypi kernel:  filemap_fault+0x644/0xc40
+déc. 14 22:10:02 raspberrypi kernel:  __do_fault+0x44/0x170
+déc. 14 22:10:02 raspberrypi kernel:  __handle_mm_fault+0x508/0x9c0
+déc. 14 22:10:02 raspberrypi kernel:  handle_mm_fault+0x1c4/0x2e0
+déc. 14 22:10:02 raspberrypi kernel:  do_page_fault+0x1f4/0x480
+déc. 14 22:10:02 raspberrypi kernel:  do_translation_fault+0x54/0x70
+déc. 14 22:10:02 raspberrypi kernel:  do_mem_abort+0x48/0x98
+déc. 14 22:10:02 raspberrypi kernel:  el0_da+0x48/0xa0
+déc. 14 22:10:02 raspberrypi kernel:  el0t_32_sync_handler+0xfc/0x100
+déc. 14 22:10:02 raspberrypi kernel:  el0t_32_sync+0x190/0x194
+déc. 14 22:10:02 raspberrypi kernel: Mem-Info:
+déc. 14 22:10:02 raspberrypi kernel: active_anon:636001 inactive_anon:278951 isolated_anon:0
+                                       active_file:1189 inactive_file:92 isolated_file:0
+                                       unevictable:4 dirty:0 writeback:0
+                                       slab_reclaimable:18598 slab_unreclaimable:10392
+                                       mapped:670 shmem:632 pagetables:5453
+                                       sec_pagetables:0 bounce:0
+                                       kernel_misc_reclaimable:0
+                                       free:7811 free_pcp:1154 free_cma:1342
+déc. 14 22:10:02 raspberrypi kernel: Node 0 active_anon:2544004kB inactive_anon:1115804kB active_file:5052kB inactive_file:220kB unevictable:16kB isolated(anon):0kB isolated(file):0kB mapped:2680kB dirty:0kB writeback:0kB shmem:2528kB writeback_tmp:0kB kernel_stack:6112kB pagetables:21812kB sec_pagetables:0kB all_unreclaimable? no
+déc. 14 22:10:02 raspberrypi kernel: DMA free:14820kB boost:0kB min:3732kB low:4664kB high:5596kB reserved_highatomic:0KB active_anon:758180kB inactive_anon:84476kB active_file:348kB inactive_file:0kB unevictable:0kB writepending:0kB present:969728kB managed:885392kB mlocked:0kB bounce:0kB free_pcp:1504kB local_pcp:336kB free_cma:5368kB
+déc. 14 22:10:02 raspberrypi kernel: lowmem_reserve[]: 0 2928 2928 2928
+déc. 14 22:10:02 raspberrypi kernel: DMA32 free:16424kB boost:12288kB min:24936kB low:28096kB high:31256kB reserved_highatomic:4096KB active_anon:964916kB inactive_anon:1852236kB active_file:0kB inactive_file:5288kB unevictable:16kB writepending:0kB present:3080192kB managed:2998980kB mlocked:16kB bounce:0kB free_pcp:3112kB local_pcp:668kB free_cma:0kB
+déc. 14 22:10:02 raspberrypi kernel: lowmem_reserve[]: 0 0 0 0
+déc. 14 22:10:02 raspberrypi kernel: DMA: 35*4kB (UEC) 21*8kB (UEC) 53*16kB (UEC) 47*32kB (UE) 16*64kB (UEC) 37*128kB (UEC) 9*256kB (UEC) 0*512kB 2*1024kB (UE) 1*2048kB (E) 0*4096kB = 14820kB
+déc. 14 22:10:02 raspberrypi kernel: DMA32: 1131*4kB (UMEH) 358*8kB (UMEH) 485*16kB (UMEH) 25*32kB (MH) 0*64kB 0*128kB 0*256kB 0*512kB 0*1024kB 0*2048kB 0*4096kB = 15948kB
+déc. 14 22:10:02 raspberrypi kernel: 3304 total pagecache pages
+déc. 14 22:10:02 raspberrypi kernel: 1078 pages in swap cache
+déc. 14 22:10:02 raspberrypi kernel: Free swap  = 0kB
+déc. 14 22:10:02 raspberrypi kernel: Total swap = 102396kB
+déc. 14 22:10:02 raspberrypi kernel: 1012480 pages RAM
+déc. 14 22:10:02 raspberrypi kernel: 0 pages HighMem/MovableOnly
+déc. 14 22:10:02 raspberrypi kernel: 41387 pages reserved
+déc. 14 22:10:02 raspberrypi kernel: 131072 pages cma reserved
+déc. 14 22:10:02 raspberrypi kernel: Tasks state (memory values in pages):
+déc. 14 22:10:02 raspberrypi kernel: [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+déc. 14 22:10:02 raspberrypi kernel: [    171]     0   171     5027       13    45056      367         -1000 systemd-udevd
+déc. 14 22:10:02 raspberrypi kernel: [    354]   103   354     5563       24    61440      114             0 systemd-timesyn
+déc. 14 22:10:02 raspberrypi kernel: [    389]   108   389     1727       40    36864       47             0 avahi-daemon
+déc. 14 22:10:02 raspberrypi kernel: [    390]     0   390     2049       19    45056       35             0 cron
+déc. 14 22:10:02 raspberrypi kernel: [    391]   104   391     1961       90    40960       56          -900 dbus-daemon
+déc. 14 22:10:02 raspberrypi kernel: [    399]     0   399     9888       78    73728       83             0 polkitd
+déc. 14 22:10:02 raspberrypi kernel: [    402]   108   402     1687        6    36864       61             0 avahi-daemon
+déc. 14 22:10:02 raspberrypi kernel: [    411]     0   411     6634      167    57344      110             0 rsyslogd
+déc. 14 22:10:02 raspberrypi kernel: [    423]     0   423     3253       93    49152       62             0 systemd-logind
+déc. 14 22:10:02 raspberrypi kernel: [    425] 65534   425     1326        5    36864       43             0 thd
+déc. 14 22:10:02 raspberrypi kernel: [    439]     0   439     2940       13    49152       89             0 wpa_supplicant
+déc. 14 22:10:02 raspberrypi kernel: [    495]     0   495    14449       64    94208      265             0 ModemManager
+déc. 14 22:10:02 raspberrypi kernel: [    502]     0   502     6922       21    40960       14             0 rngd
+déc. 14 22:10:02 raspberrypi kernel: [    509]  1000   509    52932    10355   741376      779             0 node
+déc. 14 22:10:02 raspberrypi kernel: [    541]     0   541     3006       17    49152      123             0 wpa_supplicant
+déc. 14 22:10:02 raspberrypi kernel: [    548]     0   548     1119        0    32768       27             0 agetty
+déc. 14 22:10:02 raspberrypi kernel: [    574]     0   574     3095       22    53248      145         -1000 sshd
+déc. 14 22:10:02 raspberrypi kernel: [    646]     0   646    51485      586   139264      809             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [    761]     0   761      512        1    32768       29             0 hciattach
+déc. 14 22:10:02 raspberrypi kernel: [    775]     0   775     5367        0    69632      217             0 bluetoothd
+déc. 14 22:10:02 raspberrypi kernel: [    849]     0   849      733       37    32768       63             0 dhcpcd
+déc. 14 22:10:02 raspberrypi kernel: [    993]     0   993     3615        4    53248      231             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   1000]  1000  1000     3592        1    53248      216             0 systemd
+déc. 14 22:10:02 raspberrypi kernel: [   1001]  1000  1001     9322       67    77824      433             0 (sd-pam)
+déc. 14 22:10:02 raspberrypi kernel: [   1019]  1000  1019     3615       33    53248      207             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   1020]  1000  1020     2148       39    45056      202             0 bash
+déc. 14 22:10:02 raspberrypi kernel: [   1054]  1000  1054    53557      243   221184    11584             0 python
+déc. 14 22:10:02 raspberrypi kernel: [   2232]     0  2232     3615        9    53248      225             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   2238]  1000  2238     3615       42    53248      192             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   2247]     0  2247     3623       33    61440      204             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   2253]  1000  2253     3623       54    61440      182             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   2254]  1000  2254     2148       44    45056      198             0 bash
+déc. 14 22:10:02 raspberrypi kernel: [   2435]     0  2435     3623       37    57344      200             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   2444]  1000  2444     3623       47    57344      191             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   2446]  1000  2446     2178      142    40960      110             0 bash
+déc. 14 22:10:02 raspberrypi kernel: [   6176]  1000  6176    67015    24839   409600      299             0 python
+déc. 14 22:10:02 raspberrypi kernel: [   6269]   110  6269   158294    46721   667648     6758             0 mariadbd
+déc. 14 22:10:02 raspberrypi kernel: [   6416]     0  6416     3623      229    53248        7             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   6423]     0  6423     3623      233    57344        4             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   6466]     0  6466    11400      173    86016        2          -250 systemd-journal
+déc. 14 22:10:02 raspberrypi kernel: [   6538]  1000  6538     3623      229    53248        8             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   6539]  1000  6539     2148      241    40960        1             0 bash
+déc. 14 22:10:02 raspberrypi kernel: [   6550]  1000  6550     3623      233    57344        5             0 sshd
+déc. 14 22:10:02 raspberrypi kernel: [   6554]  1000  6554     2148      241    49152        1             0 bash
+déc. 14 22:10:02 raspberrypi kernel: [   6697]  1000  6697   104360    51321   675840      231             0 python
+déc. 14 22:10:02 raspberrypi kernel: [   8202]    33  8202    60251     9687   204800      718             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8206]    33  8206    69997    19384   282624      828             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8225]    33  8225    74255    23542   319488      739             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8229]    33  8229    70183    15231   249856      716             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8257]    33  8257    74272    23737   319488      741             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8259]    33  8259    63345    13166   229376      717             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8262]    33  8262    64876    14427   241664      717             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8269]    33  8269    66411    15975   253952      718             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8270]    33  8270    62300    12072   221184      717             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8271]    33  8271    70182    15697   253952      780             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8284]    33  8284    51624     1487   135168      718             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8304]    33  8304    64367    13978   237568      725             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8305]    33  8305    51649     1319   135168      725             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8306]    33  8306    70509    19837   286720      776             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8308]    33  8308    61293    10736   212992      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8309]    33  8309    51591     1303   135168      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8310]    33  8310    66925    16423   258048      724             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8311]    33  8311    60784    10290   208896      724             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8316]    33  8316    68930    18038   274432      842             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8317]    33  8317    56694     3756   155648      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8318]    33  8318    66925    16252   258048      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8320]    33  8320    70140    15062   249856      760             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8321]    33  8321    58738     8158   192512      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8322]    33  8322    59768     9570   200704      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8323]    33  8323    58703     8324   192512      731             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8324]    33  8324    61805    11560   217088      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8325]    33  8325    51639     1239   135168      724             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8326]    33  8326    69442    18868   278528      739             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8327]    33  8327    64469    13770   241664      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8328]    33  8328    59394     9080   200704      727             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8329]    33  8329    60269     9973   204800      725             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8330]    33  8330    68930    18199   274432      722             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8331]    33  8331    59251     9045   196608      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8332]    33  8332    65393    15129   245760      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8333]    33  8333    66370    15654   253952      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8334]    33  8334    59249     8894   196608      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8335]    33  8335    62329    11852   221184      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8336]    33  8336    60277     9704   204800      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8337]    33  8337    51650     1302   135168      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8338]    33  8338    66370    16014   253952      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8339]    33  8339    67394    16594   262144      724             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8340]    33  8340    66882    16566   258048      722             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8341]    33  8341    51647     1310   135168      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8342]    33  8342    60928    10738   212992      718             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8343]    33  8343    63810    13188   233472      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8344]    33  8344    59249     8968   196608      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8345]    33  8345    56644     4417   163840      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8346]    33  8346    64834    14286   241664      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8347]    33  8347    57715     7410   184320      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8351]    33  8351    65858    15573   249856      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8352]    33  8352    66882    16117   258048      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8355]    33  8355    63298    12719   229376      746             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8356]    33  8356    62274    11611   221184      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8357]    33  8357    56693     2687   147456      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8358]    33  8358    66370    16077   253952      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8362]    33  8362    62786    12212   225280      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8364]    33  8364    61250    10806   212992      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8365]    33  8365    59714     9054   200704      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8366]    33  8366    56691     3496   155648      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8367]    33  8367    51586     1306   135168      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8369]    33  8369    51644     1314   135168      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8374]    33  8374    62317    11875   221184      718             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8380]    33  8380    63810    13191   233472      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8382]    33  8382    59757     9013   200704      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8383]    33  8383    60781    10156   208896      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8384]    33  8384    60269     9774   204800      718             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8385]    33  8385    59245     8907   196608      724             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8386]    33  8386    65346    14780   245760      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8387]    33  8387    56691     4245   159744      719             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8391]    33  8391    61762    11381   217088      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8394]    33  8394    51650     1294   135168      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8395]    33  8395    51641     1269   135168      723             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8396]    33  8396    61762    11170   217088      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8397]    33  8397    51584     1232   135168      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8403]    33  8403    62274    11829   221184      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8405]    33  8405    62274    11669   221184      721             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8406]    33  8406    51648     1297   135168      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8407]    33  8407    51549     1233   135168      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8408]    33  8408    51584     1269   135168      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8409]    33  8409    51646     1299   135168      720             0 apache2
+déc. 14 22:10:02 raspberrypi kernel: [   8450]     0  8450     3046       93    53248       12             0 cron
+déc. 14 22:10:02 raspberrypi kernel: [   8452]  1000  8452     4914     1192    65536        0             0 python3
+déc. 14 22:10:02 raspberrypi kernel: [   8454]  1000  8454     4754     1032    65536        0             0 python3
+déc. 14 22:10:02 raspberrypi kernel: [   8456]  1000  8456     4786     1739    61440        0             0 python
+déc. 14 22:10:02 raspberrypi kernel: [   8467]  1000  8467      492       14    32768        0             0 sh
+déc. 14 22:10:02 raspberrypi kernel: [   8476]  1000  8476     1689       17    36864        0             0 flock
+déc. 14 22:10:02 raspberrypi kernel: [   8478]  1000  8478     4765     1158    65536        0             0 python3
+déc. 14 22:10:02 raspberrypi kernel: [   8495]     0  8495     2784       84    53248       13             0 cron
+déc. 14 22:10:02 raspberrypi kernel: [   8498]     0  8498     2267       48    49152       14             0 cron
+déc. 14 22:10:02 raspberrypi kernel: [   8499]     0  8499     2049       25    45056       29             0 cron
+déc. 14 22:10:02 raspberrypi kernel: [   8500]     0  8500     2049       25    45056       29             0 cron
+déc. 14 22:10:02 raspberrypi kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=/,task=mariadbd,pid=6269,uid=110
+déc. 14 22:10:02 raspberrypi kernel: Out of memory: Killed process 6269 (mariadbd) total-vm:633176kB, anon-rss:186884kB, file-rss:0kB, shmem-rss:0kB, UID:110 pgtables:652kB oom_score_adj:0
+déc. 14 22:17:09 raspberrypi kernel: avahi-daemon invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+déc. 14 22:18:25 raspberrypi kernel: CPU: 1 PID: 389 Comm: avahi-daemon Tainted: G         C         6.1.21-v8+ #1642
+déc. 14 22:18:25 raspberrypi kernel: Hardware name: Raspberry Pi 4 Model B Rev 1.2 (DT)
+déc. 14 22:18:25 raspberrypi kernel: Call trace:
+déc. 14 22:18:25 raspberrypi kernel:  dump_backtrace+0x120/0x130
+déc. 14 22:18:25 raspberrypi kernel:  show_stack+0x20/0x30
+déc. 14 22:18:25 raspberrypi kernel:  dump_stack_lvl+0x8c/0xb8
+déc. 14 22:18:25 raspberrypi kernel:  dump_stack+0x18/0x34
+déc. 14 22:18:25 raspberrypi kernel:  dump_header+0x4c/0x21c
+déc. 14 22:18:25 raspberrypi kernel:  oom_kill_process+0x2a8/0x2b0
+déc. 14 22:18:25 raspberrypi kernel:  out_of_memory+0xf0/0x350
+déc. 14 22:18:25 raspberrypi kernel:  __alloc_pages_slowpath.constprop.158+0x7d4/0xbc0
+déc. 14 22:18:25 raspberrypi kernel:  __alloc_pages+0x2a8/0x318
+déc. 14 22:18:25 raspberrypi kernel:  __folio_alloc+0x1c/0x28
+déc. 14 22:18:25 raspberrypi kernel:  __filemap_get_folio+0x214/0x5f0
+déc. 14 22:18:25 raspberrypi kernel:  filemap_fault+0x644/0xc40
+déc. 14 22:18:25 raspberrypi kernel:  __do_fault+0x44/0x170
+déc. 14 22:18:25 raspberrypi kernel:  __handle_mm_fault+0x508/0x9c0
+déc. 14 22:18:25 raspberrypi kernel:  handle_mm_fault+0x1c4/0x2e0
+déc. 14 22:18:25 raspberrypi kernel:  do_page_fault+0x1f4/0x480
+déc. 14 22:18:25 raspberrypi kernel:  do_translation_fault+0x54/0x70
+déc. 14 22:18:25 raspberrypi kernel:  do_mem_abort+0x48/0x98
+déc. 14 22:18:25 raspberrypi kernel:  el0_ia+0x70/0x100
+déc. 14 22:18:25 raspberrypi kernel:  el0t_32_sync_handler+0xdc/0x100
+déc. 14 22:18:25 raspberrypi kernel:  el0t_32_sync+0x190/0x194
+déc. 14 22:18:25 raspberrypi kernel: Mem-Info:
+déc. 14 22:18:25 raspberrypi kernel: active_anon:190882 inactive_anon:725783 isolated_anon:0
+                                       active_file:320 inactive_file:325 isolated_file:0
+                                       unevictable:4 dirty:0 writeback:0
+                                       slab_reclaimable:18582 slab_unreclaimable:10315
+                                       mapped:542 shmem:534 pagetables:5473
+                                       sec_pagetables:0 bounce:0
+                                       kernel_misc_reclaimable:0
+                                       free:7302 free_pcp:867 free_cma:1322
+déc. 14 22:18:25 raspberrypi kernel: Node 0 active_anon:763528kB inactive_anon:2903132kB active_file:1428kB inactive_file:1152kB unevictable:16kB isolated(anon):0kB isolated(file):0kB mapped:2168kB dirty:0kB writeback:0kB shmem:2136kB writeback_tmp:0kB kernel_stack:4624kB pagetables:21892kB sec_pagetables:0kB all_unreclaimable? no
+déc. 14 22:18:25 raspberrypi kernel: DMA free:15204kB boost:0kB min:3732kB low:4664kB high:5596kB reserved_highatomic:0KB active_anon:98668kB inactive_anon:745200kB active_file:0kB inactive_file:4kB unevictable:0kB writepending:0kB present:969728kB managed:885392kB mlocked:0kB bounce:0kB free_pcp:852kB local_pcp:356kB free_cma:5288kB
+déc. 14 22:18:25 raspberrypi kernel: lowmem_reserve[]: 0 2928 2928 2928
+déc. 14 22:18:25 raspberrypi kernel: DMA32 free:14004kB boost:0kB min:12648kB low:15808kB high:18968kB reserved_highatomic:0KB active_anon:664860kB inactive_anon:2157932kB active_file:1052kB inactive_file:1460kB unevictable:16kB writepending:0kB present:3080192kB managed:2998980kB mlocked:16kB bounce:0kB free_pcp:2616kB local_pcp:108kB free_cma:0kB
+déc. 14 22:18:25 raspberrypi kernel: lowmem_reserve[]: 0 0 0 0
+déc. 14 22:18:25 raspberrypi kernel: DMA: 87*4kB (UMEC) 32*8kB (UME) 58*16kB (UEC) 59*32kB (UEC) 43*64kB (UEC) 21*128kB (UEC) 8*256kB (UEC) 0*512kB 2*1024kB (UE) 1*2048kB (E) 0*4096kB = 15004kB
+déc. 14 22:18:25 raspberrypi kernel: DMA32: 669*4kB (UME) 408*8kB (UME) 140*16kB (UME) 25*32kB (UME) 10*64kB (UM) 0*128kB 4*256kB (ME) 1*512kB (E) 1*1024kB (M) 1*2048kB (E) 0*4096kB = 14228kB
+déc. 14 22:18:25 raspberrypi kernel: 3197 total pagecache pages
+déc. 14 22:18:25 raspberrypi kernel: 1725 pages in swap cache
+déc. 14 22:18:25 raspberrypi kernel: Free swap  = 128kB
+déc. 14 22:18:25 raspberrypi kernel: Total swap = 102396kB
+déc. 14 22:18:25 raspberrypi kernel: 1012480 pages RAM
+déc. 14 22:18:25 raspberrypi kernel: 0 pages HighMem/MovableOnly
+déc. 14 22:18:25 raspberrypi kernel: 41387 pages reserved
+déc. 14 22:18:25 raspberrypi kernel: 131072 pages cma reserved
+déc. 14 22:18:25 raspberrypi kernel: Tasks state (memory values in pages):
+déc. 14 22:18:25 raspberrypi kernel: [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+déc. 14 22:18:25 raspberrypi kernel: [    171]     0   171     5027       13    45056      367         -1000 systemd-udevd
+déc. 14 22:18:25 raspberrypi kernel: [    354]   103   354     5563       24    61440      114             0 systemd-timesyn
+déc. 14 22:18:25 raspberrypi kernel: [    389]   108   389     1727       40    36864       47             0 avahi-daemon
+déc. 14 22:18:25 raspberrypi kernel: [    390]     0   390     2049       20    45056       34             0 cron
+déc. 14 22:18:25 raspberrypi kernel: [    391]   104   391     1961       88    40960       58          -900 dbus-daemon
+déc. 14 22:18:25 raspberrypi kernel: [    399]     0   399     9888       75    73728       86             0 polkitd
+déc. 14 22:18:25 raspberrypi kernel: [    402]   108   402     1687        6    36864       61             0 avahi-daemon
+déc. 14 22:18:25 raspberrypi kernel: [    411]     0   411     6634      166    57344      111             0 rsyslogd
+déc. 14 22:18:25 raspberrypi kernel: [    423]     0   423     3253       52    49152      103             0 systemd-logind
+déc. 14 22:18:25 raspberrypi kernel: [    425] 65534   425     1326        5    36864       43             0 thd
+déc. 14 22:18:25 raspberrypi kernel: [    439]     0   439     2940       13    49152       89             0 wpa_supplicant
+déc. 14 22:18:25 raspberrypi kernel: [    495]     0   495    14449       36    94208      293             0 ModemManager
+déc. 14 22:18:25 raspberrypi kernel: [    502]     0   502     6922       21    40960       14             0 rngd
+déc. 14 22:18:25 raspberrypi kernel: [    509]  1000   509    52932     6939   741376     4221             0 node
+déc. 14 22:18:25 raspberrypi kernel: [    541]     0   541     3006       17    49152      123             0 wpa_supplicant
+déc. 14 22:18:25 raspberrypi kernel: [    548]     0   548     1119        0    32768       27             0 agetty
+déc. 14 22:18:25 raspberrypi kernel: [    574]     0   574     3095       22    53248      145         -1000 sshd
+déc. 14 22:18:25 raspberrypi kernel: [    646]     0   646    51485      452   139264      817             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [    761]     0   761      512        1    32768       29             0 hciattach
+déc. 14 22:18:25 raspberrypi kernel: [    775]     0   775     5367        0    69632      217             0 bluetoothd
+déc. 14 22:18:25 raspberrypi kernel: [    849]     0   849      733       37    32768       63             0 dhcpcd
+déc. 14 22:18:25 raspberrypi kernel: [    993]     0   993     3615        3    53248      232             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   1000]  1000  1000     3592        1    53248      216             0 systemd
+déc. 14 22:18:25 raspberrypi kernel: [   1001]  1000  1001     9322       60    77824      440             0 (sd-pam)
+déc. 14 22:18:25 raspberrypi kernel: [   1019]  1000  1019     3615       35    53248      205             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   1020]  1000  1020     2148       66    45056      175             0 bash
+déc. 14 22:18:25 raspberrypi kernel: [   1054]  1000  1054    53557      243   221184    11584             0 python
+déc. 14 22:18:25 raspberrypi kernel: [   2232]     0  2232     3615        8    53248      226             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2238]  1000  2238     3615       39    53248      196             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2247]     0  2247     3623       32    61440      205             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2253]  1000  2253     3623       47    61440      189             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2254]  1000  2254     2148       40    45056      202             0 bash
+déc. 14 22:18:25 raspberrypi kernel: [   2435]     0  2435     3623       36    57344      201             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2444]  1000  2444     3623       47    57344      191             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2446]  1000  2446     2178      120    40960      132             0 bash
+déc. 14 22:18:25 raspberrypi kernel: [   6176]  1000  6176    67015    23316   409600     1822             0 python
+déc. 14 22:18:25 raspberrypi kernel: [   6416]     0  6416     3623      179    53248       57             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   6423]     0  6423     3623      147    57344       90             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   6466]     0  6466    11400      137    86016       40          -250 systemd-journal
+déc. 14 22:18:25 raspberrypi kernel: [   6538]  1000  6538     3623      189    53248       48             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   6539]  1000  6539     2148      226    40960       16             0 bash
+déc. 14 22:18:25 raspberrypi kernel: [   6550]  1000  6550     3623      174    57344       64             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   6554]  1000  6554     2148      228    49152       14             0 bash
+déc. 14 22:18:25 raspberrypi kernel: [   6697]  1000  6697   104360    51329   675840      223             0 python
+déc. 14 22:18:25 raspberrypi kernel: [   8202]    33  8202    61275    10782   212992      763             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8206]    33  8206    69997    19173   282624      846             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8225]    33  8225    64870    14133   241664      733             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8229]    33  8229    70693    20301   290816      727             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8257]    33  8257    62839    12112   225280      740             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8259]    33  8259    64369    13641   237568      732             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8262]    33  8262    65900    15062   249856      734             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8269]    33  8269    68459    17834   270336      736             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8270]    33  8270    63324    12593   229376      739             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8271]    33  8271    71204    20281   294912      796             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8284]    33  8284    51624     1281   135168      727             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8304]    33  8304    65903    15018   249856      736             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8305]    33  8305    51649     1119   135168      729             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8306]    33  8306    70183    14848   249856      734             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8308]    33  8308    62317    11539   221184      738             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8309]    33  8309    51591     1104   135168      724             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8310]    33  8310    68461    17935   270336      761             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8311]    33  8311    61808    11020   217088      739             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8316]    33  8316    65361    14509   245760      753             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8317]    33  8317    57716     7004   184320      726             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8318]    33  8318    67437    16664   262144      876             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8320]    33  8320    70650    20120   290816      765             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8321]    33  8321    60786     9957   208896      748             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8322]    33  8322    63352    12529   229376      737             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8323]    33  8323    59727     9004   200704      762             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8324]    33  8324    62829    11950   225280      735             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8325]    33  8325    51639     1028   135168      741             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8326]    33  8326    65361    14509   245760      765             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8327]    33  8327    64981    14268   245760      756             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8328]    33  8328    61954    11189   221184      767             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8329]    33  8329    61293    10622   212992      734             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8330]    33  8330    69954    19109   282624      741             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8331]    33  8331    60275     9740   204800      736             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8332]    33  8332    66417    15875   253952      741             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8333]    33  8333    66882    16285   258048      745             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8334]    33  8334    60273     9520   204800      737             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8335]    33  8335    63353    12685   229376      725             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8336]    33  8336    61301    10394   212992      735             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8337]    33  8337    51586     1057   135168      731             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8338]    33  8338    68418    17607   270336      730             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8339]    33  8339    67906    17214   266240      803             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8340]    33  8340    67906    16941   266240      728             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8341]    33  8341    51587     1075   135168      724             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8342]    33  8342    61952    11269   221184      744             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8343]    33  8343    65858    14969   249856      744             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8344]    33  8344    60273     9474   204800      815             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8345]    33  8345    57666     6668   184320      736             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8346]    33  8346    65346    14794   245760      748             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8347]    33  8347    58739     8105   192512      762             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8351]    33  8351    66882    16036   258048      729             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8352]    33  8352    67394    16597   262144      814             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8355]    33  8355    64322    13420   237568      758             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8356]    33  8356    62786    12207   225280      727             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8357]    33  8357    56693     4022   159744      726             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8358]    33  8358    68930    18170   274432      750             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8362]    33  8362    63810    12807   233472      763             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8364]    33  8364    62786    11897   225280      729             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8365]    33  8365    60226     9466   204800      729             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8366]    33  8366    58737     8193   192512      727             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8367]    33  8367    51586     1134   135168      723             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8369]    33  8369    51647     1122   135168      725             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8374]    33  8374    63341    12368   229376      788             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8380]    33  8380    64834    13838   241664      727             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8382]    33  8382    60269     9642   204800      723             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8383]    33  8383    61805    10841   217088      746             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8384]    33  8384    61293    10453   212992      726             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8385]    33  8385    60269     9337   204800      739             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8386]    33  8386    65858    15252   249856      752             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8387]    33  8387    57713     7159   184320      726             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8391]    33  8391    64834    13880   241664      762             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8394]    33  8394    51650     1100   135168      726             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8395]    33  8395    51586     1039   135168      729             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8396]    33  8396    62786    12134   225280      776             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8397]    33  8397    51584     1064   135168      723             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8403]    33  8403    63298    12536   229376      876             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8405]    33  8405    62786    11958   225280      725             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8406]    33  8406    51648     1100   135168      724             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8407]    33  8407    51549     1029   135168      724             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8408]    33  8408    51584     1068   135168      722             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8409]    33  8409    51646     1110   135168      724             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [   8450]     0  8450     3046       93    53248       12             0 cron
+déc. 14 22:18:25 raspberrypi kernel: [   8452]  1000  8452     5250     1375    69632        0             0 python3
+déc. 14 22:18:25 raspberrypi kernel: [   8454]  1000  8454     5386     1423    69632        0             0 python3
+déc. 14 22:18:25 raspberrypi kernel: [   8456]  1000  8456     5984     2037    69632        0             0 python
+déc. 14 22:18:25 raspberrypi kernel: [   8467]  1000  8467      492       14    32768        0             0 sh
+déc. 14 22:18:25 raspberrypi kernel: [   8476]  1000  8476     1689       17    36864        0             0 flock
+déc. 14 22:18:25 raspberrypi kernel: [   8478]  1000  8478     5386     1525    69632        0             0 python3
+déc. 14 22:18:25 raspberrypi kernel: [   8501]     0  8501      492       13    32768        0             0 sessionclean
+déc. 14 22:18:25 raspberrypi kernel: [   8503]     0  8503      492       19    32768        0             0 sessionclean
+déc. 14 22:18:25 raspberrypi kernel: [   8506]     0  8506     3250       16    40960        0             0 sort
+déc. 14 22:18:25 raspberrypi kernel: [   8507]     0  8507     3250       16    40960        0             0 sort
+déc. 14 22:18:25 raspberrypi kernel: [   8508]     0  8508      492       18    32768        0             0 sessionclean
+déc. 14 22:18:25 raspberrypi kernel: [   8524]     0  8524    10717       49    53248        0             0 php7.4
+déc. 14 22:18:25 raspberrypi kernel: [   8526]     0  8526     2535       52    49152       14             0 cron
+déc. 14 22:18:25 raspberrypi kernel: [   8528]     0  8528     2267       61    49152       14             0 cron
+déc. 14 22:18:25 raspberrypi kernel: [   8530]     0  8530     2049       37    45056       17             0 cron
+déc. 14 22:18:25 raspberrypi kernel: [   8531]     0  8531     2049       25    45056       29             0 cron
+déc. 14 22:18:25 raspberrypi kernel: [   8533]     0  8533     2049       23    45056       31             0 cron
+déc. 14 22:18:25 raspberrypi kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=/,task=python,pid=6697,uid=1000
+déc. 14 22:18:25 raspberrypi kernel: Out of memory: Killed process 6697 (python) total-vm:417440kB, anon-rss:205316kB, file-rss:0kB, shmem-rss:0kB, UID:1000 pgtables:660kB oom_score_adj:0
+déc. 14 22:18:25 raspberrypi systemd[1]: systemd-journald.service: Main process exited, code=killed, status=6/ABRT
+déc. 14 22:18:25 raspberrypi systemd[1]: systemd-journald.service: Failed with result 'watchdog'.
+déc. 14 22:18:25 raspberrypi systemd[1]: systemd-journald.service: Consumed 3min 13.008s CPU time.
+déc. 14 22:18:25 raspberrypi systemd[1]: systemd-journald.service: Scheduled restart job, restart counter is at 2.
+déc. 14 22:18:25 raspberrypi systemd[1]: Stopping Flush Journal to Persistent Storage...
+déc. 14 22:18:25 raspberrypi systemd[1]: guionbot.service: Scheduled restart job, restart counter is at 18.
+déc. 14 22:18:25 raspberrypi systemd[1]: Stopped guionbot.
+déc. 14 22:18:25 raspberrypi systemd[1]: guionbot.service: Consumed 19min 39.324s CPU time.
+déc. 14 22:18:25 raspberrypi systemd[1]: Started guionbot.
+déc. 14 22:18:25 raspberrypi systemd[1]: systemd-journal-flush.service: Succeeded.
+déc. 14 22:18:25 raspberrypi systemd[1]: Stopped Flush Journal to Persistent Storage.
+déc. 14 22:18:25 raspberrypi systemd[1]: Stopped Journal Service.
+déc. 14 22:18:25 raspberrypi systemd[1]: systemd-journald.service: Consumed 3min 13.008s CPU time.
+déc. 14 22:18:25 raspberrypi systemd[1]: Starting Journal Service...
+déc. 14 22:18:25 raspberrypi systemd[1]: guionbot-update-cache-monitor.service: Main process exited, code=exited, status=1/FAILURE
+déc. 14 22:18:25 raspberrypi systemd[1]: guionbot-update-cache-monitor.service: Failed with result 'exit-code'.
+déc. 14 22:18:25 raspberrypi systemd[1]: Failed to start GuionBot update_cache watchdog check.
+déc. 14 22:18:25 raspberrypi systemd[1]: guionbot-update-cache-monitor.service: Consumed 1min 16.169s CPU time.
+déc. 14 22:18:25 raspberrypi systemd[1]: Starting GuionBot update_cache watchdog check...
+déc. 14 22:18:25 raspberrypi kernel: python invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+déc. 14 22:18:25 raspberrypi kernel: CPU: 0 PID: 6176 Comm: python Tainted: G         C         6.1.21-v8+ #1642
+déc. 14 22:18:25 raspberrypi kernel: Hardware name: Raspberry Pi 4 Model B Rev 1.2 (DT)
+déc. 14 22:18:25 raspberrypi kernel: Call trace:
+déc. 14 22:18:25 raspberrypi kernel:  dump_backtrace+0x120/0x130
+déc. 14 22:18:25 raspberrypi kernel:  show_stack+0x20/0x30
+déc. 14 22:18:25 raspberrypi kernel:  dump_stack_lvl+0x8c/0xb8
+déc. 14 22:18:25 raspberrypi kernel:  dump_stack+0x18/0x34
+déc. 14 22:18:25 raspberrypi kernel:  dump_header+0x4c/0x21c
+déc. 14 22:18:25 raspberrypi kernel:  oom_kill_process+0x2a8/0x2b0
+déc. 14 22:18:25 raspberrypi kernel:  out_of_memory+0xf0/0x350
+déc. 14 22:18:25 raspberrypi kernel:  __alloc_pages_slowpath.constprop.158+0x7d4/0xbc0
+déc. 14 22:18:25 raspberrypi kernel:  __alloc_pages+0x2a8/0x318
+déc. 14 22:18:25 raspberrypi kernel:  __folio_alloc+0x1c/0x28
+déc. 14 22:18:25 raspberrypi kernel:  __filemap_get_folio+0x214/0x5f0
+déc. 14 22:18:25 raspberrypi kernel:  filemap_fault+0x644/0xc40
+déc. 14 22:18:25 raspberrypi kernel:  __do_fault+0x44/0x170
+déc. 14 22:18:25 raspberrypi kernel:  __handle_mm_fault+0x508/0x9c0
+déc. 14 22:18:25 raspberrypi kernel:  handle_mm_fault+0x1c4/0x2e0
+déc. 14 22:18:25 raspberrypi kernel:  do_page_fault+0x1f4/0x480
+déc. 14 22:18:25 raspberrypi kernel:  do_translation_fault+0x54/0x70
+déc. 14 22:18:25 raspberrypi kernel:  do_mem_abort+0x48/0x98
+déc. 14 22:18:25 raspberrypi kernel:  el0_da+0x48/0xa0
+déc. 14 22:18:25 raspberrypi kernel:  el0t_32_sync_handler+0xfc/0x100
+déc. 14 22:18:25 raspberrypi kernel:  el0t_32_sync+0x190/0x194
+déc. 14 22:18:25 raspberrypi kernel: Mem-Info:
+déc. 14 22:18:25 raspberrypi kernel: active_anon:749410 inactive_anon:166898 isolated_anon:0
+                                       active_file:62 inactive_file:772 isolated_file:0
+                                       unevictable:4 dirty:0 writeback:0
+                                       slab_reclaimable:18543 slab_unreclaimable:10314
+                                       mapped:506 shmem:550 pagetables:5370
+                                       sec_pagetables:0 bounce:0
+                                       kernel_misc_reclaimable:0
+                                       free:6965 free_pcp:1358 free_cma:1085
+déc. 14 22:18:25 raspberrypi kernel: Node 0 active_anon:2997640kB inactive_anon:667592kB active_file:396kB inactive_file:2940kB unevictable:16kB isolated(anon):0kB isolated(file):0kB mapped:2024kB dirty:0kB writeback:0kB shmem:2200kB writeback_tmp:0kB kernel_stack:4496kB pagetables:21480kB sec_pagetables:0kB all_unreclaimable? no
+déc. 14 22:18:25 raspberrypi kernel: DMA free:15252kB boost:0kB min:3732kB low:4664kB high:5596kB reserved_highatomic:0KB active_anon:751540kB inactive_anon:91044kB active_file:44kB inactive_file:224kB unevictable:0kB writepending:0kB present:969728kB managed:885392kB mlocked:0kB bounce:0kB free_pcp:2040kB local_pcp:380kB free_cma:4340kB
+déc. 14 22:18:25 raspberrypi kernel: lowmem_reserve[]: 0 2928 2928 2928
+déc. 14 22:18:25 raspberrypi kernel: DMA32 free:12608kB boost:0kB min:12648kB low:15808kB high:18968kB reserved_highatomic:0KB active_anon:2246100kB inactive_anon:576548kB active_file:0kB inactive_file:2948kB unevictable:16kB writepending:0kB present:3080192kB managed:2998980kB mlocked:16kB bounce:0kB free_pcp:3392kB local_pcp:864kB free_cma:0kB
+déc. 14 22:18:25 raspberrypi kernel: lowmem_reserve[]: 0 0 0 0
+déc. 14 22:18:25 raspberrypi kernel: DMA: 264*4kB (UMEC) 118*8kB (UMEC) 81*16kB (UMEC) 57*32kB (UMEC) 19*64kB (UMEC) 19*128kB (UMEC) 9*256kB (UEC) 0*512kB 2*1024kB (UE) 1*2048kB (E) 0*4096kB = 15168kB
+déc. 14 22:18:25 raspberrypi kernel: DMA32: 791*4kB (UME) 336*8kB (UME) 125*16kB (UME) 34*32kB (UME) 25*64kB (UME) 6*128kB (U) 1*256kB (M) 0*512kB 2*1024kB (UM) 0*2048kB 0*4096kB = 13612kB
+déc. 14 22:18:25 raspberrypi kernel: 3203 total pagecache pages
+déc. 14 22:18:25 raspberrypi kernel: 1448 pages in swap cache
+déc. 14 22:18:25 raspberrypi kernel: Free swap  = 4kB
+déc. 14 22:18:25 raspberrypi kernel: Total swap = 102396kB
+déc. 14 22:18:25 raspberrypi kernel: 1012480 pages RAM
+déc. 14 22:18:25 raspberrypi kernel: 0 pages HighMem/MovableOnly
+déc. 14 22:18:25 raspberrypi kernel: 41387 pages reserved
+déc. 14 22:18:25 raspberrypi kernel: 131072 pages cma reserved
+déc. 14 22:18:25 raspberrypi kernel: Tasks state (memory values in pages):
+déc. 14 22:18:25 raspberrypi kernel: [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+déc. 14 22:18:25 raspberrypi kernel: [    171]     0   171     5027       13    45056      367         -1000 systemd-udevd
+déc. 14 22:18:25 raspberrypi kernel: [    354]   103   354     5563       24    61440      114             0 systemd-timesyn
+déc. 14 22:18:25 raspberrypi kernel: [    389]   108   389     1727       40    36864       47             0 avahi-daemon
+déc. 14 22:18:25 raspberrypi kernel: [    390]     0   390     2049       20    45056       34             0 cron
+déc. 14 22:18:25 raspberrypi kernel: [    391]   104   391     1961       89    40960       58          -900 dbus-daemon
+déc. 14 22:18:25 raspberrypi kernel: [    399]     0   399     9888       75    73728       86             0 polkitd
+déc. 14 22:18:25 raspberrypi kernel: [    402]   108   402     1687        6    36864       61             0 avahi-daemon
+déc. 14 22:18:25 raspberrypi kernel: [    411]     0   411     6634      166    57344      111             0 rsyslogd
+déc. 14 22:18:25 raspberrypi kernel: [    423]     0   423     3253       53    49152      103             0 systemd-logind
+déc. 14 22:18:25 raspberrypi kernel: [    425] 65534   425     1326        5    36864       43             0 thd
+déc. 14 22:18:25 raspberrypi kernel: [    439]     0   439     2940       13    49152       89             0 wpa_supplicant
+déc. 14 22:18:25 raspberrypi kernel: [    495]     0   495    14449       36    94208      293             0 ModemManager
+déc. 14 22:18:25 raspberrypi kernel: [    502]     0   502     6922       21    40960       14             0 rngd
+déc. 14 22:18:25 raspberrypi kernel: [    509]  1000   509    52932     6963   741376     4210             0 node
+déc. 14 22:18:25 raspberrypi kernel: [    541]     0   541     3006       17    49152      123             0 wpa_supplicant
+déc. 14 22:18:25 raspberrypi kernel: [    548]     0   548     1119        0    32768       27             0 agetty
+déc. 14 22:18:25 raspberrypi kernel: [    574]     0   574     3095       22    53248      145         -1000 sshd
+déc. 14 22:18:25 raspberrypi kernel: [    646]     0   646    51485      452   139264      817             0 apache2
+déc. 14 22:18:25 raspberrypi kernel: [    761]     0   761      512        1    32768       29             0 hciattach
+déc. 14 22:18:25 raspberrypi kernel: [    775]     0   775     5367        0    69632      217             0 bluetoothd
+déc. 14 22:18:25 raspberrypi kernel: [    849]     0   849      733       37    32768       63             0 dhcpcd
+déc. 14 22:18:25 raspberrypi kernel: [    993]     0   993     3615        3    53248      232             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   1000]  1000  1000     3592        1    53248      216             0 systemd
+déc. 14 22:18:25 raspberrypi kernel: [   1001]  1000  1001     9322       60    77824      440             0 (sd-pam)
+déc. 14 22:18:25 raspberrypi kernel: [   1019]  1000  1019     3615       35    53248      205             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   1020]  1000  1020     2148       68    45056      173             0 bash
+déc. 14 22:18:25 raspberrypi kernel: [   1054]  1000  1054    53557      243   221184    11584             0 python
+déc. 14 22:18:25 raspberrypi kernel: [   2232]     0  2232     3615        8    53248      226             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2238]  1000  2238     3615       39    53248      196             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2247]     0  2247     3623       32    61440      205             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2253]  1000  2253     3623       47    61440      189             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2254]  1000  2254     2148       40    45056      202             0 bash
+déc. 14 22:18:25 raspberrypi kernel: [   2435]     0  2435     3623       36    57344      201             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2444]  1000  2444     3623       47    57344      191             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   2446]  1000  2446     2178      120    40960      132             0 bash
+déc. 14 22:18:25 raspberrypi kernel: [   6176]  1000  6176    67015    23308   409600     1830             0 python
+déc. 14 22:18:25 raspberrypi kernel: [   6416]     0  6416     3623      179    53248       57             0 sshd
+déc. 14 22:18:25 raspberrypi kernel: [   6423]     0  6423     3623      147    57344       90             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   6538]  1000  6538     3623      189    53248       48             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   6539]  1000  6539     2148      226    40960       16             0 bash
+déc. 14 22:18:26 raspberrypi kernel: [   6550]  1000  6550     3623      174    57344       64             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   6554]  1000  6554     2148      220    49152       22             0 bash
+déc. 14 22:18:26 raspberrypi kernel: [   8202]    33  8202    61787    11342   217088      768             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8206]    33  8206    70183    14654   249856      842             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8225]    33  8225    64870    14124   241664      742             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8229]    33  8229    71717    20861   299008      732             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8257]    33  8257    62839    12038   225280      814             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8259]    33  8259    64881    14401   241664      737             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8262]    33  8262    66412    15657   253952      739             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8269]    33  8269    68971    18578   274432      741             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8270]    33  8270    65884    15328   249856      744             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8271]    33  8271    71716    21193   299008      803             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8284]    33  8284    51576     1240   135168      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8304]    33  8304    66415    15673   253952      746             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8305]    33  8305    51649     1122   135168      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8306]    33  8306    70183    15089   249856      741             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8308]    33  8308    62829    12152   225280      747             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8309]    33  8309    51591     1103   135168      725             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8310]    33  8310    69997    19036   282624      761             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8311]    33  8311    62320    11721   221184      739             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8316]    33  8316    70140    14706   249856      815             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8317]    33  8317    58740     7886   192512      726             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8318]    33  8318    67949    17257   266240      876             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8320]    33  8320    71674    20596   299008      769             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8321]    33  8321    61298    10726   212992      748             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8322]    33  8322    63864    13057   233472      737             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8323]    33  8323    60239     9515   204800      757             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8324]    33  8324    63341    12521   229376      736             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8325]    33  8325    51646     1051   135168      736             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8326]    33  8326    70140    15074   253952      765             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8327]    33  8327    66005    15029   253952      757             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8328]    33  8328    62466    11706   225280      768             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8329]    33  8329    61805    11264   217088      734             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8330]    33  8330    70466    19398   286720      811             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8331]    33  8331    60787    10378   208896      736             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8332]    33  8332    67441    16946   262144      771             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8333]    33  8333    67394    16787   262144      745             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8334]    33  8334    61809    11123   217088      737             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8335]    33  8335    63865    13303   233472      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8336]    33  8336    61813    11326   217088      735             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8337]    33  8337    51586     1078   135168      726             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8338]    33  8338    68930    18120   274432      730             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8339]    33  8339    68418    17703   270336      803             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8340]    33  8340    68418    17937   270336      728             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8341]    33  8341    51587     1089   135168      723             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8342]    33  8342    63488    12620   233472      745             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8343]    33  8343    66370    15762   253952      744             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8344]    33  8344    60785    10245   208896      802             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8345]    33  8345    58178     7304   188416      736             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8346]    33  8346    66370    15388   253952      748             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8347]    33  8347    59251     8675   196608      762             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8351]    33  8351    67906    17105   266240      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8352]    33  8352    67906    17333   266240      814             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8355]    33  8355    64834    14092   241664      765             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8356]    33  8356    64322    13455   237568      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8357]    33  8357    56693     4112   159744      726             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8358]    33  8358    69954    19071   282624      773             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8362]    33  8362    64834    13919   241664      763             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8364]    33  8364    63810    12923   233472      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8365]    33  8365    60738    10123   208896      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8366]    33  8366    59761     8912   200704      727             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8367]    33  8367    51586     1134   135168      723             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8369]    33  8369    51647     1124   135168      725             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8374]    33  8374    64365    13795   237568      789             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8380]    33  8380    66370    15688   253952      727             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8382]    33  8382    60781    10176   208896      723             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8383]    33  8383    62317    11427   221184      746             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8384]    33  8384    63853    13249   233472      726             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8385]    33  8385    63341    12595   229376      739             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8386]    33  8386    67394    16456   262144      752             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8387]    33  8387    60785     9974   208896      726             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8391]    33  8391    68418    17477   270336      762             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8394]    33  8394    51650     1102   135168      724             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8395]    33  8395    51586     1092   135168      725             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8396]    33  8396    63298    12638   229376      776             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8397]    33  8397    51584     1111   135168      718             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8403]    33  8403    63810    13120   233472      876             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8405]    33  8405    63298    12459   229376      725             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8406]    33  8406    51648     1112   135168      724             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8407]    33  8407    51549     1045   135168      724             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8408]    33  8408    51584     1098   135168      716             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8409]    33  8409    51646     1114   135168      724             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8456]  1000  8456     6991     2529    77824        0             0 python
+déc. 14 22:18:26 raspberrypi kernel: [   8501]     0  8501      492       13    32768        0             0 sessionclean
+déc. 14 22:18:26 raspberrypi kernel: [   8503]     0  8503      492       19    32768        0             0 sessionclean
+déc. 14 22:18:26 raspberrypi kernel: [   8506]     0  8506     3250       16    40960        0             0 sort
+déc. 14 22:18:26 raspberrypi kernel: [   8507]     0  8507     3250       16    40960        0             0 sort
+déc. 14 22:18:26 raspberrypi kernel: [   8508]     0  8508      492       18    32768        0             0 sessionclean
+déc. 14 22:18:26 raspberrypi kernel: [   8524]     0  8524    17100      353   106496        0             0 php7.4
+déc. 14 22:18:26 raspberrypi kernel: [   8526]     0  8526     3046      104    53248        8             0 cron
+déc. 14 22:18:26 raspberrypi kernel: [   8540]  1000  8540     3674      628    53248        0             0 python
+déc. 14 22:18:26 raspberrypi kernel: [   8545]     0  8545     5220      128    65536        0          -250 systemd-journal
+déc. 14 22:18:26 raspberrypi kernel: [   8546]  1000  8546     3675      618    57344        0             0 python3
+déc. 14 22:18:26 raspberrypi kernel: [   8550]  1000  8550      492       14    28672        0             0 sh
+déc. 14 22:18:26 raspberrypi kernel: [   8556]  1000  8556     1689       17    40960        0             0 flock
+déc. 14 22:18:26 raspberrypi kernel: [   8560]  1000  8560     3675      620    57344        0             0 python3
+déc. 14 22:18:26 raspberrypi kernel: [   8568]     0  8568     8492      337    73728      116             0 (sh)
+déc. 14 22:18:26 raspberrypi kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=/,task=python,pid=6176,uid=1000
+déc. 14 22:18:26 raspberrypi kernel: Out of memory: Killed process 6176 (python) total-vm:268060kB, anon-rss:93232kB, file-rss:0kB, shmem-rss:0kB, UID:1000 pgtables:400kB oom_score_adj:0
+déc. 14 22:18:26 raspberrypi systemd[1]: guionbot-update.service: Main process exited, code=killed, status=9/KILL
+déc. 14 22:18:26 raspberrypi systemd[1]: guionbot-update.service: Failed with result 'signal'.
+déc. 14 22:18:26 raspberrypi systemd[1]: guionbot-update.service: Consumed 11min 29.160s CPU time.
+déc. 14 22:18:26 raspberrypi systemd[1]: guionbot-service-watchdog.service: Succeeded.
+déc. 14 22:18:26 raspberrypi systemd[1]: Finished GuionBot and RPC service watchdog check.
+déc. 14 22:18:26 raspberrypi systemd[1]: guionbot-service-watchdog.service: Consumed 2min 31.778s CPU time.
+déc. 14 22:18:26 raspberrypi systemd[1]: guionbot-update.service: Scheduled restart job, restart counter is at 2.
+déc. 14 22:18:26 raspberrypi kernel: systemd invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+déc. 14 22:18:26 raspberrypi kernel: CPU: 2 PID: 1 Comm: systemd Tainted: G         C         6.1.21-v8+ #1642
+déc. 14 22:18:26 raspberrypi kernel: Hardware name: Raspberry Pi 4 Model B Rev 1.2 (DT)
+déc. 14 22:18:26 raspberrypi kernel: Call trace:
+déc. 14 22:18:26 raspberrypi kernel:  dump_backtrace+0x120/0x130
+déc. 14 22:18:26 raspberrypi kernel:  show_stack+0x20/0x30
+déc. 14 22:18:26 raspberrypi kernel:  dump_stack_lvl+0x8c/0xb8
+déc. 14 22:18:26 raspberrypi kernel:  dump_stack+0x18/0x34
+déc. 14 22:18:26 raspberrypi kernel:  dump_header+0x4c/0x21c
+déc. 14 22:18:26 raspberrypi kernel:  oom_kill_process+0x2a8/0x2b0
+déc. 14 22:18:26 raspberrypi kernel:  out_of_memory+0xf0/0x350
+déc. 14 22:18:26 raspberrypi kernel:  __alloc_pages_slowpath.constprop.158+0x7d4/0xbc0
+déc. 14 22:18:26 raspberrypi kernel:  __alloc_pages+0x2a8/0x318
+déc. 14 22:18:26 raspberrypi kernel:  __folio_alloc+0x1c/0x28
+déc. 14 22:18:26 raspberrypi kernel:  __filemap_get_folio+0x214/0x5f0
+déc. 14 22:18:26 raspberrypi kernel:  filemap_fault+0x644/0xc40
+déc. 14 22:18:26 raspberrypi kernel:  __do_fault+0x44/0x170
+déc. 14 22:18:26 raspberrypi kernel:  __handle_mm_fault+0x508/0x9c0
+déc. 14 22:18:26 raspberrypi kernel:  handle_mm_fault+0x1c4/0x2e0
+déc. 14 22:18:26 raspberrypi kernel:  do_page_fault+0x1f4/0x480
+déc. 14 22:18:26 raspberrypi kernel:  do_translation_fault+0x54/0x70
+déc. 14 22:18:26 raspberrypi kernel:  do_mem_abort+0x48/0x98
+déc. 14 22:18:26 raspberrypi kernel:  el0_ia+0x70/0x100
+déc. 14 22:18:26 raspberrypi kernel:  el0t_32_sync_handler+0xdc/0x100
+déc. 14 22:18:26 raspberrypi kernel:  el0t_32_sync+0x190/0x194
+déc. 14 22:18:26 raspberrypi kernel: Mem-Info:
+déc. 14 22:18:26 raspberrypi kernel: active_anon:298423 inactive_anon:618207 isolated_anon:0
+                                       active_file:0 inactive_file:993 isolated_file:0
+                                       unevictable:4 dirty:0 writeback:0
+                                       slab_reclaimable:18528 slab_unreclaimable:10318
+                                       mapped:504 shmem:550 pagetables:5338
+                                       sec_pagetables:0 bounce:0
+                                       kernel_misc_reclaimable:0
+                                       free:7016 free_pcp:806 free_cma:1327
+déc. 14 22:18:26 raspberrypi kernel: Node 0 active_anon:1193692kB inactive_anon:2472828kB active_file:0kB inactive_file:3824kB unevictable:16kB isolated(anon):0kB isolated(file):0kB mapped:2016kB dirty:0kB writeback:0kB shmem:2200kB writeback_tmp:0kB kernel_stack:4496kB pagetables:21352kB sec_pagetables:0kB all_unreclaimable? no
+déc. 14 22:18:26 raspberrypi kernel: DMA free:15416kB boost:0kB min:3732kB low:4664kB high:5596kB reserved_highatomic:0KB active_anon:75396kB inactive_anon:767860kB active_file:0kB inactive_file:472kB unevictable:0kB writepending:0kB present:969728kB managed:885392kB mlocked:0kB bounce:0kB free_pcp:124kB local_pcp:0kB free_cma:5308kB
+déc. 14 22:18:26 raspberrypi kernel: lowmem_reserve[]: 0 2928 2928 2928
+déc. 14 22:18:26 raspberrypi kernel: DMA32 free:12648kB boost:0kB min:12648kB low:15808kB high:18968kB reserved_highatomic:0KB active_anon:1118296kB inactive_anon:1704968kB active_file:0kB inactive_file:3344kB unevictable:16kB writepending:0kB present:3080192kB managed:2998980kB mlocked:16kB bounce:0kB free_pcp:3100kB local_pcp:668kB free_cma:0kB
+déc. 14 22:18:26 raspberrypi kernel: lowmem_reserve[]: 0 0 0 0
+déc. 14 22:18:26 raspberrypi kernel: DMA: 270*4kB (UMEC) 212*8kB (UMEC) 113*16kB (UMEC) 57*32kB (UEC) 17*64kB (UEC) 18*128kB (UEC) 9*256kB (UEC) 0*512kB 2*1024kB (UE) 1*2048kB (E) 0*4096kB = 16200kB
+déc. 14 22:18:26 raspberrypi kernel: DMA32: 800*4kB (UME) 365*8kB (UME) 138*16kB (UME) 20*32kB (ME) 21*64kB (UME) 6*128kB (U) 1*256kB (M) 0*512kB 2*1024kB (UM) 0*2048kB 0*4096kB = 13384kB
+déc. 14 22:18:26 raspberrypi kernel: 3658 total pagecache pages
+déc. 14 22:18:26 raspberrypi kernel: 1881 pages in swap cache
+déc. 14 22:18:26 raspberrypi kernel: Free swap  = 24kB
+déc. 14 22:18:26 raspberrypi kernel: Total swap = 102396kB
+déc. 14 22:18:26 raspberrypi kernel: 1012480 pages RAM
+déc. 14 22:18:26 raspberrypi kernel: 0 pages HighMem/MovableOnly
+déc. 14 22:18:26 raspberrypi kernel: 41387 pages reserved
+déc. 14 22:18:26 raspberrypi kernel: 131072 pages cma reserved
+déc. 14 22:18:26 raspberrypi kernel: Tasks state (memory values in pages):
+déc. 14 22:18:26 raspberrypi kernel: [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+déc. 14 22:18:26 raspberrypi kernel: [    171]     0   171     5027       13    45056      367         -1000 systemd-udevd
+déc. 14 22:18:26 raspberrypi kernel: [    354]   103   354     5563       24    61440      114             0 systemd-timesyn
+déc. 14 22:18:26 raspberrypi kernel: [    389]   108   389     1727       40    36864       47             0 avahi-daemon
+déc. 14 22:18:26 raspberrypi kernel: [    390]     0   390     2049       20    45056       34             0 cron
+déc. 14 22:18:26 raspberrypi kernel: [    391]   104   391     1961       89    40960       58          -900 dbus-daemon
+déc. 14 22:18:26 raspberrypi kernel: [    399]     0   399     9888       75    73728       86             0 polkitd
+déc. 14 22:18:26 raspberrypi kernel: [    402]   108   402     1687        6    36864       61             0 avahi-daemon
+déc. 14 22:18:26 raspberrypi kernel: [    411]     0   411     6634      166    57344      112             0 rsyslogd
+déc. 14 22:18:26 raspberrypi kernel: [    423]     0   423     3253       53    49152      103             0 systemd-logind
+déc. 14 22:18:26 raspberrypi kernel: [    425] 65534   425     1326        5    36864       43             0 thd
+déc. 14 22:18:26 raspberrypi kernel: [    439]     0   439     2940       13    49152       89             0 wpa_supplicant
+déc. 14 22:18:26 raspberrypi kernel: [    495]     0   495    14449       36    94208      293             0 ModemManager
+déc. 14 22:18:26 raspberrypi kernel: [    502]     0   502     6922       21    40960       14             0 rngd
+déc. 14 22:18:26 raspberrypi kernel: [    509]  1000   509    52932     6963   741376     4210             0 node
+déc. 14 22:18:26 raspberrypi kernel: [    541]     0   541     3006       17    49152      123             0 wpa_supplicant
+déc. 14 22:18:26 raspberrypi kernel: [    548]     0   548     1119        0    32768       27             0 agetty
+déc. 14 22:18:26 raspberrypi kernel: [    574]     0   574     3095       23    53248      144         -1000 sshd
+déc. 14 22:18:26 raspberrypi kernel: [    646]     0   646    51485      452   139264      817             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [    761]     0   761      512        1    32768       29             0 hciattach
+déc. 14 22:18:26 raspberrypi kernel: [    775]     0   775     5367        0    69632      217             0 bluetoothd
+déc. 14 22:18:26 raspberrypi kernel: [    849]     0   849      733       37    32768       63             0 dhcpcd
+déc. 14 22:18:26 raspberrypi kernel: [    993]     0   993     3615        3    53248      232             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   1000]  1000  1000     3592        1    53248      216             0 systemd
+déc. 14 22:18:26 raspberrypi kernel: [   1001]  1000  1001     9322       60    77824      440             0 (sd-pam)
+déc. 14 22:18:26 raspberrypi kernel: [   1019]  1000  1019     3615       35    53248      205             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   1020]  1000  1020     2148       68    45056      173             0 bash
+déc. 14 22:18:26 raspberrypi kernel: [   1054]  1000  1054    53557      243   221184    11584             0 python
+déc. 14 22:18:26 raspberrypi kernel: [   2232]     0  2232     3615        8    53248      226             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   2238]  1000  2238     3615       39    53248      196             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   2247]     0  2247     3623       32    61440      205             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   2253]  1000  2253     3623       47    61440      189             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   2254]  1000  2254     2148       38    45056      204             0 bash
+déc. 14 22:18:26 raspberrypi kernel: [   2435]     0  2435     3623       36    57344      201             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   2444]  1000  2444     3623       47    57344      191             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   2446]  1000  2446     2178      120    40960      132             0 bash
+déc. 14 22:18:26 raspberrypi kernel: [   6416]     0  6416     3623      170    53248       66             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   6423]     0  6423     3623      147    57344       90             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   6538]  1000  6538     3623      181    53248       56             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   6539]  1000  6539     2148      193    40960       49             0 bash
+déc. 14 22:18:26 raspberrypi kernel: [   6550]  1000  6550     3623      174    57344       64             0 sshd
+déc. 14 22:18:26 raspberrypi kernel: [   6554]  1000  6554     2148      189    49152       53             0 bash
+déc. 14 22:18:26 raspberrypi kernel: [   8202]    33  8202    62299    11646   221184      768             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8206]    33  8206    70183    14828   249856      867             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8225]    33  8225    64870    14067   241664      799             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8229]    33  8229    72229    21385   303104      864             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8257]    33  8257    62839    11980   225280      872             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8259]    33  8259    65393    14735   245760      737             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8262]    33  8262    66924    15905   258048      936             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8269]    33  8269    69483    18857   278528      813             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8270]    33  8270    66396    15745   253952      744             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8271]    33  8271    72228    21480   303104      825             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8284]    33  8284    51576     1240   135168      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8304]    33  8304    66415    15987   253952      746             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8305]    33  8305    51649     1122   135168      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8306]    33  8306    70183    15095   249856      765             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8308]    33  8308    62829    12305   225280      747             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8309]    33  8309    51591     1103   135168      725             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8310]    33  8310    69997    19217   282624      774             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8311]    33  8311    62320    11884   221184      756             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8316]    33  8316    70140    15161   253952      840             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8317]    33  8317    58740     7996   192512      736             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8318]    33  8318    68461    17647   270336      885             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8320]    33  8320    72186    21394   303104      836             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8321]    33  8321    61298    10847   212992      758             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8322]    33  8322    63864    13346   233472      747             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8323]    33  8323    60239     9674   204800      761             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8324]    33  8324    63853    13027   233472      745             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8325]    33  8325    51646     1051   135168      736             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8326]    33  8326    70140    15044   253952      821             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8327]    33  8327    66005    15087   253952      837             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8328]    33  8328    62978    12127   229376      772             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8329]    33  8329    62317    11556   221184      743             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8330]    33  8330    70466    19424   286720      911             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8331]    33  8331    61299    10744   212992      799             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8332]    33  8332    67953    17261   266240      844             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8333]    33  8333    67906    16882   266240     1026             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8334]    33  8334    61809    11324   217088      759             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8335]    33  8335    64377    13819   237568      794             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8336]    33  8336    62325    11527   221184      757             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8337]    33  8337    51586     1069   135168      735             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8338]    33  8338    69442    18418   278528      795             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8339]    33  8339    68930    18173   274432      856             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8340]    33  8340    69954    19098   282624      737             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8341]    33  8341    51587     1083   135168      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8342]    33  8342    63488    12620   233472      750             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8343]    33  8343    66882    16258   258048      748             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8344]    33  8344    61297    10539   212992      834             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8345]    33  8345    58690     7758   192512      736             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8346]    33  8346    66370    15705   253952      749             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8347]    33  8347    59763     9016   200704      772             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8351]    33  8351    67906    17369   266240      731             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8352]    33  8352    68418    17370   270336      814             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8355]    33  8355    65346    14668   245760      765             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8356]    33  8356    64834    13904   241664      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8357]    33  8357    56693     4152   163840      734             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8358]    33  8358    69954    19369   282624      773             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8362]    33  8362    64834    14151   241664      763             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8364]    33  8364    63810    13234   233472      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8365]    33  8365    60738    10213   208896      729             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8366]    33  8366    59761     9163   200704      736             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8367]    33  8367    51586     1134   135168      723             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8369]    33  8369    51647     1123   135168      726             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8374]    33  8374    64877    14135   241664      790             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8380]    33  8380    67394    16617   262144      727             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8382]    33  8382    60781    10292   208896      724             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8383]    33  8383    63341    12541   229376      747             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8384]    33  8384    64365    13508   237568      726             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8385]    33  8385    63853    12867   233472      739             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8386]    33  8386    67394    16848   262144      752             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8387]    33  8387    61297    10649   212992      726             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8391]    33  8391    68418    17792   270336      762             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8394]    33  8394    51650     1103   135168      723             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8395]    33  8395    51586     1092   135168      725             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8396]    33  8396    63298    12732   229376      776             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8397]    33  8397    51584     1111   135168      718             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8403]    33  8403    67394    16530   262144      876             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8405]    33  8405    63810    12909   233472      725             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8406]    33  8406    51648     1112   135168      724             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8407]    33  8407    51549     1045   135168      724             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8408]    33  8408    51584     1098   135168      716             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8409]    33  8409    51646     1114   135168      724             0 apache2
+déc. 14 22:18:26 raspberrypi kernel: [   8456]  1000  8456     6991     2529    77824        0             0 python
+déc. 14 22:18:26 raspberrypi kernel: [   8501]     0  8501      492       13    32768        0             0 sessionclean
+déc. 14 22:18:26 raspberrypi kernel: [   8503]     0  8503      492       19    32768        0             0 sessionclean
+déc. 14 22:18:26 raspberrypi kernel: [   8506]     0  8506     3250       16    40960        0             0 sort
+déc. 14 22:18:26 raspberrypi kernel: [   8507]     0  8507     3250       16    40960        0             0 sort
+déc. 14 22:18:26 raspberrypi kernel: [   8508]     0  8508      492       18    32768        0             0 sessionclean
+déc. 14 22:18:26 raspberrypi kernel: [   8524]     0  8524    17100      353   106496        0             0 php7.4
+déc. 14 22:18:26 raspberrypi kernel: [   8526]     0  8526     3046      104    53248        8             0 cron
+déc. 14 22:18:26 raspberrypi kernel: [   8540]  1000  8540     3674      627    53248        0             0 python
+déc. 14 22:18:26 raspberrypi kernel: [   8545]     0  8545     5220      130    65536        0          -250 systemd-journal
+déc. 14 22:18:26 raspberrypi kernel: [   8546]  1000  8546     3675      618    57344        0             0 python3
+déc. 14 22:18:26 raspberrypi kernel: [   8550]  1000  8550      492       14    28672        0             0 sh
+déc. 14 22:18:26 raspberrypi kernel: [   8556]  1000  8556     1689       17    40960        0             0 flock
+déc. 14 22:18:26 raspberrypi kernel: [   8560]  1000  8560     3675      620    57344        0             0 python3
+déc. 14 22:18:26 raspberrypi kernel: [   8568]     0  8568      492       19    32768        0             0 sh
+déc. 14 22:18:26 raspberrypi kernel: [   8571]     0  8571     2267       48    49152       14             0 cron
+déc. 14 22:18:26 raspberrypi kernel: [   8572]     0  8572     2267       53    49152       14             0 cron
+déc. 14 22:18:26 raspberrypi kernel: [   8573]     0  8573      492       18    28672        0             0 galera_recovery
+déc. 14 22:18:26 raspberrypi kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=/,task=apache2,pid=8271,uid=33
+déc. 14 22:18:26 raspberrypi kernel: Out of memory: Killed process 8271 (apache2) total-vm:288912kB, anon-rss:84356kB, file-rss:0kB, shmem-rss:1564kB, UID:33 pgtables:296kB oom_score_adj:0
+déc. 14 22:18:26 raspberrypi kernel: oom_reaper: reaped process 8271 (apache2), now anon-rss:0kB, file-rss:0kB, shmem-rss:1564kB
+déc. 14 22:18:26 raspberrypi systemd[1]: Starting GuionBot and RPC service watchdog check...
+déc. 14 22:18:26 raspberrypi systemd[1]: Stopped guionbot-update.
+déc. 14 22:18:26 raspberrypi systemd[1]: guionbot-update.service: Consumed 11min 29.160s CPU time.
+déc. 14 22:18:26 raspberrypi systemd[1]: Started guionbot-update.
+déc. 14 22:18:26 raspberrypi systemd[1]: systemd-journald.service: start operation timed out. Terminating.
