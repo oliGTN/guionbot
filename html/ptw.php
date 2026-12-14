@@ -19,7 +19,9 @@ session_set_cookie_params([
     'httponly' => true,
     'samesite' => 'Lax',
 ]);
+$ptw_session_start_started_at = microtime(true);
 session_start();
+$ptw_timings['session_start_wait_ms'] = round((microtime(true) - $ptw_session_start_started_at) * 1000, 1);
 
 if (empty($_SESSION['ptw_push_csrf']) || !is_string($_SESSION['ptw_push_csrf'])) {
     $_SESSION['ptw_push_csrf'] = bin2hex(random_bytes(32));
@@ -38,6 +40,8 @@ require 'guionbotdb.php';
 include 'pvariables.php';
 
 $isAdmin = !empty($_SESSION['admin']);
+$sessionUserId = $_SESSION['user_id'] ?? null;
+$ptwPushCsrf = $_SESSION['ptw_push_csrf'];
 
 if (!isset($_GET['ac'])) {
     header('Location: index.php');
@@ -46,6 +50,10 @@ if (!isset($_GET['ac'])) {
 
 $allycode = get_required_ally_code();
 [$isMyAllycode, $isMyAllycodeConfirmed, $isGuildMate] = set_session_rights_for_allycode($allycode);
+
+// All session values needed by this request have now been copied locally.
+// Release the session lock before database, dictionary and rendering work.
+session_write_close();
 
 include 'pdata.php';
 $ptw_mark('pdata');
@@ -64,7 +72,7 @@ if (($_GET['action'] ?? '') === 'push_proposed_teams' && ($_SERVER['REQUEST_METH
         echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         exit();
     };
-    if (empty($_SESSION['user_id']) || !$isMyAllycodeConfirmed) {
+    if (empty($sessionUserId) || !$isMyAllycodeConfirmed) {
         $respond(403, ['err_code' => 403, 'err_txt' => 'This allyCode is not linked and confirmed for your Discord account.']);
     }
     $rawPayload = file_get_contents('php://input');
@@ -74,7 +82,7 @@ if (($_GET['action'] ?? '') === 'push_proposed_teams' && ($_SERVER['REQUEST_METH
     $payload = json_decode($rawPayload, true);
     if (!is_array($payload)) $respond(400, ['err_code' => 400, 'err_txt' => 'Invalid JSON payload.']);
     $csrf = $payload['csrf'] ?? '';
-    if (!is_string($csrf) || empty($_SESSION['ptw_push_csrf']) || !hash_equals($_SESSION['ptw_push_csrf'], $csrf)) {
+    if (!is_string($csrf) || empty($ptwPushCsrf) || !hash_equals($ptwPushCsrf, $csrf)) {
         $respond(403, ['err_code' => 403, 'err_txt' => 'Invalid security token. Reload the page and try again.']);
     }
     $teams = $payload['teams'] ?? null;
@@ -356,7 +364,7 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
         exit();
     };
 
-    if (empty($_SESSION['user_id']) || (!$isGuildMate && !$isAdmin)) {
+    if (empty($sessionUserId) || (!$isGuildMate && !$isAdmin)) {
         $respondHistory(403, ['error' => 'You are not allowed to access this Territory War.']);
     }
 
@@ -1498,7 +1506,7 @@ echo json_encode($creator_zone_commands, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_
 
 const zoneTeamsContainer = document.getElementById('tw-zone-teams');
 const pushProposedButton = document.getElementById('tw-push-proposed');
-const pushCsrfToken = <?php echo json_encode($_SESSION['ptw_push_csrf'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+const pushCsrfToken = <?php echo json_encode($ptwPushCsrf, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
 const canPushProposedTeams = <?php echo $isMyAllycodeConfirmed ? 'true' : 'false'; ?>;
 const createTeamButton = document.getElementById('tw-create-team');
 const noTeamsMessage = document.getElementById('tw-no-teams');
