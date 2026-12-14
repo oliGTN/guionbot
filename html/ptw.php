@@ -556,6 +556,8 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
         'elapsed_ms' => round((microtime(true) - $historyLoadStartedAt) * 1000, 1),
         'html_bytes' => strlen($historyHtml),
         'dictionary_ms' => $historyDictionaryMs,
+        'ability_dictionary_ms' => $historyDictionaries['ability_load_ms'],
+        'localization_dictionary_ms' => $historyDictionaries['localization_load_ms'],
         'ability_count' => $historyDictionaries['ability_count'],
         'localization_count' => $historyDictionaries['localization_count'],
         'peak_memory_mb' => round(memory_get_peak_usage(true) / 1048576, 1),
@@ -791,8 +793,9 @@ $dictionaryStartedAt = microtime(true);
 $ptwDictionaries = load_ptw_datacron_dictionaries(array_values($currentDatacrons));
 $dict_abilities = $ptwDictionaries['abilities'];
 $FRE_FR = $ptwDictionaries['localization'];
-$ptw_timings['ability_dictionary_cached_load_ms'] = round((microtime(true) - $dictionaryStartedAt) * 1000, 1);
-$ptw_timings['localization_dictionary_ms'] = $ptw_timings['ability_dictionary_cached_load_ms'];
+$ptw_timings['ability_dictionary_cached_load_ms'] = $ptwDictionaries['ability_load_ms'];
+$ptw_timings['localization_dictionary_ms'] = $ptwDictionaries['localization_load_ms'];
+$ptw_timings['datacron_dictionary_total_ms'] = round((microtime(true) - $dictionaryStartedAt) * 1000, 1);
 $ptw_timings['datacron_ability_count'] = $ptwDictionaries['ability_count'];
 $ptw_timings['datacron_localization_count'] = $ptwDictionaries['localization_count'];
 
