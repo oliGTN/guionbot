@@ -174,6 +174,76 @@ function load_cached_json_file($file, $transform = null, $cacheVersion = '') {
     return $data;
 }
 
+/**
+ * Load only the ability descriptions referenced by the supplied datacrons.
+ * The subset key is based on the sorted ability IDs, so APCu stores compact
+ * per-subset arrays rather than repeatedly materializing the full dictionary.
+ */
+function load_ptw_datacron_dictionaries($datacrons) {
+    $abilityIds = [];
+    foreach ($datacrons as $datacron) {
+        if (!is_array($datacron)) continue;
+        foreach ([3, 6, 9, 12, 15] as $level) {
+            $value = trim((string) ($datacron['level_' . $level] ?? ''));
+            if ($value === '') continue;
+            $parts = explode(':', $value, 2);
+            $abilityId = trim((string) ($parts[0] ?? ''));
+            if ($abilityId !== '') $abilityIds[$abilityId] = true;
+        }
+    }
+
+    $abilityIds = array_keys($abilityIds);
+    sort($abilityIds, SORT_STRING);
+    if (!$abilityIds) {
+        return ['abilities' => [], 'localization' => [], 'ability_count' => 0, 'localization_count' => 0];
+    }
+
+    $abilityKeyMap = array_fill_keys($abilityIds, true);
+    $abilitiesFile = __DIR__ . '/../DATA/abilityList_dict.json';
+    $abilities = load_cached_json_file(
+        $abilitiesFile,
+        function ($source) use ($abilityKeyMap) {
+            $subset = [];
+            foreach ($abilityKeyMap as $abilityId => $_) {
+                if (isset($source[$abilityId]['descKey']) && is_string($source[$abilityId]['descKey'])) {
+                    $subset[$abilityId] = ['descKey' => $source[$abilityId]['descKey']];
+                }
+            }
+            return $subset;
+        },
+        'ptw-ability-subset-v1-' . sha1(implode("\n", $abilityIds))
+    );
+    $abilities = is_array($abilities) ? $abilities : [];
+
+    $locKeys = [];
+    foreach ($abilities as $ability) {
+        if (!empty($ability['descKey']) && is_string($ability['descKey'])) {
+            $locKeys[$ability['descKey']] = true;
+        }
+    }
+    $locKeyList = array_keys($locKeys);
+    sort($locKeyList, SORT_STRING);
+
+    $localization = [];
+    if ($locKeyList) {
+        $locFile = __DIR__ . '/../DATA/FRE_FR.json';
+        $localization = load_cached_json_file(
+            $locFile,
+            function ($source) use ($locKeys) {
+                return array_intersect_key($source, $locKeys);
+            },
+            'ptw-localization-subset-v1-' . sha1(implode("\n", $locKeyList))
+        );
+    }
+
+    return [
+        'abilities' => is_array($abilities) ? $abilities : [],
+        'localization' => is_array($localization) ? $localization : [],
+        'ability_count' => count($abilities),
+        'localization_count' => count($locKeys),
+    ];
+}
+
 function load_categories() {
     $dict_categories_file = __DIR__ . '/../DATA/categoryList_dict.json';
     return load_cached_json_file($dict_categories_file);
