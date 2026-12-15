@@ -961,11 +961,9 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
         }
         .tw-import-zone-label {
             display: flex;
-            flex-direction: column;
-            justify-content: center;
-            gap: 0.15rem;
+            align-items: baseline;
+            gap: 1rem;
             flex: 0 0 auto;
-            min-width: 3rem;
         }
 
         .tw-team {
