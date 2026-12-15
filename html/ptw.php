@@ -519,6 +519,13 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
                 <div class="tw-team">
                     <div class="tw-team-slider">
                     <div class="tw-import-team-row">
+                        <div class="tw-import-zone-label">
+                            <strong><?php echo htmlspecialchars($importTeam['zone'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                            <?php $importCommandMsg = $zones['home'][$importTeam['zone']]['commandMsg'] ?? ''; ?>
+                            <?php if ($importCommandMsg !== ''): ?>
+                                <span class="tw-zone-command"><?php echo htmlspecialchars($importCommandMsg, ENT_QUOTES, 'UTF-8'); ?></span>
+                            <?php endif; ?>
+                        </div>
                         <div class="tw-team-portraits">
                             <?php foreach ($importTeam['unitData'] as $unitIndex => $importUnit): ?>
                                 <div data-unit-id="<?php echo htmlspecialchars($importUnit['id'], ENT_QUOTES, 'UTF-8'); ?>"
@@ -951,6 +958,14 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
         .tw-zone-command {
             font-size: 0.95rem;
             font-weight: normal;
+        }
+        .tw-import-zone-label {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 0.15rem;
+            flex: 0 0 auto;
+            min-width: 3rem;
         }
 
         .tw-team {
@@ -1583,14 +1598,15 @@ if (zoneSelect) {
 
         document.querySelectorAll('#tw-import-teams').forEach((historyPanel) => {
             historyPanel.querySelectorAll('.tw-import-team-row').forEach((teamRow) => {
-                const addButton = teamRow.querySelector('.tw-import-add');
-                if (!addButton) return;
+                const addButtons = teamRow.querySelectorAll('.tw-import-add');
+                if (addButtons.length === 0) return;
+                const addButton = addButtons[0];
 
                 let imported;
                 try {
                     imported = JSON.parse(addButton.dataset.team || '{}');
                 } catch (e) {
-                    addButton.disabled = true;
+                    addButtons.forEach((button) => { button.disabled = true; });
                     return;
                 }
 
@@ -1640,14 +1656,18 @@ if (zoneSelect) {
                 // A partially available historical team can still be brought
                 // into the creator for editing, using only its available units.
                 const partiallyAvailable = blockedIds.size > 0 && availableIds.length > 0;
-                addButton.disabled = (blockedIds.size > 0 && !partiallyAvailable) || datacronUnavailable;
-                addButton.title = datacronUnavailable
+                const addDisabled = (blockedIds.size > 0 && !partiallyAvailable) || datacronUnavailable;
+                const addTitle = datacronUnavailable
                     ? 'Cannot add this team because its datacron is already assigned to a proposed team.'
                     : (partiallyAvailable
                         ? 'Import available characters into the team editor; unavailable characters will be skipped.'
                         : (blockedIds.size > 0
                             ? 'Cannot add this team because none of its characters are available.'
                             : ''));
+                addButtons.forEach((button) => {
+                    button.disabled = addDisabled;
+                    button.title = addTitle;
+                });
             });
         });
     }
