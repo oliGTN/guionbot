@@ -195,7 +195,14 @@ function load_ptw_datacron_dictionaries($datacrons) {
     $abilityIds = array_keys($abilityIds);
     sort($abilityIds, SORT_STRING);
     if (!$abilityIds) {
-        return ['abilities' => [], 'localization' => [], 'ability_count' => 0, 'localization_count' => 0];
+        return [
+            'abilities' => [],
+            'localization' => [],
+            'ability_count' => 0,
+            'localization_count' => 0,
+            'ability_load_ms' => 0,
+            'localization_load_ms' => 0,
+        ];
     }
 
     $abilityKeyMap = array_fill_keys($abilityIds, true);
