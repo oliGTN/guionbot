@@ -495,6 +495,23 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
         unset($teamRef);
     }
 
+    // The history endpoint runs before twheader.php initializes $zones.
+    // Fetch the current TW's home-zone command messages directly for its headers.
+    $importZoneCommands = [];
+    try {
+        $commandStmt = $conn_guionbot->prepare(
+            "SELECT zone_name, commandMsg
+             FROM tw_zones
+             WHERE tw_id = :tw_id AND side = 'home'"
+        );
+        $commandStmt->execute([':tw_id' => $tw_id]);
+        foreach ($commandStmt->fetchAll(PDO::FETCH_ASSOC) as $zoneCommand) {
+            $importZoneCommands[$zoneCommand['zone_name']] = $zoneCommand['commandMsg'] ?? '';
+        }
+    } catch (PDOException $e) {
+        error_log('Error fetching TW zone command messages for history import: ' . $e->getMessage());
+    }
+
     ob_start();
     $twZones = ['B1', 'T1', 'B2', 'T2', 'B3', 'T3', 'B4', 'T4', 'F1', 'F2'];
     $hasTeams = false;
@@ -505,7 +522,9 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
         <div class="card tw-zone">
             <div class="tw-zone-header">
                 <h4><?php echo htmlspecialchars($importZone, ENT_QUOTES, 'UTF-8'); ?></h4>
-                <span class="tw-zone-command"><?php echo htmlspecialchars($zones['home'][$importZone]['commandMsg'] ?? '', ENT_QUOTES, 'UTF-8'); ?></span>
+                <?php if (!empty($importZoneCommands[$importZone])): ?>
+                    <span class="tw-zone-command"><?php echo htmlspecialchars($importZoneCommands[$importZone], ENT_QUOTES, 'UTF-8'); ?></span>
+                <?php endif; ?>
             </div>
             <?php foreach ($importTeamsByZone[$importZone] as $importTeam): ?>
                 <?php
