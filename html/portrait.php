@@ -11,7 +11,7 @@ function display_portrait($char_id, $alignment, $rarity, $gear, $relic, $zeta_co
         $relic = (int) $relic;
         if ($relic >= 3) {
             $relic_level = $relic - 2;
-        } else if ($relic > 0) {
+        } elseif ($relic > 0) {
             $relic_level = $relic;
         }
     }
@@ -27,13 +27,13 @@ function display_portrait($char_id, $alignment, $rarity, $gear, $relic, $zeta_co
         echo "<div class='gear-frame-container'>";
         if ($alignment == 3) {
             echo "<div class='gear-frame-sprite-red'></div>";
-        } else if ($alignment == 2) {
+        } elseif ($alignment == 2) {
             echo "<div class='gear-frame-sprite-blue'></div>";
         } else {
             echo "<div class='gear-frame-sprite-white'></div>";
         }
         echo "</div>";
-    } else if ($gear > 0) {
+    } elseif ($gear > 0) {
         echo "<img class='gear-frame' src='IMAGES/PORTRAIT_FRAME/g".$gear."-frame.png' alt=''>";
     }
 
@@ -43,7 +43,7 @@ function display_portrait($char_id, $alignment, $rarity, $gear, $relic, $zeta_co
         if ($relic_level > 0) {
             if ($alignment == 3) {
                 $relic_badge_class = ' relic-badge-red';
-            } else if ($alignment == 2) {
+            } elseif ($alignment == 2) {
                 $relic_badge_class = ' relic-badge-blue';
             } else {
                 $relic_badge_class = ' relic-badge-white';
@@ -51,7 +51,7 @@ function display_portrait($char_id, $alignment, $rarity, $gear, $relic, $zeta_co
             echo "<div class='relic-badge".$relic_badge_class."'>";
             echo "<span>R".$relic_level."</span>";
             echo "</div>";
-        } else if ($gear > 0) {
+        } elseif ($gear > 0) {
             echo "<div class='gear-level-badge'>G".(int)$gear."</div>";
         }
     }
@@ -86,7 +86,6 @@ function display_portrait($char_id, $alignment, $rarity, $gear, $relic, $zeta_co
     echo "<div class='portrait-name'>".$unit_name."</div>";
     echo "</div>";
 }
-
 
 function load_datacron_icons($conn) {
     $icons = [];
@@ -354,6 +353,4 @@ function display_datacron($datacron, $icons, $categories, $abilities, $loc, $sma
     echo "</div>";
     echo "</div>";
     echo "</div>";
-}
 
-?>
