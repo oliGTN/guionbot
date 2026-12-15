@@ -353,4 +353,4 @@ function display_datacron($datacron, $icons, $categories, $abilities, $loc, $sma
     echo "</div>";
     echo "</div>";
     echo "</div>";
-
+}
