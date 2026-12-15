@@ -165,7 +165,6 @@ $ptw_mark('portrait_include');
 // Find the most recent TW recorded for the player's current guild.
 $tw_id = null;
 try {
-    $query_started_at = microtime(true);
     $stmt = $conn_guionbot->prepare(
         "SELECT id
          FROM tw_history
@@ -184,7 +183,6 @@ try {
 $tw = null;
 if ($tw_id !== false && $tw_id !== null) {
     $tw_id = (int) $tw_id;
-    $twvariables_started_at = microtime(true);
     include 'twvariables.php';
 }
 $ptw_mark('twvariables');
@@ -194,7 +192,6 @@ $ptw_mark('twvariables');
 $tw_history_options = [];
 $previous_tw_ids = [];
 try {
-    $query_started_at = microtime(true);
     $history_stmt = $conn_guionbot->prepare(
         "SELECT id, start_date FROM tw_history
          WHERE guild_id = :guild_id
@@ -212,7 +209,6 @@ try {
 $squad_list = [];
 if ($tw) {
     try {
-        $query_started_at = microtime(true);
         $stmt = $conn_guionbot->prepare(
             "SELECT
                 tw_squad_cells.squad_id,
@@ -304,7 +300,7 @@ foreach ($zone_order as $zone_name) {
     }
 }
 
-$tw_zones = ['B1', 'T1', 'B2', 'T2', 'B3', 'T3', 'B4', 'T4', 'F1', 'F2'];
+$tw_zones = $zone_order;
 
 $zone_team_counts = [];
 foreach ($tw_zones as $zone_name) {
@@ -566,14 +562,9 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
 }
 
 $used_unit_ids = [];
-$used_datacron_ids = [];
-
 foreach ($squad_list as $cell) {
     $def_parts = explode(':', (string) $cell['defId']);
     $used_unit_ids[(string) $def_parts[0]] = true;
-    if (!empty($cell['datacron_id'])) {
-        $used_datacron_ids[(string) $cell['datacron_id']] = true;
-    }
 }
 
 $roster_units = [];
@@ -715,9 +706,7 @@ try {
     $ptw_timings['roster_metadata_count'] = $roster_metadata_count;
     $ptw_timings['roster_unit_build_ms'] = round($roster_unit_build_ms * 1000, 1);
     $ptw_timings['roster_skipped_count'] = $roster_skipped_count;
-}
-
-catch (PDOException $e) {
+} catch (PDOException $e) {
     error_log('Error fetching player roster for TW team creator: ' . $e->getMessage());
 }
 $ptw_mark('roster_processing', count($roster_units));
@@ -725,7 +714,6 @@ $ptw_mark('roster_processing', count($roster_units));
 $player_datacrons = [];
 if ($tw) {
     try {
-        $query_started_at = microtime(true);
         $stmt = $conn_guionbot->prepare(
             "SELECT id, setId, focused, level_3, level_6, level_9, level_12, level_15
              FROM datacrons
@@ -819,7 +807,6 @@ $rarity_values = [
     'SEVEN_STAR' => 7,
 ];
 
-$import_teams_by_tw = []; // Loaded asynchronously when the import tab is opened.
 $ptw_mark('historical_teams_deferred', 0);
 $ptw_timings['total_php_before_html_ms'] = round((microtime(true) - $ptw_request_started_at) * 1000, 1);
 $ptw_timings['peak_memory_mb'] = round(memory_get_peak_usage(true) / 1048576, 1);
