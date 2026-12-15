@@ -519,13 +519,6 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
                 <div class="tw-team">
                     <div class="tw-team-slider">
                     <div class="tw-import-team-row">
-                        <div class="tw-import-zone-label">
-                            <strong><?php echo htmlspecialchars($importTeam['zone'], ENT_QUOTES, 'UTF-8'); ?></strong>
-                            <?php $importCommandMsg = $zones['home'][$importTeam['zone']]['commandMsg'] ?? ''; ?>
-                            <?php if ($importCommandMsg !== ''): ?>
-                                <span class="tw-zone-command"><?php echo htmlspecialchars($importCommandMsg, ENT_QUOTES, 'UTF-8'); ?></span>
-                            <?php endif; ?>
-                        </div>
                         <div class="tw-team-portraits">
                             <?php foreach ($importTeam['unitData'] as $unitIndex => $importUnit): ?>
                                 <div data-unit-id="<?php echo htmlspecialchars($importUnit['id'], ENT_QUOTES, 'UTF-8'); ?>"
@@ -958,12 +951,6 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
         .tw-zone-command {
             font-size: 0.95rem;
             font-weight: normal;
-        }
-        .tw-import-zone-label {
-            display: flex;
-            align-items: baseline;
-            gap: 1rem;
-            flex: 0 0 auto;
         }
 
         .tw-team {
