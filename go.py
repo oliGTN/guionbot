@@ -5111,7 +5111,9 @@ async def get_tw_insufficient_attacks(guild_id, args, allyCode=None, fulldef_det
     else:
         # ATTACK phase
         # Called with use_cache_data = -1 as RPC call was just made in get_tw_active
-        ec, et, dict_leaderboard = await connect_rpc.get_tw_participation(guild_id, -1, allyCode=allyCode)
+        ec, et, dict_leaderboard = await connect_rpc.get_tw_participation(
+            guild_id, -1, allyCode=allyCode, dict_guild=dict_guild
+        )
         if ec != 0:
             return ec, et, None
 
