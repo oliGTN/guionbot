@@ -4267,15 +4267,29 @@ async def get_coliseum_guild_status(guild_id, force_update=0, allyCode=None):
 # IN: guild ID
 # OUT: {"player name": [gnd attacks, gnd victories, ship attacks, ship victories, defense], ...}
 ####################################################
-async def get_tw_participation(guild_id, force_update, allyCode=None):
-    # Refresh guild/TW data first. This also retrieves and stores TW events
-    # in the database, which is the source of truth used by TW.php.
-    err_code, err_txt, rpc_data = await get_guild_rpc_data(
-        guild_id, ["TW"], force_update, allyCode=allyCode
-    )
-    if err_code != 0:
-        golog.log("ERR", err_txt)
-        return err_code, err_txt, None
+async def get_tw_participation(
+        guild_id, force_update, allyCode=None, dict_guild=None):
+    # The caller (go.twrappel) already fetched the TW_COMMAND guild snapshot.
+    # Reuse it and retrieve only TW channel events. Calling get_guild_rpc_data
+    # here would redundantly fetch guild data and also request TB mapstats and
+    # Coliseum status, neither of which is needed for TW participation.
+    if dict_guild is None:
+        # Keep the helper backward-compatible for any future caller that does
+        # not provide a guild snapshot.
+        err_code, err_txt, rpc_data = await get_guild_rpc_data(
+            guild_id, ["TW"], force_update, allyCode=allyCode
+        )
+        if err_code != 0:
+            golog.log("ERR", err_txt)
+            return err_code, err_txt, None
+        dict_guild = rpc_data[0]
+    else:
+        err_code, err_txt, _ = await get_event_data(
+            dict_guild, ["TW"], force_update, allyCode=allyCode
+        )
+        if err_code != 0:
+            golog.log("ERR", err_txt)
+            return err_code, err_txt, None
 
     # Use the latest TW registered for this guild, just like the TW history
     # page, and aggregate the persisted events by player/event/zone.
