@@ -4255,10 +4255,15 @@ async def get_tw_def_attack(guild_id, force_update, with_attacks=False, allyCode
                             dict_guild=None):
     dict_unitsList = godata.get("unitsList_dict.json")
 
-    rpc_data = await connect_rpc.get_tw_status(guild_id, force_update, 
+    # When a guild snapshot is supplied, this caller only needs TW status.
+    # An empty events dict prevents get_tw_status from fetching unrelated
+    # TW events / Coliseum data through get_guild_rpc_data.
+    dict_events = {} if dict_guild is not None else None
+    rpc_data = await connect_rpc.get_tw_status(guild_id, force_update,
                                                with_attacks=with_attacks,
                                                allyCode=allyCode,
-                                               dict_guild=dict_guild)
+                                               dict_guild=dict_guild,
+                                               dict_events=dict_events)
     tw_id = rpc_data["tw_id"]
     if tw_id == None:
         return 1, "ERR: aucune GT en cours\n", None
@@ -4980,9 +4985,11 @@ def print_ability(unit_id, ability_id, ability_type):
 #OUT: dict_player_status {"Vince":1, "Gui":1, "HB":0, "Darak":-1}
 #with 1=fulldef / -1=normal / 0=unknown
 ###########################################
-async def detect_fulldef(guild_id, force_update, allyCode=None):
+async def detect_fulldef(guild_id, force_update, allyCode=None, dict_guild=None):
     dict_unitsList = godata.get("unitsList_dict.json")
-    ec, et, ret_data = await get_tw_def_attack(guild_id, force_update, allyCode=allyCode)
+    ec, et, ret_data = await get_tw_def_attack(
+        guild_id, force_update, allyCode=allyCode, dict_guild=dict_guild
+    )
     if ec != 0:
         return ec, et, None
     dict_def_toon_player = ret_data["homeDef"]
@@ -5118,7 +5125,9 @@ async def get_tw_insufficient_attacks(guild_id, args, allyCode=None, fulldef_det
             return ec, et, None
 
         if fulldef_detection:
-            ec, et, dict_fulldef = await detect_fulldef(guild_id, -1, allyCode=allyCode)
+            ec, et, dict_fulldef = await detect_fulldef(
+                guild_id, -1, allyCode=allyCode, dict_guild=dict_guild
+            )
             if ec != 0:
                 return ec, et, None
         else:
