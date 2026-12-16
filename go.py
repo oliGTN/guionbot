@@ -3437,7 +3437,7 @@ async def tag_players_with_character(txt_allyCode, list_list_characters, guild_i
 
     if with_mentions:
         #get list of allyCodes and player tags
-        dict_players = (await get_mysql.load_config_players())[0]
+        dict_players = (await get_mysql.load_config_players(guild_id=guild_id))[0]
     else:
         # if this dict is empty, there will be no discord mention
         dict_players = {}
