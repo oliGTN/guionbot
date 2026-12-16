@@ -842,7 +842,7 @@ async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_ini
     dict_player = goutils.roster_from_dict_to_list(dict_player)
 
     #Get player API initialdata
-    ec, et, initialdata = await connect_rpc.get_player_initialdata(txt_allyCode, category="MOD_INVENTORY")
+    ec, et, initialdata = await connect_rpc.get_player_initialdata(txt_allyCode, category="MOD_MANAGEMENT")
     if ec!=0:
         golog.log("WAR", "cannot get initialdata for "+txt_allyCode+" > assume empty")
         return (ec, et, None, None) if return_initialdata else (ec, et, None)
