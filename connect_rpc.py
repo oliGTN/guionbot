@@ -4379,6 +4379,8 @@ async def get_tw_participation(
             return err_code, err_txt, None
         dict_guild = rpc_data[0]
     else:
+        # First protobuf transport pilot: migrate only go.twrappel's TW events.
+        # Other event consumers keep the default JSON contract until migrated.
         err_code, err_txt, _ = await get_event_data(
             dict_guild, ["TW"], force_update, allyCode=allyCode,
             output_format="protobuf"
