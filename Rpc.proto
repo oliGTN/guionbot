@@ -1,0 +1,347 @@
+syntax = "proto2";
+
+// GuionBot's intentionally reduced SWGOH events schema.
+// Keep only GetChannelEventsResponse and the activity payload types consumed
+// by connect_rpc.py. Field numbers and wire types must remain identical to
+// the corresponding declarations in swgoh_rpc_server/Rpc.proto.
+//
+// Architecture: the RPC server retrieves, filters and transports typed
+// SWGOH data; GuionBot owns workflow-specific interpretation and business
+// logic. Extend this file only when a GuionBot workflow needs additional data.
+
+message BattleUnitState {
+    optional string unitId=1;
+    optional string healthPercent=5;
+    optional bool progressItem=7;
+    optional int64 currentHealth=8;
+    optional string shieldPercent=9;
+    optional string turnPercent=10;
+}
+
+message ChannelEvent {
+	optional string id=1;
+	optional string correlationId=2;
+	optional string channelId=3;
+	optional GameEventType eventType=4;
+	optional string eventSubType=5;
+	optional int64 timestamp=6;
+	optional string authorId=7;
+	optional string authorName=8;
+	optional string message=9;
+	repeated ChannelEventData data=10;
+}
+
+message ChannelEventData {
+	optional string activityType=5;
+	optional bytes payload=6;
+}
+
+message ChatSeasonLeagueStatus {
+    optional string gacLeague=1;
+}
+
+message ChatSocialStatus {
+    optional int32 portrait=1;
+    optional int32 memberLevel=2;
+    optional int32 level=6;
+}
+
+message CurrencyItem {
+	optional CurrencyType currency=1;
+	optional int64 quantity=2;
+	optional int32 bonusQuantity=3;
+}
+
+enum CurrencyType {
+	FREE=0;
+	GRIND=1;
+	SHIP_GRIND=2;
+	PREMIUM=3;
+	REAL_MONEY=4;
+	SOCIAL=5;
+	PVP_CURRENCY=6;
+	PVP_SHIP_CURRENCY=7;
+	FORCE_POINT=8;
+	WAR_SHIP_CURRENCY=9;
+	GRIND_TICKET=10;
+	SHARD_CURRENCY=11;
+	GUILD_CURRENCY=12;
+	GUILD_BANK_CURRENCY=13;
+	GUILD_RAID_CURRENCY_01=14;
+	GUILD_RAID_CURRENCY_02=15;
+	GUILD_RAID_CURRENCY_03=16;
+	GUILD_RAID_CURRENCY_04=17;
+	GUILD_RAID_CURRENCY_05=18;
+	GUILD_RAID_CURRENCY_06=19;
+	GUILD_RAID_CURRENCY_07=20;
+	GUILD_RAID_CURRENCY_08=21;
+	GUILD_RAID_CURRENCY_09=22;
+	GUILD_RAID_CURRENCY_10=23;
+	GUILD_RAID_CURRENCY_11=24;
+	GUILD_RAID_CURRENCY_12=25;
+	TERRITORY_BATTLE_CURRENCY=26;
+	TERRITORY_BATTLE_CURRENCY_02=27;
+	SEASONS_CURRENCY=28;
+	GALACTIC_BUNDLE_CURRENCY=29;
+	LIGHT_SIDE_CURRENCY=30;
+	DARK_SIDE_CURRENCY=31;
+	GALACTIC_CHALLENGE_CURRENCY=32;
+	CONQUEST_CURRENCY=33;
+	DATACRON_CURRENCY=34;
+	CT_UNDEFINED=35;
+}
+
+message DatacronAffix {
+    optional string targetRule=1;
+    optional string abilityId=2;
+    optional int32 statType=3;
+    optional int64 statValue=4;
+    repeated string tag=5;
+    optional int32 requiredUnitTier=6;
+    optional int32 requiredRelicTier=7;
+    optional string scopeIcon=8;
+}
+
+message DatacronBattleStat {
+    optional string id=1;
+    optional int32 setId=2;
+    optional string templateId=3;
+    repeated string tag=4;
+    repeated DatacronAffix affix=5;
+}
+
+message EquipmentSlot {
+    optional string equipmentId=1;
+    optional int32 slot=2;
+}
+
+enum GameEventType {
+	SCHEDULED=1;
+	KEYCARD=2;
+	PROGRESSION=3;
+	MODS=4;
+	PVPEVENT=5;
+	ECONOMYEVENT=6;
+	TERRITORYMAPEVENT=7;
+	TERRITORYWAREVENT=8;
+	TERRITORYBATTLEEVENT=9;
+	TERRITORYTOURNAMENTEVENT=10;
+	ARCADERAID=11;
+	SEASON=12;
+	LIFECYCLED=13;
+	CONQUESTEVENT=14;
+}
+
+message GetChannelEventsResponse {
+	repeated ChannelEvent event=1;
+	optional int64 updateTimestamp=2;
+	optional int32 updateInterval=3;
+}
+
+message MessageParam {
+	optional string key=1;
+	optional string value=2;
+	repeated string paramValue=3;
+	optional int32 formatType=4;
+}
+
+message MessageParamData {
+	optional string key=1;
+	repeated MessageParam param=2;
+}
+
+message Skill {
+    optional string id=1;
+    optional int32 tier=2;
+}
+
+message Squad {
+	repeated SquadCell cell=1;
+	optional SquadType squadType=4;
+    optional DatacronBattleStat datacron=10;
+}
+
+message SquadCell {
+	optional string unitId=1;
+	optional string unitDefId=2;
+	optional int32 cellIndex=3;
+	optional UnitBattleStat unitBattleStat=6;
+	optional bool progressItem=11;
+	optional SquadUnitType squadUnitType=12;
+	optional BattleUnitState unitState=15;
+}
+
+enum SquadType {
+	SQUADNEUTRAL=1;
+	SQUADLIGHT=2;
+	SQUADDARK=3;
+	SQUADEVENT=4;
+	SQUADPVP=5;
+	SQUADRESTRICTED=6;
+	SQUADSUPPLIED=7;
+	SQUADWAR=8;
+	SQUADEVENT01=9;
+	SQUADEVENT02=10;
+	SQUADEVENT03=11;
+	SQUADEVENT04=12;
+	SQUADEVENT05=13;
+	SQUADEVENT06=14;
+	SQUADEVENT07=15;
+	SQUADEVENT08=16;
+	SQUADEVENT09=17;
+	SQUADEVENT10=18;
+	SQUADEVENT11=19;
+	SQUADEVENT12=20;
+	SQUADEVENT13=21;
+	SQUADEVENT14=22;
+	SQUADEVENT15=23;
+	SQUADEVENT16=24;
+	SQUADEVENT17=25;
+	SQUADEVENT18=26;
+	SQUADEVENT19=27;
+	SQUADEVENT20=28;
+	SQUADWARDEFENSIVE=29;
+	SQUADGUILDRAID=30;
+	SQUADSTATMODBATTLES=31;
+	SQUADEVENTDEFENSIVE=32;
+	SQUADEVENTDEFENSIVE01=33;
+	SQUADEVENTDEFENSIVE02=34;
+	SQUADEVENTDEFENSIVE03=35;
+	SQUADEVENTDEFENSIVE04=36;
+	SQUADEVENTDEFENSIVE05=37;
+	SQUADEVENTDEFENSIVE06=38;
+	SQUADEVENTDEFENSIVE07=39;
+	SQUADEVENTDEFENSIVE08=40;
+	SQUADEVENTDEFENSIVE09=41;
+	SQUADEVENTDEFENSIVE10=42;
+	SQUADEVENTDEFENSIVE11=43;
+	SQUADEVENTDEFENSIVE12=44;
+	SQUADEVENTDEFENSIVE13=45;
+	SQUADEVENTDEFENSIVE14=46;
+	SQUADEVENTDEFENSIVE15=47;
+	SQUADEVENTDEFENSIVE16=48;
+	SQUADEVENTDEFENSIVE17=49;
+	SQUADEVENTDEFENSIVE18=50;
+	SQUADEVENTDEFENSIVE19=51;
+	SQUADEVENTDEFENSIVE20=52;
+	SQUADTERRITORYWARATTACK=53;
+	SQUADTERRITORYWARDEFENSIVE=54;
+	SQUADTERRITORYTOURNAMENTATTACK=55;
+	SQUADTERRITORYTOURNAMENTDEFENSIVE=56;
+	SQUADARCADERAID=57;
+	SQUADCONQUEST=58;
+}
+
+enum SquadUnitType {
+    UNITTYPEDEFAULT=1;
+    UNITTYPELEADER=2;
+    UNITTYPECOMMANDER=3;
+    UNITTYPESUPPORT=4;
+    UNITTYPEREINFORCEMENT=5;
+}
+
+message Stat {
+    optional int32 unitStatId=3;
+    optional int64 statValueDecimal=5;
+    optional int64 unscaledDecimalValue=6;
+}
+
+message StatDef {
+    repeated Stat stat=19;
+}
+
+message StatMod {
+    optional string id=1;
+    optional string definitionId=2;
+    optional int32 level=4;
+    optional int32 tier=5;
+    optional CurrencyItem sellValue=9;
+    optional CurrencyItem removeCost=10;
+    optional bool locked=11;
+    optional StatModStat primaryStat=12;
+    repeated StatModStat secondaryStat=13;
+    optional int32 xp=14;
+}
+
+message StatModStat {
+    optional string updaterId=1;
+    optional Stat stat=2;
+    repeated string roll=3;
+    optional int32 statRolls=4;
+}
+
+message TerritoryBattleConflictActivityData {
+	optional TerritoryZoneData zoneData=6;
+}
+
+message TerritoryMapActivityData {
+    optional TerritoryMapData mapData=1;
+}
+
+message TerritoryMapData {
+    optional string mapId=1;
+    optional string instanceId=2;
+    optional MessageParamData activityLogMessage=3;
+    optional bool forceRefresh=4;
+}
+
+message TerritoryWarConflictActivityData {
+	optional TerritoryZoneData zoneData=1;
+	optional TerritoryWarSquad warSquad=2;
+}
+
+message TerritoryWarSquad {
+	optional string playerId=1;
+	optional string playerName=2;
+	optional int32 power=3;
+	optional Squad squad=4;
+	optional string squadId=5;
+	optional TerritoryWarSquadStatus squadStatus=6;
+	optional string lockName=7;
+	optional int32 successfulDefends=8;
+}
+
+enum TerritoryWarSquadStatus {
+	SQUADAVAILABLE=1;
+	SQUADLOCKED=2;
+	SQUADDEFEATED=3;
+}
+
+message TerritoryZoneData {
+	optional string zoneId=1;
+	optional int64 scoreDelta=2;
+	optional int64 scoreTotal=3;
+	optional MessageParamData activityLogMessage=4;
+	optional int32 state=5;
+	optional string mapId=6;
+	optional string mapInstanceId=7;
+	optional int32 participationDelta=8;
+	optional int32 participationTotal=9;
+	optional string sourceZoneId=10;
+	optional TerritoryZoneInstanceType instanceType=11;
+	optional string guildId=12;
+}
+
+enum TerritoryZoneInstanceType {
+	ZONEINSTANCEBATTLE=1;
+	ZONEINSTANCEHOME=2;
+	ZONEINSTANCEAWAY=3;
+}
+
+message UnitBattleStat {
+    optional int32 actionCountMin=4;
+    optional int32 actionCountMax=5;
+    optional StatDef battleStat=7;
+	optional int32 level=8;
+	optional int32 tier=9;
+    repeated EquipmentSlot equipment=10;
+    repeated Skill skill=11;
+    repeated StatMod statMod=12;
+    optional string unitDefId=13;
+	optional string unitId=14;
+	optional int32 unitRelicTier=15;
+    repeated string purchaseAbilityId=16;
+    repeated Stat overrideStatMultiplier=18;
+    optional bool skipStatsOverwrite=19;
+    optional bool enableLeaderAbility=20;
+}
