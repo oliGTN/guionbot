@@ -598,9 +598,6 @@ def _event_proto_to_legacy_dict(response_proto):
     the GuionBot side because activity interpretation belongs to the workflow
     consumer; it also keeps the current MariaDB and JSON event-file contracts.
     """
-    response_dict = MessageToDict(response_proto)
-    events = response_dict.get("event", [])
-
     activity_message_types = {
         "TERRITORY_WAR_CONFLICT_ACTIVITY":
             Rpc.TerritoryWarConflictActivityData,
@@ -616,22 +613,38 @@ def _event_proto_to_legacy_dict(response_proto):
             Rpc.TerritoryMapActivityData,
     }
 
-    for event_dict, event_proto in zip(events, response_proto.event):
-        event_dict["timestamp_txt"] = datetime.datetime.fromtimestamp(
-            int(event_proto.timestamp / 1000)
-        ).strftime("%d/%m %H:%M")
-
-        for data_dict, data_proto in zip(
-            event_dict.get("data", []), event_proto.data
-        ):
-            data_dict.pop("payload", None)
+    decoded_activities = []
+    for event_proto in response_proto.event:
+        event_activities = []
+        for data_proto in event_proto.data:
             message_class = activity_message_types.get(data_proto.activityType)
             if message_class is None or not data_proto.HasField("payload"):
+                event_activities.append(None)
+                data_proto.ClearField("payload")
                 continue
 
             activity = message_class()
             activity.ParseFromString(data_proto.payload)
-            data_dict["activity"] = MessageToDict(activity)
+            event_activities.append(MessageToDict(activity))
+            data_proto.ClearField("payload")
+
+        decoded_activities.append(event_activities)
+
+    response_dict = MessageToDict(response_proto)
+    events = response_dict.get("event", [])
+
+    for event_dict, event_proto, event_activities in zip(
+        events, response_proto.event, decoded_activities
+    ):
+        event_dict["timestamp_txt"] = datetime.datetime.fromtimestamp(
+            int(event_proto.timestamp / 1000)
+        ).strftime("%d/%m %H:%M")
+
+        for data_dict, activity_dict in zip(
+            event_dict.get("data", []), event_activities
+        ):
+            if activity_dict is not None:
+                data_dict["activity"] = activity_dict
 
     return {"event": events}
 
