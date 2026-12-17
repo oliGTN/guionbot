@@ -13,6 +13,8 @@ import random
 import traceback
 import performance_monitor
 from google.protobuf.json_format import MessageToDict
+
+# Keep Rpc_pb2.py synchronized with Rpc.proto in oliGTN/swgoh_rpc_server.
 import Rpc_pb2 as Rpc
 
 # Trace RPC requests to the local RPC server. Metrics capture request-to-response-headers.
