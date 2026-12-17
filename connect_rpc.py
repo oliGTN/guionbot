@@ -12,6 +12,8 @@ import aiohttp
 import random
 import traceback
 import performance_monitor
+from google.protobuf.json_format import MessageToDict
+import Rpc_pb2 as Rpc
 
 # Trace RPC requests to the local RPC server. Metrics capture request-to-response-headers.
 async def _rpc_trace_start(session, trace_ctx, params):
@@ -498,8 +500,9 @@ async def get_TBmapstats_data(guild_id, force_update, allyCode=None):
     return 0, "", dict_TBmapstats
 
 # This function is a helper for get_event_data
-async def _get_event_events(session, event_type, guild_id, bot_allyCode,
-                            list_channels, earliest_ts, use_cache_data, retryAuth):
+async def _get_event_events(
+        session, event_type, guild_id, bot_allyCode, list_channels,
+        earliest_ts, use_cache_data, retryAuth, output_format="json"):
     url = "http://localhost:8000/events"
 
     params = {
@@ -509,7 +512,8 @@ async def _get_event_events(session, event_type, guild_id, bot_allyCode,
         "list_channels": list_channels,
         "earliest_ts": earliest_ts,
         "use_cache_data": use_cache_data,
-        "retryAuth": retryAuth
+        "retryAuth": retryAuth,
+        "output_format": output_format
     }
 
     req_data = json_dumps(params)
@@ -529,6 +533,29 @@ async def _get_event_events(session, event_type, guild_id, bot_allyCode,
                 # len(resp_body) is the decoded payload size seen by json_loads.
                 resp_body = await resp.read()
                 t_body = time.perf_counter()
+
+                content_type = resp.headers.get("Content-Type", "").lower()
+                if (
+                    output_format == "protobuf"
+                    and "application/x-protobuf" in content_type
+                ):
+                    # The RPC server returns the canonical SWGOH message. Keep
+                    # it typed here; workflow-specific activity decoding is
+                    # performed by GuionBot below, not by the transport server.
+                    response_proto = Rpc.GetChannelEventsResponse()
+                    response_proto.ParseFromString(resp_body)
+                    t_decode = time.perf_counter()
+                    golog.log(
+                        "INFO",
+                        f"{event_type} events "
+                        f"HTTP headers={t_headers-t0:.3f}s, "
+                        f"body read={t_body-t_headers:.3f}s, "
+                        f"protobuf decode={t_decode-t_body:.3f}s, "
+                        f"size={len(resp_body)} bytes, "
+                        f"content_length={resp.headers.get('Content-Length')}, "
+                        f"content_encoding={resp.headers.get('Content-Encoding', 'identity')}"
+                    )
+                    return 0, "", response_proto
 
                 resp_data = json_loads(resp_body)
                 t_json = time.perf_counter()
@@ -564,9 +591,56 @@ async def _get_event_events(session, event_type, guild_id, bot_allyCode,
     ):
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer", None
 
+def _event_proto_to_legacy_dict(response_proto):
+    """Adapt typed SWGOH events to the existing persistence/file dictionary shape.
+
+    RPC transport stays schema-oriented. This conversion is deliberately on
+    the GuionBot side because activity interpretation belongs to the workflow
+    consumer; it also keeps the current MariaDB and JSON event-file contracts.
+    """
+    response_dict = MessageToDict(response_proto)
+    events = response_dict.get("event", [])
+
+    activity_message_types = {
+        "TERRITORY_WAR_CONFLICT_ACTIVITY":
+            Rpc.TerritoryWarConflictActivityData,
+        "TERRITORY_CONFLICT_ACTIVITY":
+            Rpc.TerritoryBattleConflictActivityData,
+        "MESSAGE_PARAM":
+            Rpc.MessageParamData,
+        "CHAT_SOCIAL_STATUS":
+            Rpc.ChatSocialStatus,
+        "CHAT_SEASON_LEAGUE_STATUS":
+            Rpc.ChatSeasonLeagueStatus,
+        "TERRITORY_MAP_ACTIVITY":
+            Rpc.TerritoryMapActivityData,
+    }
+
+    for event_dict, event_proto in zip(events, response_proto.event):
+        event_dict["timestamp_txt"] = datetime.datetime.fromtimestamp(
+            int(event_proto.timestamp / 1000)
+        ).strftime("%d/%m %H:%M")
+
+        for data_dict, data_proto in zip(
+            event_dict.get("data", []), event_proto.data
+        ):
+            data_dict.pop("payload", None)
+            message_class = activity_message_types.get(data_proto.activityType)
+            if message_class is None or not data_proto.HasField("payload"):
+                continue
+
+            activity = message_class()
+            activity.ParseFromString(data_proto.payload)
+            data_dict["activity"] = MessageToDict(activity)
+
+    return {"event": events}
+
+
 ##########################
 #IN store_events: used for web api calls
-async def get_event_data(dict_guild, event_types, force_update, allyCode=None, store_events=True, earliest_timestamp=None):
+async def get_event_data(
+        dict_guild, event_types, force_update, allyCode=None,
+        store_events=True, earliest_timestamp=None, output_format="json"):
     guild_id = dict_guild["profile"]["id"]
 
     calling_func = inspect.stack()[1][3]
@@ -700,7 +774,8 @@ async def get_event_data(dict_guild, event_types, force_update, allyCode=None, s
                         tb_channels,
                         eventLatest_ts,
                         use_cache_data,
-                        retryAuth
+                        retryAuth,
+                        output_format
                     )
                 )
             )
@@ -759,6 +834,9 @@ async def get_event_data(dict_guild, event_types, force_update, allyCode=None, s
             return err_c, err_t, None
 
         if resp_events is not None:
+            if isinstance(resp_events, Rpc.GetChannelEventsResponse):
+                resp_events = _event_proto_to_legacy_dict(resp_events)
+
             if "err_code" in resp_events:
                 return 1, resp_events["err_txt"], None
 
@@ -4285,7 +4363,8 @@ async def get_tw_participation(
         dict_guild = rpc_data[0]
     else:
         err_code, err_txt, _ = await get_event_data(
-            dict_guild, ["TW"], force_update, allyCode=allyCode
+            dict_guild, ["TW"], force_update, allyCode=allyCode,
+            output_format="protobuf"
         )
         if err_code != 0:
             golog.log("ERR", err_txt)
