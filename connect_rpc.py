@@ -825,7 +825,8 @@ async def get_event_data(
                         chat_channels,
                         eventLatest_ts,
                         use_cache_data,
-                        retryAuth
+                        retryAuth,
+                        output_format
                     )
                 )
             )
