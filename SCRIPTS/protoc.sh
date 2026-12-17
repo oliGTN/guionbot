@@ -5,12 +5,14 @@ set -euo pipefail
 # Rpc.proto is intentionally kept at the repository root, and protoc writes
 # the generated Rpc_pb2.py alongside it.
 #
-# protoc 3.20+ is required. Older versions (such as 3.12) generate legacy
-# Python descriptors that are incompatible with the protobuf 4.x runtime.
+# Prefer the isolated grpcio-tools environment at ~/.local/venvs/protoc.
+# The system protoc fallback must be version 3.20+ to generate code compatible
+# with the protobuf 4.x runtime.
 
 PROTO_FILE="Rpc.proto"
 MIN_PROTOC_MAJOR=3
 MIN_PROTOC_MINOR=20
+PROTOC_VENV_PYTHON="$HOME/.local/venvs/protoc/bin/python"
 
 if [[ ! -f "$PROTO_FILE" ]]; then
     echo "Error: $PROTO_FILE not found." >&2
@@ -18,22 +20,30 @@ if [[ ! -f "$PROTO_FILE" ]]; then
     exit 1
 fi
 
-if ! command -v protoc >/dev/null 2>&1; then
-    echo "Error: protoc compiler not found in PATH." >&2
-    echo "Install Protocol Buffers compiler version 3.20 or newer." >&2
-    exit 1
+# Prefer grpcio-tools in its isolated virtual environment. This avoids
+# depending on the host's architecture-specific protoc package.
+if [[ -x "$PROTOC_VENV_PYTHON" ]] &&
+   "$PROTOC_VENV_PYTHON" -c "import grpc_tools.protoc" >/dev/null 2>&1; then
+    PROTOC_VERSION="$("$PROTOC_VENV_PYTHON" -m grpc_tools.protoc --version)"
+    PROTOC_COMMAND=("$PROTOC_VENV_PYTHON" -m grpc_tools.protoc)
+else
+    if ! command -v protoc >/dev/null 2>&1; then
+        echo "Error: no usable protoc compiler found." >&2
+        echo "Install grpcio-tools in $HOME/.local/venvs/protoc, or install protoc 3.20+." >&2
+        exit 1
+    fi
+
+    PROTOC_VERSION="$(protoc --version)"
+    PROTOC_COMMAND=("$(command -v protoc)")
 fi
 
-PROTOC_VERSION="$(protoc --version)"
 VERSION_NUMBER="${PROTOC_VERSION#libprotoc }"
-
 if [[ "$VERSION_NUMBER" == "$PROTOC_VERSION" ]]; then
     echo "Error: unable to determine protoc version from: $PROTOC_VERSION" >&2
     exit 1
 fi
 
 IFS=. read -r PROTOC_MAJOR PROTOC_MINOR _ <<< "$VERSION_NUMBER"
-
 if [[ ! "$PROTOC_MAJOR" =~ ^[0-9]+$ || ! "$PROTOC_MINOR" =~ ^[0-9]+$ ]]; then
     echo "Error: unable to parse protoc version: $PROTOC_VERSION" >&2
     exit 1
@@ -47,6 +57,6 @@ if (( PROTOC_MAJOR < MIN_PROTOC_MAJOR ||
 fi
 
 echo "Using $PROTOC_VERSION"
-protoc --proto_path=. --python_out=. "$PROTO_FILE"
+"${PROTOC_COMMAND[@]}" --proto_path=. --python_out=. "$PROTO_FILE"
 
 echo "Generated Rpc_pb2.py from $PROTO_FILE"
