@@ -473,6 +473,7 @@ message Guild {
 
 message GuildMember {
     optional string playerId=1;
+    optional int32 memberLevel=4;
 }
 
 message GuildProfile {
