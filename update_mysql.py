@@ -1896,8 +1896,9 @@ async def update_tw(
         score, 
         opp_score,
         currentRound,
-        homeGuild, 
-        awayGuild):
+        homeGuild,
+        awayGuild,
+        sides=("home", "away")):
     timing_start = time.perf_counter()
     golog.log("INFO", "TW_UPDATE_TIMING stage=start guild=%s tw_id=%s" % (guild_id, tw_id))
     dict_tw = data.dict_tw
@@ -1965,10 +1966,16 @@ async def update_tw(
         if not zone_name in dict_tw_zones[side]:
             dict_tw_zones[side][zone_name] = [zone_id, size, filled, victories, fails]
 
-    for [side, guild] in [["home", homeGuild], ["away", awayGuild]]:
+    guilds_by_side = {"home": homeGuild, "away": awayGuild}
+    for side in sides:
+        guild = guilds_by_side[side]
         side_start = time.perf_counter()
         squads_processed = 0
         cells_processed = 0
+        zone_insert_rows = []
+        squad_insert_rows = []
+        squad_update_rows = []
+        cell_insert_rows = []
         zones = guild['list_territories']
         for zone in zones:
             zone_name = zone[0]
@@ -1995,25 +2002,10 @@ async def update_tw(
                 zoneState_txt = "'"+zoneState+"'"
 
             if not zone_name in dict_tw_zones[side]:
-                query = "INSERT INTO tw_zones(tw_id, side, zone_id, zone_name, size, "\
-                        "filled, victories, fails, commandMsg, status, zoneState) "\
-                        "VALUES("+str(tw_db_id)+", '"+side+"', '"+zone_id+"', "\
-                        "'"+zone_name+"', "+str(size)+", "\
-                        ""+str(filled)+", "+str(victories)+", "+str(fails)+", "\
-                        ""+cmdMsg_txt+", "\
-                        ""+status_txt+", "\
-                        ""+zoneState_txt+") "
-                golog.log("DBG", query)
-                await simple_execute_async(query)
-
-                # Get the id of the new Zone
-                query = "SELECT id FROM tw_zones " \
-                        "WHERE tw_id="+str(tw_db_id)+" "\
-                        "AND side='"+side+"' "\
-                        "AND zone_id='"+zone_id+"' "
-                golog.log("DBG", query)
-                zone_db_id = str(await get_value_async(query))
-
+                zone_insert_rows.append((
+                    tw_db_id, side, zone_id, zone_name, size,
+                    filled, victories, fails, commandMsg, status, zoneState
+                ))
             else:
                 zone_db_id = dict_tw_zones[side][zone_name][0]
                 # Update current status of the zone
@@ -2076,25 +2068,14 @@ async def update_tw(
 
             # Check / create squads in DB
             if not squad_id in dict_tw_squads:
-                query = "INSERT INTO tw_squads(id, tw_id, side, zone_name, "\
-                        "player_name, player_id, "\
-                        "is_beaten, fights, gp, datacron_id) "\
-                        "VALUES('"+squad_id+"', "+str(tw_db_id)+", '"+side+"', "\
-                        "'"+zone_name+"', '"+player_name.replace("'", "''")+"', "\
-                        "'"+player_id+"', "\
-                        ""+str(is_beaten)+", "+str(fights)+", "+str(squad_gp)+", "\
-                        ""+datacron_id_txt+")"
-                golog.log("DBG", query)
-                await simple_execute_async(query)
+                squad_insert_rows.append((
+                    squad_id, tw_db_id, side, zone_name, player_name,
+                    player_id, is_beaten, fights, squad_gp, datacron_id
+                ))
             else:
                 # update
                 if [is_beaten, fights] != dict_tw_squads[squad_id][2:4]:
-                    query = "UPDATE tw_squads "\
-                            "SET is_beaten="+str(is_beaten)+", "\
-                            "fights="+str(fights)+" "\
-                            "WHERE id='"+squad_id+"' "
-                    golog.log("DBG", query)
-                    await simple_execute_async(query)
+                    squad_update_rows.append((is_beaten, fights, squad_id))
 
             # Check / create squad cells in DB
             cellIndex = 0
@@ -2108,19 +2089,10 @@ async def update_tw(
                 omicronCount = cell["omicronCount"]
 
                 if not squad_id in dict_tw_squads:
-                    query = "INSERT INTO tw_squad_cells(tw_id, squad_id, "\
-                            "defId, cellIndex, level, tier, unitRelicTier, "\
-                            "zetaCount, omicronCount) "\
-                            "VALUES("+str(tw_db_id)+", '"+squad_id+"', "\
-                            "'"+defId+"', "\
-                            ""+str(cellIndex)+", "\
-                            ""+str(level)+", "\
-                            ""+str(tier)+", "\
-                            ""+str(unitRelicTier)+", "\
-                            ""+str(zetaCount)+", "\
-                            ""+str(omicronCount)+") "
-                    golog.log("DBG", query)
-                    await simple_execute_async(query)
+                    cell_insert_rows.append((
+                        tw_db_id, squad_id, defId, cellIndex, level, tier,
+                        unitRelicTier, zetaCount, omicronCount
+                    ))
 
                 cellIndex += 1
 
@@ -2130,6 +2102,42 @@ async def update_tw(
             # breathe
             await asyncio.sleep(0)
 
+        # Persist newly-created zones, squads and cells in batches to reduce
+        # per-row database round trips during a full TW refresh.
+        if zone_insert_rows:
+            await executemany_async(
+                "INSERT INTO tw_zones "
+                "(tw_id, side, zone_id, zone_name, size, filled, victories, fails, commandMsg, status, zoneState) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                zone_insert_rows
+            )
+        if squad_insert_rows:
+            await executemany_async(
+                "INSERT INTO tw_squads "
+                "(id, tw_id, side, zone_name, player_name, player_id, is_beaten, fights, gp, datacron_id) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                squad_insert_rows
+            )
+        if squad_update_rows:
+            await executemany_async(
+                "UPDATE tw_squads SET is_beaten=%s, fights=%s WHERE id=%s",
+                squad_update_rows
+            )
+        if cell_insert_rows:
+            await executemany_async(
+                "INSERT INTO tw_squad_cells "
+                "(tw_id, squad_id, defId, cellIndex, level, tier, unitRelicTier, zetaCount, omicronCount) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                cell_insert_rows
+            )
+
+        golog.log(
+            "INFO",
+            "TW_UPDATE_TIMING stage=bulk_writes side=%s zones=%d squads_inserted=%d squads_updated=%d cells=%d seconds=%.3f"
+            % (side, len(zone_insert_rows), len(squad_insert_rows),
+               len(squad_update_rows), len(cell_insert_rows),
+               time.perf_counter() - side_start)
+        )
         golog.log("INFO", "TW_UPDATE_TIMING stage=side_complete side=%s squads=%d cells=%d seconds=%.3f total_seconds=%.3f" % (side, squads_processed, cells_processed, time.perf_counter() - side_start, time.perf_counter() - timing_start))
 
     golog.log("INFO", "TW_UPDATE_TIMING stage=complete seconds=%.3f" % (time.perf_counter() - timing_start))

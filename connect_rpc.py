@@ -378,7 +378,7 @@ async def send_ea_otc(txt_allyCode, otc):
 # Get full guild data, using the allyCode
 async def get_guild_data_from_ac(
         txt_allyCode, use_cache_data, retryAuth=1,
-        category="FULL"):
+        category="FULL", persist=True):
     # RPC REQUEST for guild
     url = "http://localhost:8000/guild"
     params = {"allyCode": txt_allyCode, "use_cache_data":use_cache_data,
@@ -433,11 +433,13 @@ async def get_guild_data_from_ac(
     else:
         return 1, "Aucune info de guilde disponible pour "+txt_allyCode, None
 
-    #Push some infos in DB
-    db_start = time.perf_counter()
-    golog.log("INFO", "stage=guild_db_update_start")
-    await update_mysql.update_guild(dict_guild)
-    golog.log("INFO", "stage=guild_db_update_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - db_start, time.perf_counter() - timing_start))
+    # Persist guild metadata for normal callers. TW team deployment only
+    # needs the returned snapshot and skips this unrelated database write.
+    if persist:
+        db_start = time.perf_counter()
+        golog.log("INFO", "stage=guild_db_update_start")
+        await update_mysql.update_guild(dict_guild)
+        golog.log("INFO", "stage=guild_db_update_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - db_start, time.perf_counter() - timing_start))
 
     return 0, "", dict_guild
 
@@ -3951,16 +3953,31 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
     timing_start = time.perf_counter()
     golog.log("INFO", "stage=preflight_start allyCode=%s teams=%d" % (txt_allyCode, len(teams)))
 
+    # Player roster and guild/TW state are independent RPC reads. Fetch them
+    # concurrently so preflight latency is bounded by the slower request.
     player_start = time.perf_counter()
+    guild_start = player_start
     golog.log("INFO", "stage=player_data_start")
+    golog.log("INFO", "stage=guild_data_start")
 
-    # transform list of defId (LOBOT) into unit id (dkh65_TR-CxrT5jk547)
-    #ext player is enough to get unit IDs
-    err_code, err_txt, dict_player = await get_extplayer_data(txt_allyCode, "ROSTER")
+    player_result, guild_result = await asyncio.gather(
+        get_extplayer_data(txt_allyCode, "ROSTER"),
+        get_guild_data_from_ac(
+            txt_allyCode, False, category="TW_COMMAND", persist=False
+        )
+    )
+
+    player_err_code, player_err_txt, dict_player = player_result
     golog.log("INFO", "stage=player_data_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - player_start, time.perf_counter() - timing_start))
-    if err_code != 0:
-        golog.log("ERR", err_txt)
+    if player_err_code != 0:
+        golog.log("ERR", player_err_txt)
         return (1, "Erreur en se connectant au compte " + txt_allyCode, 0, None)
+
+    guild_err_code, guild_err_txt, dict_guild = guild_result
+    golog.log("INFO", "stage=guild_data_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - guild_start, time.perf_counter() - timing_start))
+    if guild_err_code != 0:
+        golog.log("ERR", guild_err_txt)
+        return (1, "Erreur en récupérant les infos guilde de " + txt_allyCode, 0, None)
 
     player_name = dict_player["name"]
 
@@ -3968,16 +3985,6 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
     for unit in dict_player["rosterUnit"]:
         defId = unit["definitionId"].split(":")[0]
         dict_roster[defId] = unit
-
-    guild_start = time.perf_counter()
-    golog.log("INFO", "stage=guild_data_start")
-    err_code, err_txt, dict_guild = await get_guild_data_from_ac(
-        txt_allyCode, False, category="TW_COMMAND"
-    )
-    golog.log("INFO", "stage=guild_data_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - guild_start, time.perf_counter() - timing_start))
-    if err_code != 0:
-        golog.log("ERR", err_txt)
-        return (1, "Erreur en récupérant les infos guilde de " + txt_allyCode, 0, None)
     if not dict_guild.get("territoryWarStatus"):
         return (1, "Pas de GT en cours", 0, None)
 
