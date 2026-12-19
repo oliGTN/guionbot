@@ -1154,7 +1154,8 @@ async def get_event_data(
 
     return 0, "", dict_events
 
-async def get_extguild_data_from_ac(txt_allyCode, use_cache_data, category="FULL"):
+async def get_extguild_data_from_ac(
+        txt_allyCode, use_cache_data, category="FULL", output_format="json"):
     ec, et, dict_player = await get_extplayer_data(txt_allyCode)
     if ec != 0:
         return 1, et, None
@@ -1167,21 +1168,33 @@ async def get_extguild_data_from_ac(txt_allyCode, use_cache_data, category="FULL
         return 1, "ERR: ce joueur n'a pas de guilde", None
 
     ec, et, dict_guild = await get_extguild_data_from_id(
-        guild_id, use_cache_data, category=category
+        guild_id, use_cache_data, category=category,
+        output_format=output_format
     )
 
     return ec, et, dict_guild
 
-async def get_extguild_data_from_id(guild_id, use_cache_data, category="FULL"):
+async def get_extguild_data_from_id(
+        guild_id, use_cache_data, category="FULL", output_format="json"):
     url = "http://localhost:8000/extguild"
-    params = {"guild_id": guild_id, "category": category}
+    params = {
+        "guild_id": guild_id,
+        "category": category,
+        "output_format": output_format,
+    }
     req_data = json_dumps(params)
     try:
         async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "getextguild status="+str(resp.status))
                 if resp.status==200:
-                    guild_json = await(resp.json())
+                    if output_format == "protobuf" and resp.headers.get(
+                            "Content-Type", "").startswith("application/x-protobuf"):
+                        guild_response = Rpc.GetGuildResponse()
+                        guild_response.ParseFromString(await resp.read())
+                        guild_json = MessageToDict(guild_response)
+                    else:
+                        guild_json = await resp.json()
                 else:
                     return 1, "Cannot player data from RPC", None
 
