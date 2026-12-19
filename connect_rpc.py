@@ -1215,20 +1215,34 @@ async def get_extguild_data_from_id(
 
     return 0, "", dict_guild
 
-async def get_extplayer_data(ac_or_id, category="FULL"):
+async def get_extplayer_data(ac_or_id, category="FULL", output_format="json"):
     timing_start = time.perf_counter()
     url = "http://localhost:8000/extplayer"
     params = {
         "player_id": ac_or_id,
         "category": category,
+        "output_format": output_format,
     }
     req_data = json_dumps(params)
     try:
         async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "extplayer status="+str(resp.status))
-                if resp.status==200:
-                    dict_player = await(resp.json())
+                if resp.status == 200:
+                    response_body = await resp.read()
+                    content_type = resp.headers.get("Content-Type", "").lower()
+                    if (
+                        output_format == "protobuf"
+                        and "application/x-protobuf" in content_type
+                    ):
+                        # PlayerProfileResponse is the reduced, wire-compatible
+                        # player schema maintained in Rpc.proto. Both FULL and
+                        # PROFILE category responses use this same wire layout.
+                        player_proto = Rpc.PlayerProfileResponse()
+                        player_proto.ParseFromString(response_body)
+                        dict_player = MessageToDict(player_proto)
+                    else:
+                        dict_player = json_loads(response_body)
                 else:
                     return 1, "Cannot player data from RPC", None
 
@@ -1241,8 +1255,8 @@ async def get_extplayer_data(ac_or_id, category="FULL"):
 
     golog.log(
         "INFO",
-        "stage=extplayer_client_complete seconds=%.3f category=%s"
-        % (time.perf_counter() - timing_start, category)
+        "stage=extplayer_client_complete seconds=%.3f category=%s format=%s"
+        % (time.perf_counter() - timing_start, category, output_format)
     )
     if "err_code" in dict_player:
         return 1, dict_player["err_txt"], None
