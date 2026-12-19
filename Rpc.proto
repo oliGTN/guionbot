@@ -1,13 +1,13 @@
 syntax = "proto2";
 
-// GuionBot's intentionally reduced SWGOH events schema.
-// Keep only GetChannelEventsResponse and the activity payload types consumed
-// by connect_rpc.py. Field numbers and wire types must remain identical to
-// the corresponding declarations in swgoh_rpc_server/Rpc.proto.
+// GuionBot's intentionally reduced SWGOH protobuf schema.
+// Keep only the event, guild and player fields consumed by GuionBot workflows.
+// Field numbers and wire types must remain identical to the corresponding
+// declarations in swgoh_rpc_server/Rpc.proto.
 //
-// Architecture: the RPC server retrieves, filters and transports typed
-// SWGOH data; GuionBot owns workflow-specific interpretation and business
-// logic. Extend this file only when a GuionBot workflow needs additional data.
+// Architecture: the RPC server retrieves and transports typed SWGOH data;
+// GuionBot owns workflow-specific interpretation and business logic. Extend
+// this file only when a GuionBot workflow needs additional data.
 
 message BattleUnitState {
     optional string unitId=1;
