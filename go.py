@@ -367,7 +367,8 @@ async def load_guild(txt_allyCode, load_players, cmd_request,
     if db_result == None or db_result == "":
         golog.log("WAR", 'Guild ID not found for '+txt_allyCode)
         ec, et, dict_guild = await connect_rpc.get_extguild_data_from_ac(
-            txt_allyCode, False, category="CACHE_REFRESH"
+            txt_allyCode, False, category="CACHE_REFRESH",
+            output_format="protobuf"
         )
         if ec != 0:
             golog.log("ERR", "Cannot get guild data for "+txt_allyCode)
@@ -392,7 +393,8 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
     #Get RPC guild data
     golog.log('DBG', 'Requesting RPC data for guild ' + guild_id)
     ec, et, dict_guild = await connect_rpc.get_extguild_data_from_id(
-        guild_id, False, category="CACHE_REFRESH"
+        guild_id, False, category="CACHE_REFRESH",
+        output_format="protobuf"
     )
     if ec != 0:
         json_file = "GUILDS/"+guild_id+".json"
