@@ -345,3 +345,109 @@ message UnitBattleStat {
     optional bool skipStatsOverwrite=19;
     optional bool enableLeaderAbility=20;
 }
+
+
+// ------------------------------------------------------------
+// Player profile / roster schema
+//
+// This is the reduced wire-compatible subset of the canonical SWGOH
+// PlayerProfileResponse required by update_cache. Keep field numbers and
+// types identical to swgoh_rpc_server/Rpc.proto.
+// ------------------------------------------------------------
+
+enum PlayerArenaType {
+    UDEFINEDARENA=0;
+    SQUADARENA=1;
+    FLEETARENA=2;
+}
+
+message PlayerProfileResponse {
+    optional string name=1;
+    optional int32 level=2;
+    optional int32 allyCode=6;
+    optional string playerId=7;
+    repeated Unit rosterUnit=8;
+    repeated PlayerProfileStat profileStat=10;
+    optional string guildId=11;
+    optional string guildName=12;
+    repeated PlayerPvpProfile pvpProfile=17;
+    optional sint32 localTimeZoneOffsetMinutes=22;
+    optional int64 lastActivityTime=23;
+    repeated SeasonStatus seasonStatus=26;
+    optional PlayerRating playerRating=28;
+    repeated Datacron datacron=29;
+    optional string nucleusId=30;
+    repeated EraUnitStatus eraUnitStatus=31;
+}
+
+message PlayerProfileStat {
+    optional string nameKey=1;
+    optional string versionKey=2;
+    optional int64 value=3;
+    optional int32 index=4;
+}
+
+message PlayerPvpProfile {
+    optional PlayerArenaType type=1;
+    optional int32 rank=2;
+    optional Squad squad=3;
+    optional string eventId=4;
+}
+
+message PlayerRankStatus {
+    optional string leagueId=1;
+    optional int32 divisionId=2;
+}
+
+message PlayerRating {
+    optional PlayerSkillRating playerSkillRating=1;
+    optional PlayerRankStatus playerRankStatus=2;
+}
+
+message PlayerSkillRating {
+    optional int32 skillRating=1;
+}
+
+message SeasonStatus {
+    optional string seasonId=1;
+    optional string eventInstanceId=2;
+    optional string league=3;
+    optional int32 wins=5;
+    optional int32 losses=6;
+    optional int32 seasonPoints=8;
+    optional int32 division=9;
+    optional int64 joinTime=10;
+    optional int64 endTime=11;
+    optional int32 rank=13;
+}
+
+message Unit {
+    optional string id=1;
+    optional string definitionId=2;
+    optional int32 currentRarity=8;
+    optional int32 currentLevel=9;
+    optional int32 currentXp=10;
+    repeated Skill skill=16;
+    repeated EquipmentSlot equipment=18;
+    optional int32 currentTier=19;
+    repeated StatMod equippedStatMod=21;
+    optional Relic relic=22;
+    repeated string purchaseAbilityId=23;
+}
+
+message Relic {
+    optional int32 currentTier=1;
+}
+
+message Datacron {
+    optional string id=1;
+    optional int32 setId=2;
+    optional string templateId=3;
+    repeated string tag=4;
+    repeated DatacronAffix affix=5;
+}
+
+message EraUnitStatus {
+    optional string unitBaseId=1;
+    optional int32 eraLevel=2;
+}
