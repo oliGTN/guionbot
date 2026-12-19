@@ -131,7 +131,10 @@ async def refresh_cache():
                        +" with allyCode " + str(guild_allyCode))
             e, t, dict_guild = await load_guild(str(guild_allyCode), False, False)
             if e == 0 and dict_guild["profile"]['id'] == guild_id:
-                e, t, dict_guild = await load_guild(str(guild_allyCode), True, False)
+                e, t, dict_guild = await load_guild(
+                    str(guild_allyCode), True, False,
+                    player_output_format="protobuf"
+                )
                 break
             elif e == 0:
                 golog.log('WAR', " Error during load_guild("+str(guild_allyCode)+"):"+t)
@@ -172,7 +175,9 @@ async def refresh_cache():
     if ret_db != None:
         allyCode = str(ret_db)
         golog.log('INFO', "refresh oldest player " + allyCode)
-        e, t, d = await load_player(allyCode, 0, False)
+        e, t, d = await load_player(
+            allyCode, 0, False, output_format="protobuf"
+        )
         if e != 0:
             golog.log('ERR', t)
             return 1
@@ -206,7 +211,8 @@ async def refresh_cache():
 #                           (False for quick guild update)
 # return: err_code, err_text, dict_player
 ##################################
-async def load_player(ac_or_id, force_update, no_db, load_roster=True):
+async def load_player(ac_or_id, force_update, no_db, load_roster=True,
+                      output_format="json"):
     golog.log("DBG", "START: "+ ac_or_id)
 
     #get playerId from allyCode:
@@ -253,8 +259,10 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True):
     if ((not recent_player and force_update!=-1) or force_update==1 or prev_dict_player==None):
         golog.log("DBG", 'Requesting RPC data for player ' + ac_or_id + '...')
         ec, et, dict_player_list = await connect_rpc.get_extplayer_data(
-                                               ac_or_id,
-                                               category="FULL" if load_roster else "PROFILE")
+            ac_or_id,
+            category="FULL" if load_roster else "PROFILE",
+            output_format=output_format
+        )
         if ec != 0:
             golog.log("WAR", "RPC error ("+et+"). Using cache data from json")
             dict_player_list = prev_dict_player_list
@@ -356,7 +364,8 @@ async def load_guild(txt_allyCode, load_players, cmd_request,
                      ctx_interaction=None,
                      load_rosters=True,
                      force_update=False,
-                     max_parallel_player_loads=3):
+                     max_parallel_player_loads=3,
+                     player_output_format="json"):
     # Get DB stored guild for the player
     query = "SELECT id FROM guilds "
     query+= "JOIN players ON players.guildName = guilds.name "
@@ -383,13 +392,15 @@ async def load_guild(txt_allyCode, load_players, cmd_request,
                                     ctx_interaction=ctx_interaction,
                                     load_rosters=load_rosters,
                                     force_update=force_update,
-                                    max_parallel_player_loads=max_parallel_player_loads)
+                                    max_parallel_player_loads=max_parallel_player_loads,
+                                    player_output_format=player_output_format)
 
 async def load_guild_from_id(guild_id, load_players, cmd_request,
                              ctx_interaction=None,
                              load_rosters=True,
                              force_update=False,
-                             max_parallel_player_loads=3):
+                             max_parallel_player_loads=3,
+                             player_output_format="json"):
     #Get RPC guild data
     golog.log('DBG', 'Requesting RPC data for guild ' + guild_id)
     ec, et, dict_guild = await connect_rpc.get_extguild_data_from_id(
@@ -585,7 +596,11 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                             i_player += 1
                             golog.log("INFO", guild_name+" player #"+str(i_player))
 
-                            e, t, d = await load_player(str(playerId), 0, False, load_roster=load_rosters)
+                            e, t, d = await load_player(
+                                str(playerId), 0, False,
+                                load_roster=load_rosters,
+                                output_format=player_output_format
+                            )
                             golog.log("DBG", "after load_player...")
 
                             #update status to user
@@ -622,7 +637,8 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                                 golog.log("INFO", guild_name+" player #"+str(player_number))
                                 e, t, d = await load_player(
                                     str(playerId), 0, False,
-                                    load_roster=load_rosters
+                                    load_roster=load_rosters,
+                                    output_format=player_output_format
                                 )
                                 golog.log("DBG", "after load_player...")
 
