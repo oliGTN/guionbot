@@ -451,3 +451,33 @@ message EraUnitStatus {
     optional string unitBaseId=1;
     optional int32 eraLevel=2;
 }
+
+
+// ------------------------------------------------------------
+// Reduced guild response schema
+//
+// update_extguild currently consumes only the guild profile ID and
+// recent Territory War results. Keep the canonical field numbers and
+// wire types; all other Guild fields are intentionally omitted.
+// ------------------------------------------------------------
+
+message GetGuildResponse {
+    optional Guild guild=1;
+}
+
+message Guild {
+    optional GuildProfile profile=1;
+    repeated TerritoryWarResult recentTerritoryWarResult=17;
+}
+
+message GuildProfile {
+    optional string id=1;
+}
+
+message TerritoryWarResult {
+    optional string territoryWarId=1;
+    optional int64 score=2;
+    optional int32 power=3;
+    optional int64 opponentScore=4;
+    optional int64 endTimeSeconds=5;
+}

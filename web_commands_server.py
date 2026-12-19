@@ -538,11 +538,14 @@ async def handle_deploy_tw_teams(request):
                     opp_score = sum(int(x['zoneStatus']['score']) for x in tw['awayGuild']['conflictStatus'])
                     currentRound = tw["currentRound"]
                     dict_guild = {'profile': {'id': guild_id}} | latestTWstatus
-                    ret = await connect_rpc.get_tw_status(guild_id, 0, dict_guild=dict_guild)
+                    ret = await connect_rpc.get_tw_status(
+                        guild_id, 0, dict_guild=dict_guild, dict_events={}
+                    )
                     golog.log("INFO", "TW_DEPLOY_TIMING stage=db_update_start partial=true completed=%d" % int(completed))
                     await update_mysql.update_tw(
                         guild_id, tw_id, opp_guild_id, opp_guild_name,
-                        score, opp_score, currentRound, ret['homeGuild'], ret['awayGuild']
+                        score, opp_score, currentRound, ret['homeGuild'], ret['awayGuild'],
+                        sides=("home",)
                     )
                     golog.log("INFO", "TW_DEPLOY_TIMING stage=db_update_complete partial=true")
 
@@ -569,13 +572,16 @@ async def handle_deploy_tw_teams(request):
             opp_score = sum([int(x['zoneStatus']['score']) for x in tw['awayGuild']['conflictStatus']])
             currentRound = tw["currentRound"]
             dict_guild = {'profile':{'id': guild_id}} | latestTWstatus
-            ret = await connect_rpc.get_tw_status(guild_id, 0, dict_guild=dict_guild)
+            ret = await connect_rpc.get_tw_status(
+                guild_id, 0, dict_guild=dict_guild, dict_events={}
+            )
             homeGuild = ret['homeGuild']
             awayGuild = ret['awayGuild']
             golog.log("INFO", "TW_DEPLOY_TIMING stage=db_update_start partial=false completed=%d" % int(completed))
             await update_mysql.update_tw(
                 guild_id, tw_id, opp_guild_id, opp_guild_name,
-                score, opp_score, currentRound, homeGuild, awayGuild
+                score, opp_score, currentRound, homeGuild, awayGuild,
+                sides=("home",)
             )
             golog.log("INFO", "TW_DEPLOY_TIMING stage=db_update_complete partial=false")
             await send_event({
