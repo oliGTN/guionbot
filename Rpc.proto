@@ -467,11 +467,19 @@ message GetGuildResponse {
 
 message Guild {
     optional GuildProfile profile=1;
+    repeated GuildMember member=2;
     repeated TerritoryWarResult recentTerritoryWarResult=17;
+}
+
+message GuildMember {
+    optional string playerId=1;
 }
 
 message GuildProfile {
     optional string id=1;
+    optional string name=2;
+    optional int32 memberCount=9;
+    optional int64 guildGalacticPower=19;
 }
 
 message TerritoryWarResult {
