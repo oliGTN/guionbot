@@ -6,8 +6,8 @@ set -euo pipefail
 # the generated Rpc_pb2.py alongside it.
 #
 # Prefer the isolated grpcio-tools environment at ~/.local/venvs/protoc.
-# The system protoc fallback must be version 3.20+ to generate code compatible
-# with the protobuf 4.x runtime.
+# The system protoc fallback must be version 3.20+ for generated code used
+# with the Protobuf 4.x UPB runtime (UPB itself requires protoc >= 3.19).
 
 PROTO_FILE="Rpc.proto"
 MIN_PROTOC_MAJOR=3
@@ -16,7 +16,7 @@ PROTOC_VENV_PYTHON="$HOME/.local/venvs/protoc/bin/python"
 
 if [[ ! -f "$PROTO_FILE" ]]; then
     echo "Error: $PROTO_FILE not found." >&2
-    echo "Run this script from the root of guionbot-dev." >&2
+    echo "Run this script from the root of the GuionBot repository." >&2
     exit 1
 fi
 
@@ -52,11 +52,10 @@ fi
 if (( PROTOC_MAJOR < MIN_PROTOC_MAJOR ||
       (PROTOC_MAJOR == MIN_PROTOC_MAJOR && PROTOC_MINOR < MIN_PROTOC_MINOR) )); then
     echo "Error: $PROTOC_VERSION is too old." >&2
-    echo "protoc 3.20 or newer is required to generate code compatible with protobuf 4.x." >&2
+    echo "protoc 3.20 or newer is required for generated code used with protobuf 4.x / UPB." >&2
     exit 1
 fi
 
 echo "Using $PROTOC_VERSION"
 "${PROTOC_COMMAND[@]}" --proto_path=. --python_out=. "$PROTO_FILE"
-
 echo "Generated Rpc_pb2.py from $PROTO_FILE"
