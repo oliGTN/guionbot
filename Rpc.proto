@@ -468,12 +468,20 @@ message GetGuildResponse {
 message Guild {
     optional GuildProfile profile=1;
     repeated GuildMember member=2;
+    repeated TerritoryBattleStatus territoryBattleStatus=8;
+    repeated TerritoryBattleResult territoryBattleResult=10;
+    repeated TerritoryWarStatus territoryWarStatus=11;
     repeated TerritoryWarResult recentTerritoryWarResult=17;
 }
 
 message GuildMember {
     optional string playerId=1;
+    optional string playerName=2;
+    optional int32 playerLevel=3;
     optional int32 memberLevel=4;
+    repeated GuildMemberContribution memberContribution=11;
+    optional int64 guildJoinTime=12;
+    optional int64 galacticPower=13;
 }
 
 message GuildProfile {
@@ -489,4 +497,139 @@ message TerritoryWarResult {
     optional int32 power=3;
     optional int64 opponentScore=4;
     optional int64 endTimeSeconds=5;
+}
+
+
+// ------------------------------------------------------------
+// Reduced Guild EVENT_SYNC / PERIODIC_REFRESH schema.
+// Field numbers and wire types match swgoh_rpc_server/Rpc.proto.
+// ------------------------------------------------------------
+
+message GuildMemberContribution {
+    optional GuildMemberContributionType type=1;
+    optional int64 currentValue=2;
+    optional int64 lifetimeValue=3;
+}
+
+enum GuildMemberContributionType {
+    UNKNOWN=0;
+    COMMENDATION=1;
+    TRIBUTE=2;
+    DONATION=3;
+}
+
+message TerritoryBattleStatus {
+    optional string instanceId=1;
+    optional string definitionId=2;
+    repeated TerritoryConflictZoneStatus conflictZoneStatus=5;
+    repeated TerritoryStrikeZoneStatus strikeZoneStatus=6;
+    repeated TerritoryReconZoneStatus reconZoneStatus=7;
+    optional int32 currentRound=9;
+    optional string channelId=12;
+    repeated TerritoryCovertZoneStatus covertZoneStatus=13;
+    repeated TerritoryMapStat currentStat=14;
+    optional bool selected=17;
+}
+
+message TerritoryBattleResult {
+    optional string instanceId=1;
+    optional string definitionId=2;
+    optional int64 endTime=3;
+    optional int64 totalStars=4;
+    repeated TerritoryMapStat finalStat=5;
+}
+
+message TerritoryConflictZoneStatus {
+    optional TerritoryZoneStatus zoneStatus=5;
+}
+
+message TerritoryStrikeZoneStatus {
+    optional int32 playersParticipated=3;
+    optional TerritoryZoneStatus zoneStatus=5;
+}
+
+message TerritoryCovertZoneStatus {
+    optional TerritoryZoneStatus zoneStatus=1;
+    optional int32 playersParticipated=2;
+}
+
+message TerritoryReconZoneStatus {
+    optional TerritoryZoneStatus zoneStatus=6;
+    repeated TerritoryReconZonePlatoon platoon=7;
+}
+
+message TerritoryReconZonePlatoon {
+    optional string id=1;
+    repeated TerritoryReconZoneSquad squad=2;
+}
+
+message TerritoryReconZoneSquad {
+    optional string id=1;
+    repeated TerritoryReconZoneUnit unit=2;
+}
+
+message TerritoryReconZoneUnit {
+    optional string unitIdentifier=1;
+    optional int32 level=3;
+    optional string memberId=5;
+    optional int32 tier=6;
+    optional int32 unitRelicTier=7;
+}
+
+message TerritoryWarStatus {
+    optional string instanceId=1;
+    optional int32 currentRound=3;
+    optional TerritoryWarGuildStatus homeGuild=6;
+    optional TerritoryWarGuildStatus awayGuild=7;
+}
+
+message TerritoryWarGuildStatus {
+    optional TerritoryGuildProfile profile=1;
+    repeated TerritoryWarConflictZoneStatus conflictStatus=2;
+}
+
+message TerritoryWarConflictZoneStatus {
+    optional TerritoryZoneStatus zoneStatus=1;
+    optional int32 squadCapacity=2;
+    repeated TerritoryWarSquad warSquad=3;
+    optional int32 squadCount=4;
+    optional int32 defeatedSquadCount=5;
+}
+
+message TerritoryGuildProfile {
+    optional string id=1;
+    optional string name=2;
+    optional int64 guildGalacticPower=6;
+}
+
+message TerritoryZoneStatus {
+    optional string zoneId=1;
+    optional ZoneState zoneState=2;
+    optional int64 score=3;
+    optional string channelId=4;
+    optional string commandMessage=5;
+    optional TerritoryZoneCommandState commandState=6;
+}
+
+message TerritoryMapStat {
+    optional string mapStatId=1;
+    repeated TerritoryPlayerStat playerStat=2;
+}
+
+message TerritoryPlayerStat {
+    optional string memberId=1;
+    optional int64 score=2;
+}
+
+enum TerritoryZoneCommandState {
+    NOCOMMAND=1;
+    FOCUSED=2;
+    IGNORED=3;
+}
+
+enum ZoneState {
+    ZONELOCKED=1;
+    ZONEACTIVE=2;
+    ZONEOPEN=3;
+    ZONECOMPLETE=4;
 }

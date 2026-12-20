@@ -152,7 +152,8 @@ async def get_guild_rpc_data(
         dict_events=None,
         guild_bots=None,
         guild_category="EVENT_SYNC",
-        event_output_format="json"):
+        event_output_format="json",
+        guild_output_format="json"):
 
     calling_func = inspect.stack()[1][3]
     golog.log(
@@ -168,8 +169,19 @@ async def get_guild_rpc_data(
             +" from "+str(calling_func))
 
     ### guild
+    guild_proto = None
     if dict_guild==None:
-        ec, et, dict_guild = await get_guild_data_from_id(
+        if guild_output_format == "protobuf":
+            ec, et, dict_guild, guild_proto = await get_guild_data_from_id(
+                guild_id,
+                force_update,
+                allyCode=allyCode,
+                guild_bots=guild_bots,
+                category=guild_category,
+                output_format="protobuf",
+                return_proto=True)
+        else:
+            ec, et, dict_guild = await get_guild_data_from_id(
                 guild_id,
                 force_update,
                 allyCode=allyCode,
@@ -183,11 +195,19 @@ async def get_guild_rpc_data(
     # Only request the separate TB mapstats endpoint when the guild snapshot
     # confirms that a TB is actually selected/active. The key may be absent
     # entirely when no TB is running.
-    selected_tb = any(
-        status.get("selected", False)
-        for status in dict_guild.get("territoryBattleStatus", [])
-    )
-    active_tw = bool(dict_guild.get("territoryWarStatus", []))
+    if guild_proto is not None:
+        selected_tb_proto = next(
+            (status for status in guild_proto.territoryBattleStatus
+             if status.selected),
+            None)
+        selected_tb = selected_tb_proto is not None
+        active_tw = len(guild_proto.territoryWarStatus) > 0
+    else:
+        selected_tb = any(
+            status.get("selected", False)
+            for status in dict_guild.get("territoryBattleStatus", [])
+        )
+        active_tw = bool(dict_guild.get("territoryWarStatus", []))
     active_territory_event = selected_tb or active_tw
 
     ### TBmapstats
@@ -234,7 +254,7 @@ async def get_guild_rpc_data(
     # TO-DO
 
     golog.log("DBG", "END get_guild_rpc_data")
-    return 0, "", [dict_guild, dict_TBmapstats, dict_events]
+    return 0, "", [dict_guild, dict_TBmapstats, dict_events, guild_proto]
 
 #########################################
 # Get connection data
@@ -289,7 +309,7 @@ async def get_guild_data_from_id(
         force_update,
         allyCode=None,
         guild_bots=None,
-        category="FULL"):
+        category="FULL", output_format="json", return_proto=False):
 
     err_c, err_t, \
     bot_allyCode, \
@@ -304,7 +324,9 @@ async def get_guild_data_from_id(
         return err_c, err_t, None
 
     return await get_guild_data_from_ac(
-        bot_allyCode, use_cache_data, retryAuth=retryAuth, category=category
+        bot_allyCode, use_cache_data, retryAuth=retryAuth,
+        category=category, output_format=output_format,
+        return_proto=return_proto
     )
 
 ##############################################
@@ -380,11 +402,13 @@ async def send_ea_otc(txt_allyCode, otc):
 # Get full guild data, using the allyCode
 async def get_guild_data_from_ac(
         txt_allyCode, use_cache_data, retryAuth=1,
-        category="FULL", persist=True):
+        category="FULL", persist=True,
+        output_format="json", return_proto=False):
     # RPC REQUEST for guild
     url = "http://localhost:8000/guild"
     params = {"allyCode": txt_allyCode, "use_cache_data":use_cache_data,
-              "retryAuth": retryAuth, "category": category}
+              "retryAuth": retryAuth, "category": category,
+              "output_format": output_format}
     req_data = json_dumps(params)
     timing_start = time.perf_counter()
     golog.log("INFO", "stage=guild_rpc_request_start url=%s" % url)
@@ -394,12 +418,25 @@ async def get_guild_data_from_ac(
                 golog.log("INFO", "stage=guild_rpc_response_headers seconds=%.3f status=%s" % (time.perf_counter() - timing_start, resp.status))
                 golog.log("DBG", "POST guild status="+str(resp.status))
                 if resp.status==200:
-                    if use_cache_data:
-                        cache_json = await(resp.json())
-                        cache_ts = cache_json["timestamp"]
-                        guild_json = cache_json["data"]
+                    guild_proto = None
+                    if output_format == "protobuf" and resp.content_type == "application/x-protobuf":
+                        response_bytes = await resp.read()
+                        guild_response = Rpc.GetGuildResponse()
+                        guild_response.ParseFromString(response_bytes)
+                        if not guild_response.HasField("guild"):
+                            return 1, "Aucune info de guilde disponible pour "+txt_allyCode, None
+                        guild_proto = guild_response.guild
+                        guild_json = None
                     else:
-                        guild_json = await(resp.json())
+                        if output_format == "protobuf":
+                            response_text = await resp.text()
+                            guild_json = json_loads(response_text)
+                        elif use_cache_data:
+                            cache_json = await(resp.json())
+                            cache_ts = cache_json["timestamp"]
+                            guild_json = cache_json["data"]
+                        else:
+                            guild_json = await(resp.json())
                     golog.log("INFO", "stage=guild_rpc_body_complete seconds=%.3f" % (time.perf_counter() - timing_start))
                 elif resp.status==401:
                     return 401, "authentication failed", None
@@ -426,14 +463,20 @@ async def get_guild_data_from_ac(
     except aiohttp.client_exceptions.ClientConnectorError as e:
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer", None
 
-    if "err_code" in guild_json:
-        rpc_err_code = guild_json["err_code"]
-        return (100 if rpc_err_code == 100 else 1), guild_json["err_txt"], None
-
-    if "guild" in guild_json:
-        dict_guild = guild_json["guild"]
+    if guild_proto is not None:
+        dict_guild = MessageToDict(
+            guild_proto,
+            preserving_proto_field_name=True
+        )
     else:
-        return 1, "Aucune info de guilde disponible pour "+txt_allyCode, None
+        if isinstance(guild_json, dict) and "err_code" in guild_json:
+            rpc_err_code = guild_json["err_code"]
+            return (100 if rpc_err_code == 100 else 1), guild_json["err_txt"], None
+
+        if isinstance(guild_json, dict) and "guild" in guild_json:
+            dict_guild = guild_json["guild"]
+        else:
+            return 1, "Aucune info de guilde disponible pour "+txt_allyCode, None
 
     # Persist guild metadata for normal callers. TW team deployment only
     # needs the returned snapshot and skips this unrelated database write.
@@ -443,6 +486,8 @@ async def get_guild_data_from_ac(
         await update_mysql.update_guild(dict_guild)
         golog.log("INFO", "stage=guild_db_update_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - db_start, time.perf_counter() - timing_start))
 
+    if return_proto:
+        return 0, "", dict_guild, guild_proto
     return 0, "", dict_guild
 
 async def get_TBmapstats_data(guild_id, force_update, allyCode=None):

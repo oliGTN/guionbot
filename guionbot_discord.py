@@ -2719,7 +2719,8 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
             allyCode=allyCode,
             guild_bots=guild_bots,
             guild_category="PERIODIC_REFRESH",
-            event_output_format="protobuf")
+            event_output_format="protobuf",
+            guild_output_format="protobuf")
     golog.log(
         "INFO",
         f"RPC_UPDATE_TIMING guild={guild_id} stage=get_guild_rpc_data "
@@ -2733,18 +2734,29 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
 
     dict_guild = ret_data[0]
     dict_events = ret_data[2]
+    guild_proto = ret_data[3]
 
-    # EVENT_SYNC is authoritative for whether this guild currently has TB/TW.
-    selected_tb = next((
-        status for status in dict_guild.get("territoryBattleStatus", [])
-        if status.get("selected", False)), None)
+    # Use typed protobuf status objects for the periodic event-state decision.
+    # The dictionary snapshot remains temporarily available to legacy TB/TW
+    # processors until those consumers are migrated in subsequent steps.
+    if guild_proto is not None:
+        selected_tb = next(
+            (status for status in guild_proto.territoryBattleStatus
+             if status.selected),
+            None)
+        tw_active = len(guild_proto.territoryWarStatus) > 0
+    else:
+        selected_tb = next((
+            status for status in dict_guild.get("territoryBattleStatus", [])
+            if status.get("selected", False)), None)
+        tw_active = bool(dict_guild.get("territoryWarStatus", []))
     previous_event_state = dict_guild_event_state.get(guild_id, {}) if allyCode is None else {}
     is_initial_guild_refresh = allyCode is None and not bool(previous_event_state)
     if allyCode is None:
         dict_guild_event_state[guild_id] = {
             "tb_active": selected_tb is not None,
             "tb_id": selected_tb.get("instanceId") if selected_tb else None,
-            "tw_active": bool(dict_guild.get("territoryWarStatus", [])),
+            "tw_active": tw_active,
             "last_refresh": time.time(),
         }
 
@@ -2803,9 +2815,7 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         if tb_data!=None and "tb_summary" in tb_data and tb_data["tb_summary"]!=None:
             # Display TB summary
             await send_tb_summary(guildName, tb_data["tb_summary"], tb_channel_end)
-    elif allyCode is None and any(
-            status.get("selected", False)
-            for status in dict_guild.get("territoryBattleStatus", [])):
+    elif allyCode is None and selected_tb is not None:
         # The refresh already contains the complete TB status/mapstats/events.
         # Produce alerts immediately from this result instead of waiting for
         # the periodic monitoring pass or issuing another guild RPC.
