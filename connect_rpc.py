@@ -151,7 +151,8 @@ async def get_guild_rpc_data(
         dict_TBmapstats=None,
         dict_events=None,
         guild_bots=None,
-        guild_category="EVENT_SYNC"):
+        guild_category="EVENT_SYNC",
+        event_output_format="json"):
 
     calling_func = inspect.stack()[1][3]
     golog.log(
@@ -214,7 +215,8 @@ async def get_guild_rpc_data(
 
         if active_event_types:
             ec, et, dict_events = await get_event_data(
-                dict_guild, active_event_types, force_update, allyCode=allyCode
+                dict_guild, active_event_types, force_update,
+                allyCode=allyCode, output_format=event_output_format
             )
             if ec!=0:
                 golog.log("WAR", [ec, et])
