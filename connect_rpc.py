@@ -2478,19 +2478,18 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
             else:
                 tb_round = my_tb_round
 
-                if tb_round > dict_tb[tb_type]["maxRound"]:
-                    # Synthesis round, very short duration after end of TB
-                    tb_ongoing=False
+            if tb_round > dict_tb[tb_type]["maxRound"]:
+                # Synthesis round, very short duration after end of TB
+                tb_ongoing=False
 
-                tb_startTime = int(battleStatus["instanceId"].split(':')[1][1:])
-                tb_round_endTime = tb_startTime + tb_round*dict_tb[tb_type]["phaseDuration"]
-                tb_round_startTime = tb_round_endTime - dict_tb[tb_type]["phaseDuration"]
+            tb_startTime = int(battle_id.split(':')[1][1:])
+            tb_round_endTime = tb_startTime + tb_round*dict_tb[tb_type]["phaseDuration"]
+            tb_round_startTime = tb_round_endTime - dict_tb[tb_type]["phaseDuration"]
 
-                if battle_id in dict_all_events:
-                    dict_events=dict_all_events[battle_id]
-                else:
-                    dict_events={}
-                break
+            if battle_id in dict_all_events:
+                dict_events=dict_all_events[battle_id]
+            else:
+                dict_events={}
 
     if not tb_ongoing:
         #########################################
