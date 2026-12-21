@@ -254,12 +254,18 @@ async def handle_api_tb_mapstats(request):
         guild_id, ally_code, valid = _validate_api_guild_account(payload)
         if not valid:
             return web.json_response({"err_code": 400, "err_txt": "Invalid guild_id or allyCode"}, status=400)
-        err_code, err_txt, data = await connect_rpc.get_TBmapstats_data(
-            guild_id, True, allyCode=ally_code
+        # Fetch the internal RPC response as protobuf. The public API remains
+        # JSON; convert only at this boundary to preserve its existing contract.
+        err_code, err_txt, mapstats_proto = await connect_rpc.get_TBmapstats_data(
+            guild_id, True, allyCode=ally_code, output_format="protobuf"
         )
         if err_code != 0:
             golog.log("WAR", "API TB mapstats failed for guild " + guild_id + ": " + str(err_code) + " " + str(err_txt))
             return web.json_response({"err_code": 502, "err_txt": "Unable to retrieve TB mapstats"}, status=502)
+        data = [
+            connect_rpc.MessageToDict(stat, preserving_proto_field_name=False)
+            for stat in mapstats_proto
+        ]
         response = web.json_response({"success": True, "data": data})
         response.enable_compression()
         return response
