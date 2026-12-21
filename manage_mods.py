@@ -183,11 +183,10 @@ def _prepare_mod_allocation_data_from_protobuf(player_proto, initialdata_proto):
                 "rarity": mod_data["rarity"],
             }
 
-        player_credits = sum(
-            int(item.quantity)
-            for item in inventory.currencyItem
-            if item.HasField("currency") and item.currency == 1  # GRIND
-        )
+        player_credits = 0
+        for item in inventory.currencyItem:
+            if item.HasField("currency") and item.currency == 1:  # GRIND
+                player_credits = int(item.quantity)
         initial_inventory = len(inventory.unequippedMod)
     else:
         player_credits = 0
