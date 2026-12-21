@@ -2743,9 +2743,11 @@ async def update_tw_status(
                 # The stored Discord message was deleted. Recreate it and
                 # replace the stored ID only after Discord confirms the send.
                 if not bot_test_mode:
-                    new_msg = await tw_bot_channel.send(msg_txt)
                     send_started = time.perf_counter()
-                    record_discord_operation("send", territory, send_started)
+                    try:
+                        new_msg = await tw_bot_channel.send(msg_txt)
+                    finally:
+                        record_discord_operation("send", territory, send_started)
                     message_state_updates.append((
                         new_msg.id, int(tw_ts),
                         hashlib.sha256(msg_txt.encode("utf-8")).hexdigest(),
