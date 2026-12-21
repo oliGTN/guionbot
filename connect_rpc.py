@@ -1634,7 +1634,7 @@ async def get_actual_tb_platoons_from_dict(dict_guild):
                                                   ]
                                              }
 
-            for zone in battleStatus["reconZoneStatus"]:
+            for zone in tb_recon_zones:
                 recon_name = zone["zoneStatus"]["zoneId"]
                 zone_name = "_".join(recon_name.split("_")[:-1])
 
@@ -2762,8 +2762,83 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
     # Initialize the dict_zones dictionary
     # with score, completed stars, command msg and command
     #######################
+    # Normalize only the TB zone fields consumed below. The full guild and
+    # battle payload remains protobuf; this small adapter preserves the
+    # existing scoring/platoon calculations and legacy simulation path.
+    if selected_tb_proto is not None:
+        def _tb_zone_status_to_dict(zone_status):
+            result = {
+                "zoneId": zone_status.zoneId,
+                "zoneState": Rpc.ZoneState.Name(zone_status.zoneState)
+                if zone_status.HasField("zoneState") else "ZONELOCKED",
+                "score": zone_status.score
+            }
+            if zone_status.HasField("commandMessage"):
+                result["commandMessage"] = zone_status.commandMessage
+            if zone_status.HasField("commandState"):
+                result["commandState"] = Rpc.TerritoryZoneCommandState.Name(
+                    zone_status.commandState
+                )
+            return result
+
+        tb_conflict_zones = [
+            {"zoneStatus": _tb_zone_status_to_dict(zone.zoneStatus)}
+            for zone in selected_tb_proto.conflictZoneStatus
+            if zone.HasField("zoneStatus")
+        ]
+        tb_strike_zones = [
+            {
+                "zoneStatus": _tb_zone_status_to_dict(zone.zoneStatus),
+                "playersParticipated": zone.playersParticipated
+            }
+            for zone in selected_tb_proto.strikeZoneStatus
+            if zone.HasField("zoneStatus")
+        ]
+        tb_covert_zones = [
+            {
+                "zoneStatus": _tb_zone_status_to_dict(zone.zoneStatus),
+                "playersParticipated": zone.playersParticipated
+            }
+            for zone in selected_tb_proto.covertZoneStatus
+            if zone.HasField("zoneStatus")
+        ]
+        tb_recon_zones = []
+        for zone in selected_tb_proto.reconZoneStatus:
+            if not zone.HasField("zoneStatus"):
+                continue
+            recon_zone = {
+                "zoneStatus": _tb_zone_status_to_dict(zone.zoneStatus),
+                "platoon": []
+            }
+            for platoon in zone.platoon:
+                recon_platoon = {"id": platoon.id, "squad": []}
+                for squad in platoon.squad:
+                    recon_squad = {"id": squad.id, "unit": []}
+                    for unit in squad.unit:
+                        recon_unit = {}
+                        if unit.HasField("memberId"):
+                            recon_unit["memberId"] = unit.memberId
+                        recon_squad["unit"].append(recon_unit)
+                    recon_platoon["squad"].append(recon_squad)
+                recon_zone["platoon"].append(recon_platoon)
+            tb_recon_zones.append(recon_zone)
+
+        golog.log(
+            "INFO",
+            "TB_STATUS_TIMING stage=zones_ready conflict=%s strike=%s covert=%s recon=%s protobuf=True"
+            % (
+                len(tb_conflict_zones), len(tb_strike_zones),
+                len(tb_covert_zones), len(tb_recon_zones)
+            )
+        )
+    else:
+        tb_conflict_zones = battleStatus["conflictZoneStatus"]
+        tb_strike_zones = battleStatus["strikeZoneStatus"]
+        tb_covert_zones = battleStatus["covertZoneStatus"]
+        tb_recon_zones = battleStatus["reconZoneStatus"]
+
     completed_stars = 0 # stars on completed (closed) zones
-    for zone in battleStatus["conflictZoneStatus"]:
+    for zone in tb_conflict_zones:
         zone_stars = 0
         zone_name = zone["zoneStatus"]["zoneId"]
         zone_score = int(zone["zoneStatus"]["score"])
@@ -2821,7 +2896,7 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
     #############################
     # Get the actuals for each strike zone
     #############################
-    for zone in battleStatus["strikeZoneStatus"]:
+    for zone in tb_strike_zones:
         strike_name = zone["zoneStatus"]["zoneId"]
         strike_shortname = strike_name.split("_")[-1]
 
@@ -2846,7 +2921,7 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
     #############################
     # Get the actuals for each covert zone (special missions)
     #############################
-    for zone in battleStatus["covertZoneStatus"]:
+    for zone in tb_covert_zones:
         if zone["zoneStatus"]["zoneState"] in ("ZONEOPEN", "ZONECOMPLETE"):
             covert_name = zone["zoneStatus"]["zoneId"]
             covert_shortname = covert_name.split("_")[-1]
