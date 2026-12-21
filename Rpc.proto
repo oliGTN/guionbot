@@ -656,6 +656,10 @@ message TerritoryZoneStatus {
     optional TerritoryZoneCommandState commandState=6;
 }
 
+message GetMapStatsResponse {
+    repeated TerritoryMapStat currentStat=1;
+}
+
 message TerritoryMapStat {
     optional string mapStatId=1;
     repeated TerritoryPlayerStat playerStat=2;
