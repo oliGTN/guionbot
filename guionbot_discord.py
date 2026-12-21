@@ -2755,7 +2755,7 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
     if allyCode is None:
         dict_guild_event_state[guild_id] = {
             "tb_active": selected_tb is not None,
-            "tb_id": selected_tb.get("instanceId") if selected_tb else None,
+            "tb_id": selected_tb.instanceId if selected_tb else None,
             "tw_active": tw_active,
             "last_refresh": time.time(),
         }
