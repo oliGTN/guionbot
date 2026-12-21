@@ -253,9 +253,19 @@ async def get_guild_rpc_data(
             active_event_types.append("TB")
 
         if active_event_types:
+            # Territory-event payloads use the typed protobuf transport
+            # whenever the guild snapshot is protobuf. get_event_data keeps
+            # the existing JSON event-store contract at its persistence
+            # boundary; CHAT and legacy callers retain their configured format.
+            selected_event_format = (
+                "protobuf"
+                if guild_output_format == "protobuf"
+                and any(event_type in ("TB", "TW") for event_type in active_event_types)
+                else event_output_format
+            )
             ec, et, dict_events = await get_event_data(
                 dict_guild, active_event_types, force_update,
-                allyCode=allyCode, output_format=event_output_format
+                allyCode=allyCode, output_format=selected_event_format
             )
             if ec!=0:
                 golog.log("WAR", [ec, et])
