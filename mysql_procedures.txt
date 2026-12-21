@@ -1106,7 +1106,9 @@ CREATE TABLE `tw_messages` (
   `guild_id` varchar(24) NOT NULL,
   `tw_ts` bigint(20) NOT NULL,
   `zone` varchar(15) NOT NULL,
-  `msg_id` bigint(20) NOT NULL
+  `msg_id` bigint(20) NOT NULL,
+  `msg_content_hash` char(64) DEFAULT NULL,
+  `msg_last_checked_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
