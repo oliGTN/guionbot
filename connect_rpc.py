@@ -1306,7 +1306,8 @@ async def get_extplayer_data(ac_or_id, category="FULL", output_format="json"):
                         # PROFILE category responses use this same wire layout.
                         player_proto = Rpc.PlayerProfileResponse()
                         player_proto.ParseFromString(response_body)
-                        dict_player = MessageToDict(player_proto)
+                        # Keep protobuf callers typed; legacy callers retain dicts.
+                        dict_player = player_proto
                     else:
                         dict_player = json_loads(response_body)
                 else:
@@ -1324,7 +1325,7 @@ async def get_extplayer_data(ac_or_id, category="FULL", output_format="json"):
         "stage=extplayer_client_complete seconds=%.3f category=%s format=%s"
         % (time.perf_counter() - timing_start, category, output_format)
     )
-    if "err_code" in dict_player:
+    if output_format != "protobuf" and "err_code" in dict_player:
         return 1, dict_player["err_txt"], None
 
     return 0, "", dict_player
