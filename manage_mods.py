@@ -128,6 +128,75 @@ def get_dict_player_mods(dict_player, initialdata=None):
 
     return dict_player_mods
 
+def _prepare_mod_allocation_data_from_protobuf(player_proto, initialdata_proto):
+    """Build only the mutable mod-allocation structures needed by the legacy algorithm.
+
+    The full player and inventory payloads stay protobuf messages. We normalize
+    only roster identity/mod-slot data and the mod metadata used by allocation.
+    """
+    mod_list = godata.get("modList_dict.json")
+    dict_player = {
+        "allyCode": str(player_proto.allyCode),
+        "name": player_proto.name,
+        "rosterUnit": {},
+    }
+    dict_player_mods = {}
+
+    for unit in player_proto.rosterUnit:
+        unit_def_id = unit.definitionId.split(":")[0]
+        equipped_mods = []
+        for mod in unit.equippedStatMod:
+            mod_def_id = mod.definitionId
+            mod_data = mod_list[mod_def_id]
+            mod_id = mod.id
+            equipped_mods.append({
+                "id": mod_id,
+                "definitionId": mod_def_id,
+            })
+            dict_player_mods[mod_id] = {
+                "id": mod_id,
+                "definitionId": mod_def_id,
+                "level": mod.level,
+                "unit_id": unit_def_id,
+                "slot": mod_data["slot"],
+                "rarity": mod_data["rarity"],
+            }
+
+        dict_player["rosterUnit"][unit_def_id] = {
+            "id": unit.id,
+            "currentLevel": unit.currentLevel,
+            "currentTier": unit.currentTier,
+            "equippedStatMod": equipped_mods,
+        }
+
+    inventory = initialdata_proto.inventory if initialdata_proto.HasField("inventory") else None
+    if inventory is not None:
+        for mod in inventory.unequippedMod:
+            mod_def_id = mod.definitionId
+            mod_data = mod_list[mod_def_id]
+            dict_player_mods[mod.id] = {
+                "id": mod.id,
+                "definitionId": mod_def_id,
+                "level": mod.level,
+                "unit_id": None,
+                "slot": mod_data["slot"],
+                "rarity": mod_data["rarity"],
+            }
+
+        player_credits = sum(
+            int(item.quantity)
+            for item in inventory.currencyItem
+            if item.HasField("currency") and item.currency == 1  # GRIND
+        )
+        initial_inventory = len(inventory.unequippedMod)
+    else:
+        player_credits = 0
+        initial_inventory = 0
+
+    transform_mod_list_to_dict(dict_player)
+    return dict_player, dict_player_mods, player_credits, initial_inventory
+
+
 # STEP3
 # Prepare list of modification commands
 # Manage the global list of mods to ensure not be blocked
@@ -150,74 +219,77 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     if interaction is None:
         print("Récupération des infos du joueur...")
 
-    # Get a fresh roster directly from the RPC. Mod management only needs
-    # the raw roster and must not trigger Crinolo enrichment, cache writes or
-    # database updates performed by go.load_player().
+    # Fetch typed protobuf payloads for this command. Explicitly supplied legacy
+    # dictionaries remain supported for existing internal callers.
     preparation_start = time.perf_counter()
     if dict_player is None:
         stage_start = time.perf_counter()
         e, t, dict_player = await connect_rpc.get_extplayer_data(
-            allyCode, category="MOD_MANAGEMENT"
+            allyCode, category="MOD_MANAGEMENT", output_format="protobuf"
         )
         golog.log(
             "INFO",
-            "stage=mods_prepare_extplayer seconds=%.3f success=%s"
+            "stage=mods_prepare_extplayer seconds=%.3f success=%s format=protobuf"
             % (time.perf_counter() - stage_start, e == 0)
         )
         if e != 0:
             return 1, "ERR: " + t, {}
 
-    # Get fresh player inventory data (unequipped mods and credits).
     if initialdata is None:
         stage_start = time.perf_counter()
         ec, et, initialdata = await connect_rpc.get_player_initialdata(
-            allyCode, category="MOD_MANAGEMENT"
+            allyCode, category="MOD_MANAGEMENT", output_format="protobuf"
         )
         golog.log(
             "INFO",
-            "stage=mods_prepare_initialdata seconds=%.3f success=%s"
+            "stage=mods_prepare_initialdata seconds=%.3f success=%s format=protobuf"
             % (time.perf_counter() - stage_start, ec == 0)
         )
         if ec != 0:
             return ec, et, {}
 
-    # Get player credits
-    player_credits = 0
-    for currencyItem in initialdata["inventory"]["currencyItem"]:
-        if "currency" in currencyItem and currencyItem["currency"] == "GRIND":
-            player_credits = int(currencyItem["quantity"])
+    player_is_proto = isinstance(dict_player, connect_rpc.Rpc.PlayerProfileResponse)
+    initialdata_is_proto = isinstance(initialdata, connect_rpc.Rpc.InitialDataResponse)
 
-    # The RPC returns rosterUnit as a list, whereas the mod-management
-    # helpers expect the dictionary representation produced by go.load_player().
-    # Convert only the roster here; this does not enrich stats or touch caches/DB.
-    stage_start = time.perf_counter()
-    dict_player = goutils.roster_from_list_to_dict(dict_player)
-    golog.log(
-        "INFO",
-        "stage=mods_prepare_roster_index seconds=%.3f units=%d"
-        % (time.perf_counter() - stage_start, len(dict_player["rosterUnit"]))
-    )
+    if player_is_proto and initialdata_is_proto:
+        stage_start = time.perf_counter()
+        dict_player, dict_player_mods, player_credits, initial_inventory = (
+            _prepare_mod_allocation_data_from_protobuf(dict_player, initialdata)
+        )
+        golog.log(
+            "INFO",
+            "stage=mods_prepare_protobuf_normalize seconds=%.3f units=%d mods=%d"
+            % (
+                time.perf_counter() - stage_start,
+                len(dict_player["rosterUnit"]),
+                len(dict_player_mods),
+            )
+        )
+    else:
+        # Compatibility path for callers that explicitly supply legacy dicts.
+        player_credits = 0
+        for currencyItem in initialdata["inventory"]["currencyItem"]:
+            if "currency" in currencyItem and currencyItem["currency"] == "GRIND":
+                player_credits = int(currencyItem["quantity"])
 
-    #Create a dict of all mods for the player, by mod ID
-    #AND modify the mod list of every unit by a dict, by slot
-    if interaction is None:
-        print("Récupération de la liste des mods...")
-    stage_start = time.perf_counter()
-    dict_player_mods = get_dict_player_mods(dict_player, initialdata)
-    golog.log(
-        "INFO",
-        "stage=mods_prepare_mod_index seconds=%.3f mods=%d"
-        % (time.perf_counter() - stage_start, len(dict_player_mods))
-    )
+        stage_start = time.perf_counter()
+        dict_player = goutils.roster_from_list_to_dict(dict_player)
+        golog.log(
+            "INFO",
+            "stage=mods_prepare_roster_index seconds=%.3f units=%d"
+            % (time.perf_counter() - stage_start, len(dict_player["rosterUnit"]))
+        )
 
-    # Transform mod list into dict of mod_id by slot.
-    stage_start = time.perf_counter()
-    transform_mod_list_to_dict(dict_player)
-    golog.log(
-        "INFO",
-        "stage=mods_prepare_roster_transform seconds=%.3f units=%d"
-        % (time.perf_counter() - stage_start, len(dict_player["rosterUnit"]))
-    )
+        stage_start = time.perf_counter()
+        dict_player_mods = get_dict_player_mods(dict_player, initialdata)
+        transform_mod_list_to_dict(dict_player)
+        initial_inventory = len(initialdata["inventory"]["unequippedMod"])
+        golog.log(
+            "INFO",
+            "stage=mods_prepare_legacy_dict seconds=%.3f mods=%d"
+            % (time.perf_counter() - stage_start, len(dict_player_mods))
+        )
+
     golog.log(
         "INFO",
         "stage=mods_prepare_complete seconds=%.3f"
@@ -225,8 +297,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     )
     application_started = time.perf_counter()
 
-    #Get the free space in mod inventory
-    initial_inventory = len(initialdata["inventory"]["unequippedMod"])
+    # Get the free space in mod inventory
     mod_inventory_spares = 500 - initial_inventory
 
     max_inventory = initial_inventory
