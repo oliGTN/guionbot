@@ -2623,6 +2623,30 @@ async def update_tw_status(
     else:
         existing_messages = {}
 
+    # Only Placement and attack messages can be edited. Home messages are
+    # intentionally static, so do not spend a Discord API request fetching them.
+    editable_existing = [
+        territory for territory in dict_messages
+        if territory in existing_messages
+        and (territory.startswith("Placement:") or ":" not in territory)
+    ]
+
+    # Fetch editable messages concurrently. discord.py applies its own rate limits.
+    fetched_messages = {}
+    if tw_bot_channel is not None and editable_existing:
+        async def fetch_tw_message(territory):
+            old_msg_id = existing_messages[territory]
+            try:
+                return territory, await tw_bot_channel.fetch_message(old_msg_id)
+            except discord.errors.NotFound as e:
+                golog.log("ERR", "msg not found id="+str(old_msg_id))
+                raise(e)
+
+        fetched = await asyncio.gather(
+            *(fetch_tw_message(territory) for territory in editable_existing)
+        )
+        fetched_messages = dict(fetched)
+
     for territory in dict_messages:
         msg_txt = dict_messages[territory]
         golog.log("DBG", "["+guild_id+"] TW alert: "+msg_txt)
@@ -2647,34 +2671,22 @@ async def update_tw_status(
                     query+= "VALUES('"+guild_id+"', "+tw_ts+", '"+territory+"', "+str(new_msg.id)+")"
                     golog.log("DBG", query)
                     await connect_mysql.simple_execute_async(query)
-        else:
-            #This zone already has a message
-            old_msg_id = existing_messages[territory]
-            if tw_bot_channel==None:
+        elif territory.startswith("Placement:") or ":" not in territory:
+            # Only editable messages are fetched above; home messages are left untouched.
+            if tw_bot_channel is None:
                 old_msg = None
                 old_msg_txt = ""
             else:
-                try:
-                    old_msg = await tw_bot_channel.fetch_message(old_msg_id)
-                except discord.errors.NotFound as e:
-                    golog.log("ERR", "msg not found id="+str(old_msg_id))
-                    raise(e)
-
+                old_msg = fetched_messages[territory]
                 old_msg_txt = old_msg.content
 
-            #Home messages are not modified
-
-            #Placement messages are updated when modified
-            #Attack messages are updated when modified
-            if territory.startswith('Placement:') \
-               or not ":" in territory:
-                if old_msg_txt != msg_txt:
-                    #Full message modified in TW guild channel
-                    if not bot_test_mode:
-                        if old_msg==None:
-                            print(msg_txt)
-                        else:
-                            await old_msg.edit(content=msg_txt)
+            if old_msg_txt != msg_txt:
+                #Full message modified in TW guild channel
+                if not bot_test_mode:
+                    if old_msg is None:
+                        print(msg_txt)
+                    else:
+                        await old_msg.edit(content=msg_txt)
 
     golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=discord_message_updates seconds=%.3f message_count=%d" %
               (time.perf_counter() - tw_stage_start, len(dict_messages)), identifier=guild_id)
