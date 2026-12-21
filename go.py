@@ -22,6 +22,9 @@ import sys
 from texttable import Texttable
 import time
 
+from google.protobuf.json_format import MessageToDict
+from google.protobuf.message import Message
+
 import config
 import connect_gsheets
 import connect_mysql
@@ -266,6 +269,11 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
         if ec != 0:
             golog.log("WAR", "RPC error ("+et+"). Using cache data from json")
             dict_player_list = prev_dict_player_list
+        elif isinstance(dict_player_list, Message):
+            # Keep load_player's established dictionary contract while allowing
+            # the RPC client to expose typed protobuf responses to other callers.
+            # Protobuf JSON conversion restores the SWGOH camelCase field names.
+            dict_player_list = MessageToDict(dict_player_list)
 
         if dict_player_list == None:
             golog.log("ERR", 'Cannot get player data for '+ac_or_id)
