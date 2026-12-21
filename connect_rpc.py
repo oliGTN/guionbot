@@ -2312,6 +2312,7 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         )
 
     # Get TB id, basic infos and TB events
+    selected_tb_proto = None
     tb_ongoing=False
     if simulated_tb!=None:
 
