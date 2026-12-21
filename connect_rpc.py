@@ -3096,73 +3096,140 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
 
                 dict_zones[zone_name]["platoons"]["filling"][platoon_pos] = platoon_filled
 
-    for event_id in dict_events:
-        event=dict_events[event_id]
-        event_time = int(event["timestamp"])
-        playerName = event["authorName"]
-        if not playerName in dict_tb_players:
-            #should not happen unless new player and until API resynchronizes
-            continue
+    # Newly fetched TB events are processed from their typed protobuf
+    # payloads. Older events loaded from the JSON event files remain on the
+    # legacy dictionary path until the event history is fully protobuf-backed.
+    for event_group_id, event_group in dict_events.items():
+        group_protos = (
+            event_protos.get(event_group_id, {})
+            if event_protos is not None else {}
+        )
+        events_to_process = []
 
-        event_round = int(tb_round + (event_time-tb_round_startTime)/dict_tb[tb_type]["phaseDuration"])
+        for event_id, event in event_group.items():
+            if event_id not in group_protos:
+                events_to_process.append((None, event))
 
-        for event_data in event["data"]:
-            if "zoneData" in event_data["activity"]:
-                zoneData_key = "zoneData"
+        for event_proto in group_protos.values():
+            events_to_process.append((event_proto, None))
+
+        for event_proto, event in events_to_process:
+            if event_proto is not None:
+                event_time = int(event_proto.timestamp)
+                playerName = event_proto.authorName
             else:
-                golog.log("ERR", "Event without zoneData: "+str(event))
+                event_time = int(event["timestamp"])
+                playerName = event["authorName"]
+
+            if playerName not in dict_tb_players:
+                #should not happen unless new player and until API resynchronizes
                 continue
 
-            event_key = event_data["activity"][zoneData_key]["activityLogMessage"]["key"]
-            if "CONFLICT_CONTRIBUTION" in event_key:
-                # Strike partially or completely succesful
-                zone_name = event_data["activity"][zoneData_key]["zoneId"]
-                strike_name = event_data["activity"][zoneData_key]["sourceZoneId"]
+            event_round = int(
+                tb_round
+                + (event_time-tb_round_startTime)
+                / dict_tb[tb_type]["phaseDuration"]
+            )
 
-                score = int(event_data["activity"][zoneData_key]["scoreDelta"])
-                dict_tb_players[playerName]["rounds"][event_round-1]["score"]["strikes"] += score
+            event_zone_items = []
+            if event_proto is not None:
+                for data_proto in event_proto.data:
+                    if data_proto.activityType != "TERRITORY_CONFLICT_ACTIVITY":
+                        continue
+                    if not data_proto.HasField("payload"):
+                        continue
 
-                if event_round == tb_round:
-                    # this dict is only valid for current round
-                    #  as it is used for estimations
-                    dict_strike_zones[strike_name]["eventStrikes"] += 1
-                    dict_strike_zones[strike_name]["eventStrikeScore"] += score
+                    activity_proto = Rpc.TerritoryBattleConflictActivityData()
+                    activity_proto.ParseFromString(data_proto.payload)
+                    if not activity_proto.HasField("zoneData"):
+                        golog.log(
+                            "ERR",
+                            "TB protobuf event without zoneData: "+event_proto.id
+                        )
+                        continue
 
-                if "bonus" in strike_name:
-                    strike_shortname="_".join(strike_name.split("_")[-3:])
-                else:
-                    strike_shortname="_".join(strike_name.split("_")[-2:])
+                    zone_data = activity_proto.zoneData
+                    if not zone_data.HasField("activityLogMessage"):
+                        continue
+                    activity_log = zone_data.activityLogMessage
+                    done_waves = (
+                        activity_log.param[2].paramValue[0]
+                        if len(activity_log.param) > 2
+                        and len(activity_log.param[2].paramValue) > 0
+                        else ""
+                    )
+                    total_waves = (
+                        activity_log.param[3].paramValue[0]
+                        if len(activity_log.param) > 3
+                        and len(activity_log.param[3].paramValue) > 0
+                        else ""
+                    )
+                    event_zone_items.append((
+                        activity_log.key,
+                        zone_data.zoneId,
+                        zone_data.sourceZoneId,
+                        zone_data.scoreDelta,
+                        done_waves,
+                        total_waves
+                    ))
+            else:
+                for event_data in event["data"]:
+                    if "zoneData" not in event_data["activity"]:
+                        golog.log("ERR", "Event without zoneData: "+str(event))
+                        continue
+                    zone_data = event_data["activity"]["zoneData"]
+                    activity_log = zone_data["activityLogMessage"]
+                    done_waves = activity_log["param"][2]["paramValue"][0]
+                    total_waves = activity_log["param"][3]["paramValue"][0]
+                    event_zone_items.append((
+                        activity_log["key"],
+                        zone_data["zoneId"],
+                        zone_data.get("sourceZoneId", ""),
+                        zone_data["scoreDelta"],
+                        done_waves,
+                        total_waves
+                    ))
 
-                done_waves = event_data["activity"][zoneData_key]["activityLogMessage"]["param"][2]["paramValue"][0]
-                total_waves = event_data["activity"][zoneData_key]["activityLogMessage"]["param"][3]["paramValue"][0]
-                dict_tb_players[playerName]["rounds"][event_round-1]["strikes"][strike_shortname] = done_waves+"/"+total_waves
+            for event_key, zone_name, strike_name, score_value, done_waves, total_waves in event_zone_items:
+                if "CONFLICT_CONTRIBUTION" in event_key:
+                    # Strike partially or completely succesful
+                    score = int(score_value)
+                    dict_tb_players[playerName]["rounds"][event_round-1]["score"]["strikes"] += score
 
-            elif "RECON_CONTRIBUTION" in event_key:
-                #Complete a platoon
-                zone_name = event_data["activity"][zoneData_key]["zoneId"]
-                score = int(event_data["activity"][zoneData_key]["scoreDelta"])
-                dict_tb_players[playerName]["rounds"][event_round-1]["score"]["Platoons"] += score
+                    if event_round == tb_round:
+                        # this dict is only valid for current round
+                        # as it is used for estimations
+                        dict_strike_zones[strike_name]["eventStrikes"] += 1
+                        dict_strike_zones[strike_name]["eventStrikeScore"] += score
 
-            elif "DEPLOY" in event_key:
-                #Deployment (strike or platoon)
-                zone_name = event_data["activity"][zoneData_key]["zoneId"]
-                score = int(event_data["activity"][zoneData_key]["scoreDelta"])
+                    if "bonus" in strike_name:
+                        strike_shortname = "_".join(strike_name.split("_")[-3:])
+                    else:
+                        strike_shortname = "_".join(strike_name.split("_")[-2:])
 
-                if dict_tb[zone_name]["type"] == "ships":
-                    dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedShips"] += score
-                    dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedMix"] += score
-                elif dict_tb[zone_name]["type"] == "chars":
-                    dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedChars"] += score
-                    dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedMix"] += score
-                else:
-                    dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedMix"] += score
+                    dict_tb_players[playerName]["rounds"][event_round-1]["strikes"][strike_shortname] = done_waves+"/"+total_waves
 
-            elif "COVERT_COMPLETE" in event_key:
-                # Special mission
-                zone_name = event_data["activity"][zoneData_key]["zoneId"]
-                strike_name = event_data["activity"][zoneData_key]["sourceZoneId"]
-                strike_shortname="_".join(strike_name.split("_")[-2:])
-                dict_tb_players[playerName]["rounds"][event_round-1]["coverts"][strike_shortname] = True
+                elif "RECON_CONTRIBUTION" in event_key:
+                    # Complete a platoon
+                    score = int(score_value)
+                    dict_tb_players[playerName]["rounds"][event_round-1]["score"]["Platoons"] += score
+
+                elif "DEPLOY" in event_key:
+                    # Deployment (strike or platoon)
+                    score = int(score_value)
+                    if dict_tb[zone_name]["type"] == "ships":
+                        dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedShips"] += score
+                        dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedMix"] += score
+                    elif dict_tb[zone_name]["type"] == "chars":
+                        dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedChars"] += score
+                        dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedMix"] += score
+                    else:
+                        dict_tb_players[playerName]["rounds"][event_round-1]["score"]["deployedMix"] += score
+
+                elif "COVERT_COMPLETE" in event_key:
+                    # Special mission
+                    strike_shortname = "_".join(strike_name.split("_")[-2:])
+                    dict_tb_players[playerName]["rounds"][event_round-1]["coverts"][strike_shortname] = True
 
     for mapstat in (mapstats_proto if mapstats_proto is not None else mapstats):
         if mapstats_proto is not None:
