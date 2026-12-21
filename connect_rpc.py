@@ -3634,15 +3634,22 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
         dict_events = ret_data[2]
 
     golog.log("INFO", "TW_STATUS_TIMING stage=guild_data_ready seconds=%.3f" % (time.perf_counter() - timing_start))
-    guildId = dict_guild["profile"]["id"]
+    # Prefer typed protobuf fields when the periodic refresh supplied them.
+    guildId = (
+        guild_proto.profile.id
+        if guild_proto is not None
+        else dict_guild["profile"]["id"]
+    )
 
     tw_id=None
     tw_round=None
     cur_tw=None
+    proto_tw_status=None
     if guild_proto is not None:
         # Use the typed snapshot for TW identification. Keep the matching
         # dictionary status for the existing squad/territory processing below.
         for proto_status in guild_proto.territoryWarStatus:
+            proto_tw_status = proto_status
             tw_id = proto_status.instanceId
             if proto_status.HasField("awayGuild"):
                 tw_round = proto_status.currentRound
@@ -3704,8 +3711,13 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
     prev_dict_guild[guild_id] = dict_guild
 
     if tw_round >= 0:
-        opp_guildName = cur_tw["awayGuild"]["profile"]["name"]
-        opp_guildId = cur_tw["awayGuild"]["profile"]["id"]
+        if proto_tw_status is not None:
+            opp_profile = proto_tw_status.awayGuild.profile
+            opp_guildName = opp_profile.name
+            opp_guildId = opp_profile.id
+        else:
+            opp_guildName = cur_tw["awayGuild"]["profile"]["name"]
+            opp_guildId = cur_tw["awayGuild"]["profile"]["id"]
     else:
         opp_guildName = "unknown"
         opp_guildId = 0
