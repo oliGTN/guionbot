@@ -2689,8 +2689,10 @@ async def update_tw_status(
                     print(msg_txt)
                 else:
                     send_started = time.perf_counter()
-                    new_msg = await tw_bot_channel.send(msg_txt)
-                    record_discord_operation("send", territory, send_started)
+                    try:
+                        new_msg = await tw_bot_channel.send(msg_txt)
+                    finally:
+                        record_discord_operation("send", territory, send_started)
                     query = "INSERT INTO tw_messages(guild_id, tw_ts, zone, msg_id) "
                     query+= "VALUES('"+guild_id+"', "+tw_ts+", '"+territory+"', "+str(new_msg.id)+")"
                     golog.log("DBG", query)
