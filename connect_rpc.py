@@ -3704,8 +3704,8 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
     prev_dict_guild[guild_id] = dict_guild
 
     if tw_round >= 0:
-        opp_guildName = battleStatus["awayGuild"]["profile"]["name"]
-        opp_guildId = battleStatus["awayGuild"]["profile"]["id"]
+        opp_guildName = cur_tw["awayGuild"]["profile"]["name"]
+        opp_guildId = cur_tw["awayGuild"]["profile"]["id"]
     else:
         opp_guildName = "unknown"
         opp_guildId = 0
