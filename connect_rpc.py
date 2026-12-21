@@ -2250,11 +2250,15 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
 
     ##################
     # Get guild current data from RPC
-    ec, et, rpc_data = await get_guild_rpc_data(guild_id, ["TB"],
-                                  force_update, allyCode=allyCode,
-                                  dict_guild=dict_guild,
-                                  dict_TBmapstats=dict_TBmapstats,
-                                  dict_events=dict_all_events)
+    tb_timing_start = time.perf_counter()
+    ec, et, rpc_data = await get_guild_rpc_data(
+        guild_id, ["TB"], force_update,
+        allyCode=allyCode,
+        dict_guild=dict_guild,
+        dict_TBmapstats=dict_TBmapstats,
+        dict_events=dict_all_events,
+        guild_output_format="protobuf",
+        return_guild_proto=True)
     if ec!=0:
         return 1, et, None
 
@@ -2266,8 +2270,22 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         mapstats=dict_TBmapstats
     if dict_all_events==None:
         dict_all_events=rpc_data[2]
-    guildName = dict_guild["profile"]["name"]
-    guild_id = dict_guild["profile"]["id"]
+    guild_proto = rpc_data[3] if len(rpc_data) > 3 else None
+    guildName = (
+        guild_proto.profile.name
+        if guild_proto is not None
+        else dict_guild["profile"]["name"]
+    )
+    guild_id = (
+        guild_proto.profile.id
+        if guild_proto is not None
+        else dict_guild["profile"]["id"]
+    )
+    golog.log(
+        "INFO",
+        "TB_STATUS_TIMING stage=guild_data_ready seconds=%.3f protobuf=%s"
+        % (time.perf_counter() - tb_timing_start, guild_proto is not None)
+    )
 
     #get guild members
     dict_members_by_id={}
@@ -2389,31 +2407,76 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         #Initialize empty list of events
         dict_events={}
 
-    elif "territoryBattleStatus" in dict_guild:
+    elif guild_proto is not None or "territoryBattleStatus" in dict_guild:
         #######################
-        # Case of real status of the guild TB
-        # could be ongoing (should be)
-        # or not (robustness)
+        # Real guild TB status. Select the active battle from protobuf when
+        # available; retain the JSON snapshot as a compatibility bridge for
+        # the remaining legacy calculations in this incremental migration.
         #######################
-        for battleStatus in dict_guild["territoryBattleStatus"]:
-            if battleStatus["selected"]:
-                battle_id = battleStatus["instanceId"]
-                tb_ongoing=True
-                tb_type = battleStatus["definitionId"]
-                tb_name = dict_tb[tb_type]["shortname"]
-                golog.log("DBG", "Selected TB = "+battle_id+"/"+tb_type)
-                if not tb_type in dict_tb:
-                    return 1, "TB inconnue du bot", None
+        selected_tb_proto = None
+        if guild_proto is not None:
+            selected_tb_proto = next(
+                (status for status in guild_proto.territoryBattleStatus
+                 if status.selected),
+                None
+            )
+            if selected_tb_proto is not None:
+                battleStatus = next(
+                    (status for status in dict_guild.get("territoryBattleStatus", [])
+                     if status.get("instanceId") == selected_tb_proto.instanceId),
+                    None
+                )
+                if battleStatus is None:
+                    return 1, "Active TB protobuf/JSON snapshot mismatch", None
+                golog.log(
+                    "INFO",
+                    "TB_STATUS_TIMING stage=active_tb_selected instance=%s round=%s zones=%s"
+                    % (
+                        selected_tb_proto.instanceId,
+                        selected_tb_proto.currentRound,
+                        len(selected_tb_proto.conflictZoneStatus)
+                        + len(selected_tb_proto.strikeZoneStatus)
+                        + len(selected_tb_proto.covertZoneStatus)
+                        + len(selected_tb_proto.reconZoneStatus)
+                    )
+                )
+        else:
+            battleStatus = next(
+                (status for status in dict_guild["territoryBattleStatus"]
+                 if status["selected"]),
+                None
+            )
 
-                if my_tb_round == None:
-                    tb_round = battleStatus["currentRound"]
-                    if tb_round==7:
-                        golog.log("INFO", battleStatus["instanceId"])
-                        golog.log("INFO", battleStatus["definitionId"])
-                        golog.log("INFO", battleStatus["conflictZoneStatus"])
-                        golog.log("INFO", battleStatus["currentRound"])
-                else:
-                    tb_round = my_tb_round
+        if battleStatus is not None:
+            battle_id = (
+                selected_tb_proto.instanceId
+                if selected_tb_proto is not None
+                else battleStatus["instanceId"]
+            )
+            tb_ongoing=True
+            tb_type = (
+                selected_tb_proto.definitionId
+                if selected_tb_proto is not None
+                else battleStatus["definitionId"]
+            )
+            if not tb_type in dict_tb:
+                return 1, "TB inconnue du bot", None
+            tb_name = dict_tb[tb_type]["shortname"]
+            golog.log("DBG", "Selected TB = "+battle_id+"/"+tb_type)
+
+            if my_tb_round == None:
+                tb_round = (
+                    selected_tb_proto.currentRound
+                    if selected_tb_proto is not None
+                    else battleStatus["currentRound"]
+                )
+                if tb_round==7:
+                    golog.log("INFO", battle_id)
+                    golog.log("INFO", tb_type)
+                    golog.log("INFO", battleStatus["conflictZoneStatus"])
+                    golog.log("INFO", tb_round)
+            else:
+                tb_round = my_tb_round
 
                 if tb_round > dict_tb[tb_type]["maxRound"]:
                     # Synthesis round, very short duration after end of TB
