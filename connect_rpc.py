@@ -3092,77 +3092,84 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
                 strike_shortname="_".join(strike_name.split("_")[-2:])
                 dict_tb_players[playerName]["rounds"][event_round-1]["coverts"][strike_shortname] = True
 
-    for mapstat in mapstats:
-        if mapstat["mapStatId"].startswith("strike_attempt_round_"):
-            mapstat_round = int(mapstat["mapStatId"][-1])
-            if "playerStat" in mapstat:
-                for playerstat in mapstat["playerStat"]:
-                    member_id = playerstat["memberId"]
-                    playerName = dict_members_by_id[member_id]["playerName"]
-                    if not playerName in dict_tb_players:
-                        continue
+    for mapstat in (mapstats_proto if mapstats_proto is not None else mapstats):
+        if mapstats_proto is not None:
+            mapstat_id = mapstat.mapStatId
+            player_stats = mapstat.playerStat
+        else:
+            mapstat_id = mapstat["mapStatId"]
+            player_stats = mapstat.get("playerStat", [])
 
-                    attempts = int(playerstat["score"])
-                    dict_tb_players[playerName]["rounds"][mapstat_round-1]["strike_attempts"] = attempts
+        if mapstat_id.startswith("strike_attempt_round_"):
+            mapstat_round = int(mapstat_id[-1])
+            for playerstat in player_stats:
+                member_id = playerstat.memberId if mapstats_proto is not None else playerstat["memberId"]
+                player_score = playerstat.score if mapstats_proto is not None else playerstat["score"]
+                playerName = dict_members_by_id[member_id]["playerName"]
+                if not playerName in dict_tb_players:
+                    continue
 
-        elif mapstat["mapStatId"].startswith("strike_encounter_round_"):
-            mapstat_round = int(mapstat["mapStatId"][-1])
-            if "playerStat" in mapstat:
-                for playerstat in mapstat["playerStat"]:
-                    member_id = playerstat["memberId"]
-                    playerName = dict_members_by_id[member_id]["playerName"]
-                    if not playerName in dict_tb_players:
-                        continue
+                attempts = int(player_score)
+                dict_tb_players[playerName]["rounds"][mapstat_round-1]["strike_attempts"] = attempts
 
-                    waves = int(playerstat["score"])
-                    dict_tb_players[playerName]["rounds"][mapstat_round-1]["strike_waves"] = waves
+        elif mapstat_id.startswith("strike_encounter_round_"):
+            mapstat_round = int(mapstat_id[-1])
+            for playerstat in player_stats:
+                member_id = playerstat.memberId if mapstats_proto is not None else playerstat["memberId"]
+                player_score = playerstat.score if mapstats_proto is not None else playerstat["score"]
+                playerName = dict_members_by_id[member_id]["playerName"]
+                if not playerName in dict_tb_players:
+                    continue
 
-        elif mapstat["mapStatId"].startswith("covert_attempt_round_"):
-            mapstat_round = int(mapstat["mapStatId"][-1])
-            if "playerStat" in mapstat:
-                for playerstat in mapstat["playerStat"]:
-                    member_id = playerstat["memberId"]
-                    playerName = dict_members_by_id[member_id]["playerName"]
-                    if not playerName in dict_tb_players:
-                        continue
+                waves = int(player_score)
+                dict_tb_players[playerName]["rounds"][mapstat_round-1]["strike_waves"] = waves
 
-                    attempts = int(playerstat["score"])
-                    dict_tb_players[playerName]["rounds"][mapstat_round-1]["covert_attempts"] = attempts
+        elif mapstat_id.startswith("covert_attempt_round_"):
+            mapstat_round = int(mapstat_id[-1])
+            for playerstat in player_stats:
+                member_id = playerstat.memberId if mapstats_proto is not None else playerstat["memberId"]
+                player_score = playerstat.score if mapstats_proto is not None else playerstat["score"]
+                playerName = dict_members_by_id[member_id]["playerName"]
+                if not playerName in dict_tb_players:
+                    continue
 
-        elif mapstat["mapStatId"].startswith("power_round_"):
-            mapstat_round = int(mapstat["mapStatId"][-1])
-            if "playerStat" in mapstat:
-                for playerstat in mapstat["playerStat"]:
-                    member_id = playerstat["memberId"]
-                    if not member_id in dict_members_by_id:
-                        #player has left the guild
-                        continue
-                    playerName = dict_members_by_id[member_id]["playerName"]
-                    if not playerName in dict_tb_players:
-                        #should not happen unless new player and until API resynchronizes
-                        continue
+                attempts = int(player_score)
+                dict_tb_players[playerName]["rounds"][mapstat_round-1]["covert_attempts"] = attempts
 
-                    score = int(playerstat["score"])
-                    dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"] = score
-                    if dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"] != dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedMix"]:
-                        golog.log("WAR", "Event deployment does not match total deployment for "+playerName)
-                        golog.log("WAR", "("+str(dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedMix"])+" vs "+str(dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"])+")")
+        elif mapstat_id.startswith("power_round_"):
+            mapstat_round = int(mapstat_id[-1])
+            for playerstat in player_stats:
+                member_id = playerstat.memberId if mapstats_proto is not None else playerstat["memberId"]
+                player_score = playerstat.score if mapstats_proto is not None else playerstat["score"]
+                if not member_id in dict_members_by_id:
+                    #player has left the guild
+                    continue
+                playerName = dict_members_by_id[member_id]["playerName"]
+                if not playerName in dict_tb_players:
+                    #should not happen unless new player and until API resynchronizes
+                    continue
 
-                        #Estimate ships / chars score from total score and current ship / char
-                        not_deployed_ships = dict_tb_players[playerName]["ship_gp"] - dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedShips"]
-                        not_deployed_chars = dict_tb_players[playerName]["char_gp"] - dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedChars"]
-                        bonus_deployment = dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"] - dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedMix"]
+                score = int(player_score)
+                dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"] = score
+                if dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"] != dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedMix"]:
+                    golog.log("WAR", "Event deployment does not match total deployment for "+playerName)
+                    golog.log("WAR", "("+str(dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedMix"])+" vs "+str(dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"])+")")
 
-                        if (not_deployed_ships + not_deployed_chars) == 0:
-                            #if everything is deployed, no need for bonus
-                            bonus_ships = 0
-                            bonus_chars = 0
-                        else:
-                            bonus_ships = int(bonus_deployment * not_deployed_ships / (not_deployed_ships + not_deployed_chars))
-                            bonus_chars = int(bonus_deployment * not_deployed_chars / (not_deployed_ships + not_deployed_chars))
-                        dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedShips"] += bonus_ships
-                        dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedChars"] += bonus_chars
-                        dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedMix"] = dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"]
+                    #Estimate ships / chars score from total score and current ship / char
+                    not_deployed_ships = dict_tb_players[playerName]["ship_gp"] - dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedShips"]
+                    not_deployed_chars = dict_tb_players[playerName]["char_gp"] - dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedChars"]
+                    bonus_deployment = dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"] - dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedMix"]
+
+                    if (not_deployed_ships + not_deployed_chars) == 0:
+                        #if everything is deployed, no need for bonus
+                        bonus_ships = 0
+                        bonus_chars = 0
+                    else:
+                        bonus_ships = int(bonus_deployment * not_deployed_ships / (not_deployed_ships + not_deployed_chars))
+                        bonus_chars = int(bonus_deployment * not_deployed_chars / (not_deployed_ships + not_deployed_chars))
+                    dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedShips"] += bonus_ships
+                    dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedChars"] += bonus_chars
+                    dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployedMix"] = dict_tb_players[playerName]["rounds"][mapstat_round-1]["score"]["deployed"]
 
     dict_remaining_deploy = {"ships": {"all": 0, "officers": 0},
                              "chars": {"all": 0, "officers": 0},
