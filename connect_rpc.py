@@ -229,19 +229,11 @@ async def get_guild_rpc_data(
                 golog.log("WAR", [ec, et])
                 return ec, et, None
             if guild_output_format == "protobuf":
+                # Keep the typed response as the primary mapstats payload.
+                # get_tb_status consumes it directly; JSON callers retain the
+                # existing dictionary contract.
                 tb_mapstats_proto = fetched_mapstats
-                # Preserve the existing public return shape with a minimal
-                # mapstats dictionary, while TB calculations consume protobuf.
-                dict_TBmapstats = [
-                    {
-                        "mapStatId": stat.mapStatId,
-                        "playerStat": [
-                            {"memberId": player.memberId, "score": player.score}
-                            for player in stat.playerStat
-                        ]
-                    }
-                    for stat in tb_mapstats_proto
-                ]
+                dict_TBmapstats = None
             else:
                 dict_TBmapstats = fetched_mapstats
         else:
@@ -281,7 +273,11 @@ async def get_guild_rpc_data(
     # TO-DO
 
     golog.log("DBG", "END get_guild_rpc_data")
-    result_data = [dict_guild, dict_TBmapstats, dict_events]
+    result_data = [
+        dict_guild,
+        tb_mapstats_proto if guild_output_format == "protobuf" else dict_TBmapstats,
+        dict_events
+    ]
     if return_guild_proto:
         result_data.append(guild_proto)
         result_data.append(tb_mapstats_proto)
@@ -2724,8 +2720,17 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
     if simulated_tb is None and prev_round is None and mapstats:
         mapstats_filename = "EVENTS/"+guild_id+"_"+battle_id+"_mapstats.json"
         tmp_filename = mapstats_filename + ".tmp"
+        if mapstats_proto is not None:
+            # Convert only at the JSON persistence boundary. The live TB
+            # calculations below continue to consume protobuf messages.
+            persisted_mapstats = [
+                MessageToDict(stat, preserving_proto_field_name=False)
+                for stat in mapstats_proto
+            ]
+        else:
+            persisted_mapstats = mapstats
         with open(tmp_filename, 'w') as fjson:
-            fjson.write(json_dumps(mapstats, indent=4))
+            fjson.write(json_dumps(persisted_mapstats, indent=4))
         os.replace(tmp_filename, mapstats_filename)
 
     prev_dict_guild[guild_id] = dict_guild
