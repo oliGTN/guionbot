@@ -2304,6 +2304,19 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         mapstats=rpc_data[1]
     else:
         mapstats=dict_TBmapstats
+    mapstats_proto = rpc_data[4] if len(rpc_data) > 4 else None
+    if mapstats_proto is not None:
+        golog.log(
+            "INFO",
+            "TB_STATUS_TIMING stage=mapstats_ready count=%s protobuf=True"
+            % len(mapstats_proto)
+        )
+    else:
+        golog.log(
+            "INFO",
+            "TB_STATUS_TIMING stage=mapstats_ready count=%s protobuf=False"
+            % len(mapstats)
+        )
     if dict_all_events==None:
         dict_all_events=rpc_data[2]
     guild_proto = rpc_data[3] if len(rpc_data) > 3 else None
