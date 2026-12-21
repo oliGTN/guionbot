@@ -3173,8 +3173,22 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
                     continue
                 zone_data = event_data["activity"]["zoneData"]
                 activity_log = zone_data["activityLogMessage"]
-                done_waves = activity_log["param"][2]["paramValue"][0]
-                total_waves = activity_log["param"][3]["paramValue"][0]
+                # Some TB activity messages omit wave parameters (for
+                # example, deployment or partial activity records). Keep the
+                # score/event processing, but leave the wave display empty.
+                activity_params = activity_log.get("param", [])
+                done_waves = (
+                    activity_params[2].get("paramValue", [""])[0]
+                    if len(activity_params) > 2
+                    and activity_params[2].get("paramValue")
+                    else ""
+                )
+                total_waves = (
+                    activity_params[3].get("paramValue", [""])[0]
+                    if len(activity_params) > 3
+                    and activity_params[3].get("paramValue")
+                    else ""
+                )
                 event_zone_items.append((
                     activity_log["key"],
                     zone_data["zoneId"],
