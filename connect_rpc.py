@@ -216,12 +216,34 @@ async def get_guild_rpc_data(
     active_territory_event = selected_tb or active_tw
 
     ### TBmapstats
+    tb_mapstats_proto = None
     if dict_TBmapstats==None:
         if selected_tb:
-            ec, et, dict_TBmapstats = await get_TBmapstats_data(guild_id, force_update, allyCode=allyCode)
+            ec, et, fetched_mapstats = await get_TBmapstats_data(
+                guild_id,
+                force_update,
+                allyCode=allyCode,
+                output_format=("protobuf" if guild_output_format == "protobuf" else "json")
+            )
             if ec!=0:
                 golog.log("WAR", [ec, et])
                 return ec, et, None
+            if guild_output_format == "protobuf":
+                tb_mapstats_proto = fetched_mapstats
+                # Preserve the existing public return shape with a minimal
+                # mapstats dictionary, while TB calculations consume protobuf.
+                dict_TBmapstats = [
+                    {
+                        "mapStatId": stat.mapStatId,
+                        "playerStat": [
+                            {"memberId": player.memberId, "score": player.score}
+                            for player in stat.playerStat
+                        ]
+                    }
+                    for stat in tb_mapstats_proto
+                ]
+            else:
+                dict_TBmapstats = fetched_mapstats
         else:
             dict_TBmapstats={}
 
@@ -262,6 +284,7 @@ async def get_guild_rpc_data(
     result_data = [dict_guild, dict_TBmapstats, dict_events]
     if return_guild_proto:
         result_data.append(guild_proto)
+        result_data.append(tb_mapstats_proto)
     return 0, "", result_data
 
 #########################################
