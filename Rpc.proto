@@ -472,6 +472,9 @@ message Guild {
     repeated TerritoryBattleResult territoryBattleResult=10;
     repeated TerritoryWarStatus territoryWarStatus=11;
     repeated TerritoryWarResult recentTerritoryWarResult=17;
+
+    repeated GuildRaidStatus raidStatus=4;
+    repeated RoomData roomAvailable=12;
 }
 
 message GuildMember {
@@ -482,6 +485,9 @@ message GuildMember {
     repeated GuildMemberContribution memberContribution=11;
     optional int64 guildJoinTime=12;
     optional int64 galacticPower=13;
+
+    optional int64 lastActivityTime=8;
+    optional string leagueId=18;
 }
 
 message GuildProfile {
@@ -489,6 +495,15 @@ message GuildProfile {
     optional string name=2;
     optional int32 memberCount=9;
     optional int64 guildGalacticPower=19;
+
+    optional string externalMessageKey=3;
+    optional int32 memberMax=10;
+    optional int64 leaderboardScore=15;
+    optional string bannerColorId=16;
+    optional string bannerLogoId=17;
+    optional string chatChannelId=20;
+    repeated GuildRaidLaunchConfig raidLaunchConfig=22;
+    optional TerritoryBattleRecord bestTerritoryBattle=24;
 }
 
 message TerritoryWarResult {
@@ -529,6 +544,11 @@ message TerritoryBattleStatus {
     repeated TerritoryCovertZoneStatus covertZoneStatus=13;
     repeated TerritoryMapStat currentStat=14;
     optional bool selected=17;
+
+    optional TerritoryBattlePlayerStatus playerStatus=8;
+    optional int64 currentRoundEndTime=11;
+    optional int64 lastCommandNotificationTime=15;
+    optional bool mapCompletedEarly=16;
 }
 
 message TerritoryBattleResult {
@@ -581,11 +601,18 @@ message TerritoryWarStatus {
     optional int32 currentRound=3;
     optional TerritoryWarGuildStatus homeGuild=6;
     optional TerritoryWarGuildStatus awayGuild=7;
+
+    optional string definitionId=2;
+    optional int64 currentRoundEndTime=4;
+    optional TerritoryWarPlayerStatus playerStatus=8;
+    repeated TerritoryWarParticipant optedInMember=11;
 }
 
 message TerritoryWarGuildStatus {
     optional TerritoryGuildProfile profile=1;
     repeated TerritoryWarConflictZoneStatus conflictStatus=2;
+
+    repeated TerritoryReconZoneStatus reconStatus=3;
 }
 
 message TerritoryWarConflictZoneStatus {
@@ -632,4 +659,181 @@ enum ZoneState {
     ZONEACTIVE=2;
     ZONEOPEN=3;
     ZONECOMPLETE=4;
+}
+
+// Canonical nested messages/enums required by PERIODIC_REFRESH projection.
+message BucketItem {
+    optional string id=1;
+    optional ItemType type=2;
+    optional int32 minQuantity=4;
+    optional int32 maxQuantity=5;
+    optional int32 rarity=6;
+    optional StatMod statMod=7;
+    optional int32 previewRarity=8;
+    optional int32 unitLevel=9;
+    optional int32 unitTier=10;
+    optional bool primaryReward=11;
+}
+
+message CachedRaidRewards {
+    repeated RankRewardPreview rankRewardPreview=1;
+    repeated RankRewardPreview immediateRegularRankRewardPreview=2;
+}
+
+message CampaignElementIdentifier {
+    optional string campaignId=1;
+    optional string campaignMapId=2;
+    optional string campaignNodeId=3;
+    optional CampaignNodeDifficulty campaignNodeDifficulty=4;
+    optional string campaignMissionId=5;
+}
+
+enum CampaignNodeDifficulty {
+    NOTSET=0;
+    NORMALDIFF=4;
+    HARDDIFF=5;
+    NIGHTMAREDIFF=6;
+    SPECIALDIFF=7;
+    IDIFF=8;
+    IIDIFF=9;
+    IIIDIFF=10;
+    IVDIFF=11;
+    VDIFF=12;
+    VIDIFF=13;
+}
+
+message GuildRaidLaunchConfig {
+    optional string raidId=1;
+    optional CampaignElementIdentifier campaignMissionIdentifier=2;
+    optional bool autoLaunch=3;
+    optional bool autoLaunchImmediately=4;
+    optional int64 autoLaunchTime=5;
+    optional int64 joinPeriodDuration=6;
+    optional bool autoSimEnabled=7;
+}
+
+message GuildRaidStatus {
+    optional string raidId=1;
+    optional int64 expireTime=2;
+    optional float raidProgress=3;
+    optional BattleUnitState opponentUnitState=8;
+    optional BattleUnitState playerUnitState=9;
+    optional CampaignElementIdentifier identifier=10;
+    optional string instanceId=11;
+    optional bool hasPlayerParticipated=15;
+    optional RaidState raidState=17;
+    optional int64 tallyEndTime=18;
+    optional bool elligibleForRewards=19;
+    optional int64 activateTimeMs=20;
+    optional bool forbidLateEntry=21;
+    optional int64 joinPeriodEndTimeMs=22;
+    repeated RaidMember raidMember=23;
+    optional bool simEnabled=24;
+    optional string encounterId=25;
+    optional string lastEncounterIdPlayerParticipated=26;
+    optional int32 currentEncounterPointsScored=27;
+    optional int64 guildRewardScore=28;
+    optional CachedRaidRewards cachedRewards=31;
+}
+
+enum ItemType {
+    ITEM_EMPTY = 1;
+    ITEM_UNIT = 2;
+    ITEM_CURRENCY = 3;
+    ITEM_BUCKET = 4;
+    ITEM_CONSUMABLE = 5;
+    ITEM_XP = 6;
+    ITEM_MATERIAL = 7;
+    ITEM_ENERGY = 8;
+    ITEM_RECIPE = 10;
+    ITEM_EQUIPMENT = 11;
+    ITEM_EVENTKEYCARD = 12;
+    ITEM_POWERUPBUNDLE = 13;
+    ITEM_MYSTERYBOX = 14;
+    ITEM_STATMOD = 15;
+    ITEM_MYSTERYSTATMOD = 16;
+    ITEM_PLAYERTITLE = 17;
+    ITEM_STATMODPARAMETERIZED = 18;
+    ITEM_PLAYERPORTRAIT = 19;
+    ITEM_SEASONPOINT = 20;
+    ITEM_GALACTICBUNDLE = 21;
+    ITEM_CONQUESTPOINT = 22;
+    ITEM_ARTIFACT = 23;
+    ITEM_CONQUESTCONSUMABLE = 24;
+    ITEM_BATTLEPASS = 25;
+    ITEM_LOGINCALENDAR = 26;
+    ITEM_CONQUESTSTAMINAREGENREDUCE = 27;
+    ITEM_CONQUESTENERGYREGENREDUCE = 28;
+    ITEM_CONQUESTARTIFACTFREESWAPBONUS = 29;
+    ITEM_DATACRON = 30;
+}
+
+message RaidMember {
+    optional string playerId=1;
+    optional int64 memberProgress=2;
+    optional int32 memberRank=3;
+    optional int32 memberAttempt=4;
+}
+
+enum RaidState {
+    RAIDINPROGRESS=1;
+    RAIDINTALLY=2;
+    RAIDCOMPLETE=3;
+    RAIDEXPIRED=4;
+}
+
+message RankRewardPreview {
+    optional int32 rankStart=1;
+    optional int32 rankEnd=2;
+    repeated BucketItem primaryReward=3;
+    repeated BucketItem detailedReward=4;
+}
+
+message RoomData {
+    optional string roomId=1;
+    optional RoomType type=2;
+    optional string name=3;
+    optional string topic=4;
+    optional int64 creationTime=5;
+    optional string ownerId=6;
+}
+
+enum RoomType {
+    GUILDDEFAULT=1;
+    GUILDCHAT=2;
+    GUILDCHATOFFICER=3;
+    PLAYERDIRECTCHAT=4;
+    PLAYERGROUPCHAT=5;
+}
+
+message TerritoryBattlePlayerStatus {
+	repeated TerritoryPlayerZoneStatus zoneStatus=1;
+	repeated TerritoryPlayerUnitStatus unitStatus=2;
+}
+
+message TerritoryBattleRecord {
+	optional string instanceId=1;
+	optional int32 totalStars=2;
+	optional int64 endTime=3;
+}
+
+message TerritoryPlayerUnitStatus {
+    optional string unitId=1;
+    optional string deployedZoneId=2;
+}
+
+message TerritoryPlayerZoneStatus {
+    optional string zoneId=1;
+    optional int32 attempt=2;
+}
+
+message TerritoryWarParticipant {
+    optional string memberId=1;
+    optional int64 joinTime=2;
+    optional int32 power=4;
+}
+
+message TerritoryWarPlayerStatus {
+    repeated TerritoryPlayerUnitStatus unitStatus=2;
+    repeated UnitBattleStat warRoster=3;
 }
