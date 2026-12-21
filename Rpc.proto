@@ -472,11 +472,13 @@ message EraUnitStatus {
 
 
 // ------------------------------------------------------------
-// Reduced guild response schema
+// Complete Guild response schema
 //
-// update_extguild currently consumes only the guild profile ID and
-// recent Territory War results. Keep the canonical field numbers and
-// wire types; all other Guild fields are intentionally omitted.
+// Keep every field number and wire type aligned with the canonical
+// Guild definition in swgoh_rpc_server/Rpc.proto. Reduced server-side
+// categories use the same wire format and populate only their selected
+// fields, so one complete client Guild message handles both FULL and
+// category-projected responses.
 // ------------------------------------------------------------
 
 message GetGuildResponse {
@@ -486,13 +488,19 @@ message GetGuildResponse {
 message Guild {
     optional GuildProfile profile=1;
     repeated GuildMember member=2;
+    repeated GuildRaidStatus raidStatus=4;
+    optional GuildInventory inventory=5;
+    repeated GuildRaidResult raidResult=6;
     repeated TerritoryBattleStatus territoryBattleStatus=8;
+    repeated GameEvent guildEvents=9;
     repeated TerritoryBattleResult territoryBattleResult=10;
     repeated TerritoryWarStatus territoryWarStatus=11;
-    repeated TerritoryWarResult recentTerritoryWarResult=17;
-
-    repeated GuildRaidStatus raidStatus=4;
     repeated RoomData roomAvailable=12;
+    optional int64 nextChallengesRefresh=13;
+    repeated GuildStat stat=15;
+    repeated GuildRaidResult recentRaidResult=16;
+    repeated TerritoryWarResult recentTerritoryWarResult=17;
+    repeated GuildRaidPointsSummary lastRaidPointsSummary=18;
 }
 
 message GuildMember {
@@ -522,6 +530,61 @@ message GuildProfile {
     optional string chatChannelId=20;
     repeated GuildRaidLaunchConfig raidLaunchConfig=22;
     optional TerritoryBattleRecord bestTerritoryBattle=24;
+}
+
+message GuildInventory {
+    repeated CurrencyItem currencyItem=1;
+    repeated CurrencyItem currentDailyLimit=2;
+}
+
+message GuildRaidPointsSummary {
+    optional CampaignElementIdentifier identifier=1;
+    optional int64 totalPoints=2;
+}
+
+message GuildRaidResult {
+    optional string raidId=1;
+    optional CampaignElementIdentifier identifier=3;
+    repeated RaidMember raidMember=7;
+}
+
+message GuildStat {
+    optional string id=1;
+    optional int64 value=2;
+}
+
+message GameEvent {
+    optional string id=1;
+    optional int32 priority=2;
+    optional string nameKey=3;
+    optional string summaryKey=4;
+    optional string descKey=5;
+    optional string image=6;
+    optional GameEventType type=7;
+    repeated GameEventInstance instance=10;
+    optional GameEventStatus status=12;
+    optional CampaignElementIdentifier campaignElementIdentifier=13;
+    optional SquadType squadType=14;
+    optional CombatType combatType=24;
+    optional string territoryMapId=27;
+}
+
+message GameEventInstance {
+    optional string id=1;
+    optional int64 startTime=2;
+    optional int64 endTime=3;
+    optional int64 displayStartTime=4;
+    optional int64 displayEndTime=5;
+}
+
+enum CombatType {
+    COMBAT_CHARACTER=1;
+    COMBAT_SHIP=2;
+}
+
+enum GameEventStatus {
+    EVENTLOCKED=1;
+    EVENTUNLOCKED=2;
 }
 
 message TerritoryWarResult {
