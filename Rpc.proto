@@ -46,6 +46,24 @@ message ChatSocialStatus {
     optional int32 level=6;
 }
 
+// Initial player inventory subset used by /mods applique-conf.
+// Field numbers and wire types match the canonical SWGOH Rpc.proto.
+message CraftingMaterial {
+    optional string id=1;
+    optional int64 quantity=2;
+    optional int32 bonusQuantity=3;
+}
+
+message Inventory {
+    repeated CraftingMaterial material=5;
+    repeated CurrencyItem currencyItem=9;
+    repeated StatMod unequippedMod=13;
+}
+
+message InitialDataResponse {
+    optional Inventory inventory=5;
+}
+
 message CurrencyItem {
 	optional CurrencyType currency=1;
 	optional int64 quantity=2;
