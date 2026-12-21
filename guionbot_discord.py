@@ -2433,7 +2433,8 @@ async def update_tw_status(
         allyCode=None,
         update_discord_logs=False,
         dict_guild=None,
-        dict_events=None):
+        dict_events=None,
+        guild_proto=None):
 
     golog.log("INFO", (guild_id, backup_channel_id, allyCode))
     if allyCode==None:
@@ -2441,7 +2442,8 @@ async def update_tw_status(
         #ec, et, ret_tw_alerts = await go.get_tw_alerts(guild_id, -1)
         ret_tw_status = await connect_rpc.get_tw_status(
             guild_id, -1, manage_tw_end=True,
-            dict_guild=dict_guild, dict_events=dict_events)
+            dict_guild=dict_guild, dict_events=dict_events,
+            guild_proto=guild_proto)
     else:
         #using player connection
         #ec, et, ret_tw_alerts = await go.get_tw_alerts(guild_id, 1, allyCode=allyCode)
@@ -2769,7 +2771,8 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
         try:
             tw_started = time.perf_counter()
             tw_ec, tw_et, _ = await update_tw_status(
-                guild_id, dict_guild=dict_guild, dict_events=dict_events)
+                guild_id, dict_guild=dict_guild, dict_events=dict_events,
+                guild_proto=guild_proto)
             golog.log(
                 "INFO",
                 f"RPC_UPDATE_TIMING guild={guild_id} stage=update_tw_status "
