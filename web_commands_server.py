@@ -282,12 +282,22 @@ async def handle_api_guild(request):
         guild_id, ally_code, valid = _validate_api_guild_account(payload)
         if not valid:
             return web.json_response({"err_code": 400, "err_txt": "Invalid guild_id or allyCode"}, status=400)
-        err_code, err_txt, data = await connect_rpc.get_guild_data_from_id(
-            guild_id, True, allyCode=ally_code, category="FULL"
+        # Fetch the complete guild snapshot as protobuf internally. The public
+        # API remains JSON, and the in-memory cache keeps that same JSON shape.
+        err_code, err_txt, _dict_guild, guild_proto = await connect_rpc.get_guild_data_from_id(
+            guild_id, True, allyCode=ally_code, category="FULL",
+            output_format="protobuf", return_proto=True
         )
         if err_code != 0:
             golog.log("WAR", "API guild retrieval failed for guild " + guild_id + ": " + str(err_code) + " " + str(err_txt))
             return web.json_response({"err_code": 502, "err_txt": "Unable to retrieve guild data"}, status=502)
+        if guild_proto is None:
+            golog.log("ERR", "API guild protobuf response was empty for guild " + guild_id)
+            return web.json_response({"err_code": 502, "err_txt": "Unable to retrieve guild data"}, status=502)
+        data = connect_rpc.MessageToDict(
+            guild_proto,
+            preserving_proto_field_name=False
+        )
         _cache_api_guild(guild_id, ally_code, data)
         response = web.json_response({"success": True, "data": data})
         response.enable_compression()
