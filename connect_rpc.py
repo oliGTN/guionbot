@@ -153,7 +153,8 @@ async def get_guild_rpc_data(
         guild_bots=None,
         guild_category="EVENT_SYNC",
         event_output_format="json",
-        guild_output_format="json"):
+        guild_output_format="json",
+        return_guild_proto=False):
 
     calling_func = inspect.stack()[1][3]
     golog.log(
@@ -258,7 +259,10 @@ async def get_guild_rpc_data(
     # TO-DO
 
     golog.log("DBG", "END get_guild_rpc_data")
-    return 0, "", [dict_guild, dict_TBmapstats, dict_events, guild_proto]
+    result_data = [dict_guild, dict_TBmapstats, dict_events]
+    if return_guild_proto:
+        result_data.append(guild_proto)
+    return 0, "", result_data
 
 #########################################
 # Get connection data

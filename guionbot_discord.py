@@ -2720,7 +2720,8 @@ async def update_rpc_data(guild_id, allyCode=None, guild_bots=None):
             guild_bots=guild_bots,
             guild_category="PERIODIC_REFRESH",
             event_output_format="protobuf",
-            guild_output_format="protobuf")
+            guild_output_format="protobuf",
+            return_guild_proto=True)
     golog.log(
         "INFO",
         f"RPC_UPDATE_TIMING guild={guild_id} stage=get_guild_rpc_data "
