@@ -3591,7 +3591,8 @@ async def get_tw_opponent_leader(guild_id, allyCode=None):
 # }
 ########################################
 async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=None,
-                        manage_tw_end=False, dict_guild=None, dict_events=None):
+                        manage_tw_end=False, dict_guild=None, dict_events=None,
+                        guild_proto=None):
     global prev_dict_guild
     global prev_mapstats
 
@@ -3637,7 +3638,24 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
 
     tw_id=None
     tw_round=None
-    if "territoryWarStatus" in dict_guild:
+    cur_tw=None
+    if guild_proto is not None:
+        # Use the typed snapshot for TW identification. Keep the matching
+        # dictionary status for the existing squad/territory processing below.
+        for proto_status in guild_proto.territoryWarStatus:
+            tw_id = proto_status.instanceId
+            if proto_status.HasField("awayGuild"):
+                tw_round = proto_status.currentRound
+            else:
+                tw_round = -1
+            cur_tw = next(
+                (status for status in dict_guild.get("territoryWarStatus", [])
+                 if status.get("instanceId") == tw_id),
+                None)
+        if cur_tw is None:
+            tw_id=None
+            tw_round=None
+    elif "territoryWarStatus" in dict_guild:
         for battleStatus in dict_guild["territoryWarStatus"]:
             # the TW is considered on-going during
             # - registration phase (round=-1, awayGuild is not defined)
