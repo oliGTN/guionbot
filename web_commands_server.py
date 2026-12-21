@@ -335,9 +335,13 @@ async def handle_api_tb_events(request):
             # Keep the subset separate: the Guild endpoint's cache must always
             # contain the complete response contract.
             _cache_api_guild_events(guild_id, ally_code, dict_guild)
+        # Fetch TB events as protobuf internally. get_event_data decodes
+        # activity payloads into the existing event dictionary structure;
+        # the public API response therefore remains backward-compatible JSON.
         err_code, err_txt, data = await connect_rpc.get_event_data(
             dict_guild, ["TB"], True, allyCode=ally_code,
-            store_events=False, earliest_timestamp=earliest_timestamp
+            store_events=False, earliest_timestamp=earliest_timestamp,
+            output_format="protobuf"
         )
         if err_code != 0:
             golog.log("WAR", "API TB events retrieval failed for guild " + guild_id + ": " + str(err_code) + " " + str(err_txt))
