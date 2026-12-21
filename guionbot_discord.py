@@ -2631,16 +2631,38 @@ async def update_tw_status(
         and (territory.startswith("Placement:") or ":" not in territory)
     ]
 
+    # Measure each Discord operation separately. This distinguishes API latency
+    # (including Discord rate-limit waits) from local TW processing.
+    discord_op_timings = {"fetch": [], "edit": [], "send": []}
+
+    def record_discord_operation(operation, territory, started):
+        elapsed = time.perf_counter() - started
+        discord_op_timings[operation].append((territory, elapsed))
+        if elapsed >= 1.0:
+            golog.log(
+                "INFO",
+                "TW_DISCORD_OPERATION operation=%s territory=%s seconds=%.3f" %
+                (operation, territory, elapsed),
+                identifier=guild_id
+            )
+
     # Fetch editable messages concurrently. discord.py applies its own rate limits.
     fetched_messages = {}
     if tw_bot_channel is not None and editable_existing:
         async def fetch_tw_message(territory):
             old_msg_id = existing_messages[territory]
+            started = time.perf_counter()
             try:
-                return territory, await tw_bot_channel.fetch_message(old_msg_id)
+                message = await tw_bot_channel.fetch_message(old_msg_id)
+                record_discord_operation("fetch", territory, started)
+                return territory, message
             except discord.errors.NotFound as e:
+                record_discord_operation("fetch", territory, started)
                 golog.log("ERR", "msg not found id="+str(old_msg_id))
                 raise(e)
+            except Exception:
+                record_discord_operation("fetch", territory, started)
+                raise
 
         fetched = await asyncio.gather(
             *(fetch_tw_message(territory) for territory in editable_existing)
@@ -2666,7 +2688,9 @@ async def update_tw_status(
                 if tw_bot_channel==None:
                     print(msg_txt)
                 else:
+                    send_started = time.perf_counter()
                     new_msg = await tw_bot_channel.send(msg_txt)
+                    record_discord_operation("send", territory, send_started)
                     query = "INSERT INTO tw_messages(guild_id, tw_ts, zone, msg_id) "
                     query+= "VALUES('"+guild_id+"', "+tw_ts+", '"+territory+"', "+str(new_msg.id)+")"
                     golog.log("DBG", query)
@@ -2686,7 +2710,22 @@ async def update_tw_status(
                     if old_msg is None:
                         print(msg_txt)
                     else:
-                        await old_msg.edit(content=msg_txt)
+                        edit_started = time.perf_counter()
+                        try:
+                            await old_msg.edit(content=msg_txt)
+                        finally:
+                            record_discord_operation("edit", territory, edit_started)
+
+    for operation, timings in discord_op_timings.items():
+        total = sum(elapsed for _, elapsed in timings)
+        maximum = max(timings, key=lambda item: item[1]) if timings else (None, 0.0)
+        golog.log(
+            "INFO",
+            "TW_DISCORD_OPERATION_SUMMARY operation=%s count=%d total_seconds=%.3f "
+            "max_seconds=%.3f max_territory=%s" %
+            (operation, len(timings), total, maximum[1], maximum[0]),
+            identifier=guild_id
+        )
 
     golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=discord_message_updates seconds=%.3f message_count=%d" %
               (time.perf_counter() - tw_stage_start, len(dict_messages)), identifier=guild_id)
