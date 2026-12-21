@@ -275,7 +275,9 @@ async def get_guild_rpc_data(
     golog.log("DBG", "END get_guild_rpc_data")
     result_data = [
         dict_guild,
-        tb_mapstats_proto if guild_output_format == "protobuf" else dict_TBmapstats,
+        tb_mapstats_proto
+        if guild_output_format == "protobuf" and tb_mapstats_proto is not None
+        else dict_TBmapstats,
         dict_events
     ]
     if return_guild_proto:
