@@ -1329,39 +1329,51 @@ async def get_extplayer_data(ac_or_id, category="FULL", output_format="json"):
 
     return 0, "", dict_player
 
-async def get_player_initialdata(ac, use_cache_data=False, category="FULL"):
+async def get_player_initialdata(ac, use_cache_data=False, category="FULL", output_format="json"):
+    """Fetch player initial data.
+
+    JSON remains the default for existing callers. Protobuf callers receive an
+    Rpc.InitialDataResponse message and can keep the inventory typed end-to-end.
+    """
     golog.log("INFO", "START ac="+ac)
 
-    # RPC REQUEST for initial data
     url = "http://localhost:8000/initialdata"
-    params = {"allyCode": ac,
-              "use_cache_data":use_cache_data,
-              "category": category}
+    params = {
+        "allyCode": ac,
+        "use_cache_data": use_cache_data,
+        "category": category,
+        "output_format": output_format,
+    }
     req_data = json_dumps(params)
     try:
         async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "initialdata status="+str(resp.status))
-                if resp.status==200:
-                    if use_cache_data:
-                        cache_json = await(resp.json())
-                        cache_ts = cache_json["timestamp"]
-                        initialdata_player = cache_json["data"]
+                if resp.status == 200:
+                    response_body = await resp.read()
+                    content_type = resp.headers.get("Content-Type", "").lower()
+                    if output_format == "protobuf" and "application/x-protobuf" in content_type:
+                        initialdata_player = Rpc.InitialDataResponse()
+                        initialdata_player.ParseFromString(response_body)
                     else:
-                        initialdata_player = await(resp.json())
+                        response_json = json_loads(response_body)
+                        if use_cache_data:
+                            initialdata_player = response_json["data"]
+                        else:
+                            initialdata_player = response_json
                 else:
                     return 1, "Cannot get initialdata from RPC", None
 
-    except asyncio.exceptions.TimeoutError as e:
+    except asyncio.exceptions.TimeoutError:
         return 1, "Timeout lors de la requete RPC, merci de ré-essayer", None
-    except aiohttp.client_exceptions.ServerDisconnectedError as e:
+    except aiohttp.client_exceptions.ServerDisconnectedError:
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer", None
-    except aiohttp.client_exceptions.ClientConnectorError as e:
+    except aiohttp.client_exceptions.ClientConnectorError:
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer", None
 
     golog.log("RETURN", "START ac="+ac)
 
-    if "err_code" in initialdata_player:
+    if output_format != "protobuf" and "err_code" in initialdata_player:
         return initialdata_player["err_code"], initialdata_player["err_txt"], None
 
     return 0, "", initialdata_player
