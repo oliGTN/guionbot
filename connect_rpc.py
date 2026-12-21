@@ -172,7 +172,7 @@ async def get_guild_rpc_data(
     guild_proto = None
     if dict_guild==None:
         if guild_output_format == "protobuf":
-            ec, et, dict_guild, guild_proto = await get_guild_data_from_id(
+            guild_result = await get_guild_data_from_id(
                 guild_id,
                 force_update,
                 allyCode=allyCode,
@@ -180,6 +180,10 @@ async def get_guild_rpc_data(
                 category=guild_category,
                 output_format="protobuf",
                 return_proto=True)
+            if len(guild_result) == 4:
+                ec, et, dict_guild, guild_proto = guild_result
+            else:
+                ec, et, dict_guild = guild_result
         else:
             ec, et, dict_guild = await get_guild_data_from_id(
                 guild_id,
