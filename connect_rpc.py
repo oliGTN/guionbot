@@ -498,12 +498,13 @@ async def get_guild_data_from_ac(
         return 0, "", dict_guild, guild_proto
     return 0, "", dict_guild
 
-async def get_TBmapstats_data(guild_id, force_update, allyCode=None):
+async def get_TBmapstats_data(guild_id, force_update, allyCode=None,
+                              output_format="json"):
     calling_func = inspect.stack()[1][3]
     golog.log(
             "INFO",
             "START ("+str(guild_id) \
-            +", "+str(allyCode)+")" \
+            +", "+str(allyCode)+", format="+output_format+")" \
             +" from "+str(calling_func))
 
     err_c, err_t, \
@@ -519,16 +520,28 @@ async def get_TBmapstats_data(guild_id, force_update, allyCode=None):
     params = {"allyCode": bot_allyCode,
               "guild_id": guild_id,
               "use_cache_data":use_cache_data,
-              "retryAuth":retryAuth}
+              "retryAuth":retryAuth,
+              "output_format":output_format}
     req_data = json_dumps(params)
     try:
         async with aiohttp.ClientSession(trace_configs=[_rpc_trace_config]) as session:
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "POST TBmapstats status="+str(resp.status))
                 if resp.status==200:
+                    if output_format == "protobuf" and resp.headers.get(
+                            "Content-Type", "").split(";")[0].strip() == "application/x-protobuf":
+                        response_bytes = await resp.read()
+                        mapstats_response = Rpc.GetMapStatsResponse()
+                        mapstats_response.ParseFromString(response_bytes)
+                        mapstats_proto = list(mapstats_response.currentStat)
+                        golog.log(
+                            "INFO",
+                            "TBMAPSTATS_CLIENT format=protobuf entries=%s bytes=%s"
+                            % (len(mapstats_proto), len(response_bytes))
+                        )
+                        return 0, "", mapstats_proto
                     if use_cache_data:
                         cache_json = await(resp.json())
-                        cache_ts = cache_json["timestamp"]
                         TBmapstats_json = cache_json["data"]
                     else:
                         TBmapstats_json = await(resp.json())
@@ -549,7 +562,7 @@ async def get_TBmapstats_data(guild_id, force_update, allyCode=None):
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer", None
 
     if "err_code" in TBmapstats_json:
-        return 1, TBmapstats["err_txt"], None
+        return 1, TBmapstats_json["err_txt"], None
 
     if "currentStat" in TBmapstats_json:
         dict_TBmapstats = TBmapstats_json["currentStat"]
