@@ -636,6 +636,15 @@ async def _get_event_events(
 
                 return 0, "", resp_data
 
+            if resp.status == 204:
+                # No cached events exist for this event type. Treat this as
+                # an empty result so one missing channel cache does not abort
+                # the complete guild refresh.
+                if output_format == "protobuf":
+                    return 0, "", Rpc.GetChannelEventsResponse()
+
+                return 0, "", {"event": []}
+
             if resp.status == 401:
                 return 401, "authentication failed", None
 
