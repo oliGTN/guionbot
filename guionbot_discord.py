@@ -2436,6 +2436,8 @@ async def update_tw_status(
         dict_events=None,
         guild_proto=None):
 
+    tw_update_start = time.perf_counter()
+    tw_stage_start = tw_update_start
     golog.log("INFO", (guild_id, backup_channel_id, allyCode))
     if allyCode==None:
         #using the warbot
@@ -2450,12 +2452,19 @@ async def update_tw_status(
         ret_tw_status = await connect_rpc.get_tw_status(guild_id, 1, allyCode=allyCode, 
                                                         manage_tw_end=True)
 
+    golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=get_tw_status seconds=%.3f" %
+              (time.perf_counter() - tw_stage_start), identifier=guild_id)
+    tw_stage_start = time.perf_counter()
+
     #Get the output channel
     query = "SELECT twChanOut_id "\
             "FROM guild_bot_infos "\
             "WHERE guild_id='"+guild_id+"'"
     golog.log('DBG', query)
     channel_id = await connect_mysql.get_value_async(query)
+    golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=channel_lookup seconds=%.3f" %
+              (time.perf_counter() - tw_stage_start), identifier=guild_id)
+    tw_stage_start = time.perf_counter()
 
     if channel_id == 0:
         if backup_channel_id==None:
@@ -2501,6 +2510,9 @@ async def update_tw_status(
                                                    list_def_squads,
                                                    list_def_territories)
 
+    golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=get_tw_alerts seconds=%.3f" %
+              (time.perf_counter() - tw_stage_start), identifier=guild_id)
+    tw_stage_start = time.perf_counter()
     golog.log("DBG", "["+guild_id+"] get_tw_alerts err_code="+str(ec))
     if ec != 0:
         return ec, et, None
@@ -2521,7 +2533,11 @@ async def update_tw_status(
 
     # Check event for TW start, and load opponent guild
     swgohgg_opp_url = None
-    if not await manage_events.exists("tw_start", guild_id, tw_id):
+    tw_event_exists = await manage_events.exists("tw_start", guild_id, tw_id)
+    golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=event_exists seconds=%.3f exists=%s" %
+              (time.perf_counter() - tw_stage_start, tw_event_exists), identifier=guild_id)
+    tw_stage_start = time.perf_counter()
+    if not tw_event_exists:
         golog.log("INFO", "["+guild_id+"] loading opponent TW guild...")
 
         #Fire and forget guild loading in the background
@@ -2537,13 +2553,19 @@ async def update_tw_status(
         await connect_mysql.simple_execute_async(query)
 
         await manage_events.create_event("tw_start", guild_id, tw_id)
+        golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=tw_start_setup seconds=%.3f" %
+                  (time.perf_counter() - tw_stage_start), identifier=guild_id)
+        tw_stage_start = time.perf_counter()
 
     # update DB
     await update_mysql.update_tw(guild_id, tw_id, opp_guild_id,
                                   opp_guild_name, score, opp_score,
                                   currentRound,
                                   homeGuild, awayGuild)
-    
+    golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=update_tw_db seconds=%.3f" %
+              (time.perf_counter() - tw_stage_start), identifier=guild_id)
+    tw_stage_start = time.perf_counter()
+
     if update_discord_logs:
         #update events in discord channel
         # this function does not require RPC call as the required data
@@ -2565,6 +2587,9 @@ async def update_tw_status(
                         "TW": ret_data["TW"],
                         "TB": ret_data["TB"]}
             ec, et = await send_discord_logs(log_data, guild_id)
+            golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=optional_discord_logs seconds=%.3f" %
+                      (time.perf_counter() - tw_stage_start), identifier=guild_id)
+            tw_stage_start = time.perf_counter()
             if ec!=0:
                 golog.log("WAR", et)
 
@@ -2587,6 +2612,9 @@ async def update_tw_status(
     query+= "WHERE guild_id='"+guild_id+"' "
     golog.log("DBG", query)
     db_data = await connect_mysql.get_table_async(query)
+    golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=existing_messages_query seconds=%.3f" %
+              (time.perf_counter() - tw_stage_start), identifier=guild_id)
+    tw_stage_start = time.perf_counter()
     if db_data != None:
         existing_messages = {
             row[0]: row[1]
@@ -2648,11 +2676,18 @@ async def update_tw_status(
                         else:
                             await old_msg.edit(content=msg_txt)
 
+    golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=discord_message_updates seconds=%.3f message_count=%d" %
+              (time.perf_counter() - tw_stage_start, len(dict_messages)), identifier=guild_id)
+    tw_stage_start = time.perf_counter()
+
     if tw_bot_channel==None:
         tw_bot_channel_id = None
     else:
         tw_bot_channel_id = tw_bot_channel.id
 
+    golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=complete seconds=%.3f total_seconds=%.3f" %
+              (time.perf_counter() - tw_stage_start,
+               time.perf_counter() - tw_update_start), identifier=guild_id)
     return 0, "", tw_bot_channel_id
 
 async def send_tb_summary(guild_name, tb_summary, channel_id):
