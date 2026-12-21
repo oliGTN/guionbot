@@ -5,6 +5,7 @@
 # Standard library
 import asyncio
 import datetime
+import hashlib
 import difflib
 import locale
 import logging
@@ -2607,29 +2608,46 @@ async def update_tw_status(
     d_attack = {key:dict_messages[key] for key in [k for k in dict_messages.keys() if not ":" in k]}
     dict_messages = {**d_placements, **d_home, **d_attack}
 
-    #Get existing messages msg_id for this TW
-    query = "SELECT zone, msg_id FROM tw_messages "
-    query+= "WHERE guild_id='"+guild_id+"' "
-    golog.log("DBG", query)
-    db_data = await connect_mysql.get_table_async(query)
+    # Load message IDs and content-check metadata in one query.
+    query = (
+        "SELECT zone, msg_id, msg_content_hash, "
+        "(msg_last_checked_at >= NOW() - INTERVAL 1 DAY) AS recently_checked "
+        "FROM tw_messages WHERE guild_id=%s"
+    )
+    golog.log("DBG", query % (guild_id,))
+    db_data = await connect_mysql.get_table_async(query, (guild_id,))
     golog.log("INFO", "TW_UPDATE_STATUS_TIMING stage=existing_messages_query seconds=%.3f" %
               (time.perf_counter() - tw_stage_start), identifier=guild_id)
     tw_stage_start = time.perf_counter()
-    if db_data != None:
-        existing_messages = {
-            row[0]: row[1]
-            for row in db_data
-        }
-    else:
-        existing_messages = {}
 
-    # Only Placement and attack messages can be edited. Home messages are
-    # intentionally static, so do not spend a Discord API request fetching them.
+    existing_messages = {}
+    existing_message_hashes = {}
+    recently_checked = {}
+    if db_data:
+        for row in db_data:
+            territory, msg_id, content_hash, was_checked_recently = row
+            existing_messages[territory] = msg_id
+            existing_message_hashes[territory] = content_hash
+            recently_checked[territory] = bool(was_checked_recently)
+
+    # Home messages are intentionally static. For editable messages, a recent
+    # matching hash lets us skip Discord entirely. Reconcile unchanged messages
+    # at least once per day so externally deleted messages are eventually found.
     editable_existing = [
         territory for territory in dict_messages
         if territory in existing_messages
         and (territory.startswith("Placement:") or ":" not in territory)
     ]
+    expected_hashes = {
+        territory: hashlib.sha256(dict_messages[territory].encode("utf-8")).hexdigest()
+        for territory in editable_existing
+    }
+    messages_to_check = [
+        territory for territory in editable_existing
+        if existing_message_hashes.get(territory) != expected_hashes[territory]
+        or not recently_checked.get(territory, False)
+    ]
+    skipped_recent = len(editable_existing) - len(messages_to_check)
 
     # Measure each Discord operation separately. This distinguishes API latency
     # (including Discord rate-limit waits) from local TW processing.
@@ -2646,46 +2664,47 @@ async def update_tw_status(
                 identifier=guild_id
             )
 
-    # Fetch editable messages concurrently. discord.py applies its own rate limits.
+    # Fetch only messages whose desired content changed or whose daily
+    # reconciliation check is due. Keep successful fetches concurrent.
     fetched_messages = {}
-    if tw_bot_channel is not None and editable_existing:
+    missing_messages = set()
+    if tw_bot_channel is not None and messages_to_check:
         async def fetch_tw_message(territory):
             old_msg_id = existing_messages[territory]
             started = time.perf_counter()
             try:
                 message = await tw_bot_channel.fetch_message(old_msg_id)
                 record_discord_operation("fetch", territory, started)
-                return territory, message
-            except discord.errors.NotFound as e:
+                return territory, message, None
+            except discord.errors.NotFound:
                 record_discord_operation("fetch", territory, started)
-                golog.log("ERR", "msg not found id="+str(old_msg_id))
-                raise(e)
-            except Exception:
+                golog.log("WAR", "TW message missing; it will be recreated: id="+str(old_msg_id))
+                return territory, None, None
+            except Exception as error:
                 record_discord_operation("fetch", territory, started)
-                raise
+                return territory, None, error
 
         fetched = await asyncio.gather(
-            *(fetch_tw_message(territory) for territory in editable_existing)
+            *(fetch_tw_message(territory) for territory in messages_to_check)
         )
-        fetched_messages = dict(fetched)
+        for territory, message, error in fetched:
+            if error is not None:
+                raise error
+            if message is None:
+                missing_messages.add(territory)
+            else:
+                fetched_messages[territory] = message
 
+    message_state_updates = []
     for territory in dict_messages:
         msg_txt = dict_messages[territory]
         golog.log("DBG", "["+guild_id+"] TW alert: "+msg_txt)
 
-        #get msg_id for this TW / zone
-        query = "SELECT msg_id FROM tw_messages "
-        query+= "WHERE guild_id='"+guild_id+"' "
-        query+= "AND zone='"+territory+"'"
-        golog.log("DBG", query)
-
-        if not territory in existing_messages:
-            #First time this zone has a message
+        if territory not in existing_messages:
+            # First time this zone has a message.
             golog.log("INFO", "first time this zone has this message")
-
-            #Full message to TW guild channel
             if not bot_test_mode:
-                if tw_bot_channel==None:
+                if tw_bot_channel is None:
                     print(msg_txt)
                 else:
                     send_started = time.perf_counter()
@@ -2693,21 +2712,46 @@ async def update_tw_status(
                         new_msg = await tw_bot_channel.send(msg_txt)
                     finally:
                         record_discord_operation("send", territory, send_started)
-                    query = "INSERT INTO tw_messages(guild_id, tw_ts, zone, msg_id) "
-                    query+= "VALUES('"+guild_id+"', "+tw_ts+", '"+territory+"', "+str(new_msg.id)+")"
+                    query = (
+                        "INSERT INTO tw_messages "
+                        "(guild_id, tw_ts, zone, msg_id, msg_content_hash, msg_last_checked_at) "
+                        "VALUES (%s, %s, %s, %s, %s, NOW())"
+                    )
+                    params = (
+                        guild_id, int(tw_ts), territory, new_msg.id,
+                        hashlib.sha256(msg_txt.encode("utf-8")).hexdigest()
+                    )
                     golog.log("DBG", query)
-                    await connect_mysql.simple_execute_async(query)
+                    await connect_mysql.simple_execute_async(query, params)
+
         elif territory.startswith("Placement:") or ":" not in territory:
-            # Only editable messages are fetched above; home messages are left untouched.
+            # A matching hash checked within the last day needs no Discord call.
+            if territory not in messages_to_check:
+                continue
+
             if tw_bot_channel is None:
                 old_msg = None
                 old_msg_txt = ""
+            elif territory in missing_messages:
+                old_msg = None
+                old_msg_txt = None
             else:
                 old_msg = fetched_messages[territory]
                 old_msg_txt = old_msg.content
 
-            if old_msg_txt != msg_txt:
-                #Full message modified in TW guild channel
+            if old_msg_txt is None:
+                # The stored Discord message was deleted. Recreate it and
+                # replace the stored ID only after Discord confirms the send.
+                if not bot_test_mode:
+                    new_msg = await tw_bot_channel.send(msg_txt)
+                    send_started = time.perf_counter()
+                    record_discord_operation("send", territory, send_started)
+                    message_state_updates.append((
+                        new_msg.id, int(tw_ts),
+                        hashlib.sha256(msg_txt.encode("utf-8")).hexdigest(),
+                        guild_id, territory
+                    ))
+            elif old_msg_txt != msg_txt:
                 if not bot_test_mode:
                     if old_msg is None:
                         print(msg_txt)
@@ -2717,6 +2761,35 @@ async def update_tw_status(
                             await old_msg.edit(content=msg_txt)
                         finally:
                             record_discord_operation("edit", territory, edit_started)
+                    if old_msg is not None:
+                        message_state_updates.append((
+                            existing_messages[territory], int(tw_ts),
+                            hashlib.sha256(msg_txt.encode("utf-8")).hexdigest(),
+                            guild_id, territory
+                        ))
+            elif old_msg is not None:
+                # A successful fetch confirmed that the persisted hash matches
+                # Discord's actual content; refresh the reconciliation timestamp.
+                message_state_updates.append((
+                    existing_messages[territory], int(tw_ts),
+                    hashlib.sha256(msg_txt.encode("utf-8")).hexdigest(),
+                    guild_id, territory
+                ))
+
+    if message_state_updates:
+        query = (
+            "UPDATE tw_messages SET msg_id=%s, tw_ts=%s, "
+            "msg_content_hash=%s, msg_last_checked_at=NOW() "
+            "WHERE guild_id=%s AND zone=%s"
+        )
+        await connect_mysql.executemany_async(query, message_state_updates)
+
+    golog.log(
+        "INFO",
+        "TW_MESSAGE_HASH_CACHE skipped_recent=%d checked=%d missing=%d" %
+        (skipped_recent, len(messages_to_check), len(missing_messages)),
+        identifier=guild_id
+    )
 
     for operation, timings in discord_op_timings.items():
         total = sum(elapsed for _, elapsed in timings)
