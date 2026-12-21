@@ -2287,10 +2287,29 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         % (time.perf_counter() - tb_timing_start, guild_proto is not None)
     )
 
-    #get guild members
-    dict_members_by_id={}
-    for member in dict_guild["member"]:
-        dict_members_by_id[member["playerId"]] = member
+    # Get only the guild-member fields required by TB calculations.
+    # Read them directly from protobuf when available; retain the JSON fallback
+    # for callers that supply a legacy guild snapshot.
+    dict_members_by_id = {}
+    if guild_proto is not None:
+        for member in guild_proto.member:
+            dict_members_by_id[member.playerId] = {
+                "playerName": member.playerName,
+                "guildJoinTime": member.guildJoinTime
+            }
+        golog.log(
+            "INFO",
+            "TB_STATUS_TIMING stage=members_ready count=%s protobuf=True"
+            % len(dict_members_by_id)
+        )
+    else:
+        for member in dict_guild["member"]:
+            dict_members_by_id[member["playerId"]] = member
+        golog.log(
+            "INFO",
+            "TB_STATUS_TIMING stage=members_ready count=%s protobuf=False"
+            % len(dict_members_by_id)
+        )
 
     # Get TB id, basic infos and TB events
     tb_ongoing=False
