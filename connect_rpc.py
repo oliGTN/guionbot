@@ -154,7 +154,8 @@ async def get_guild_rpc_data(
         guild_category="EVENT_SYNC",
         event_output_format="json",
         guild_output_format="json",
-        return_guild_proto=False):
+        return_guild_proto=False,
+        return_event_proto=False):
 
     calling_func = inspect.stack()[1][3]
     golog.log(
@@ -263,15 +264,21 @@ async def get_guild_rpc_data(
                 and any(event_type in ("TB", "TW") for event_type in active_event_types)
                 else event_output_format
             )
-            ec, et, dict_events = await get_event_data(
+            event_result = await get_event_data(
                 dict_guild, active_event_types, force_update,
-                allyCode=allyCode, output_format=selected_event_format
+                allyCode=allyCode, output_format=selected_event_format,
+                return_event_proto=return_event_proto
             )
-            if ec!=0:
-                golog.log("WAR", [ec, et])
-                return ec, et, None
+            if event_result[0] != 0:
+                golog.log("WAR", [event_result[0], event_result[1]])
+                return event_result[0], event_result[1], None
+            ec, et, dict_events = event_result[:3]
+            dict_event_protos = event_result[3] if len(event_result) > 3 else None
         else:
             dict_events = {}
+            dict_event_protos = {} if return_event_proto else None
+    else:
+        dict_event_protos = None
 
     ### coliseum
     ec, et, coliseum_leaderboard = await get_coliseum_guild_status(guild_id, allyCode=allyCode)
@@ -293,6 +300,8 @@ async def get_guild_rpc_data(
     if return_guild_proto:
         result_data.append(guild_proto)
         result_data.append(tb_mapstats_proto)
+        if return_event_proto:
+            result_data.append(dict_event_protos)
     return 0, "", result_data
 
 #########################################
@@ -765,7 +774,8 @@ def _event_proto_to_legacy_dict(response_proto):
 #IN store_events: used for web api calls
 async def get_event_data(
         dict_guild, event_types, force_update, allyCode=None,
-        store_events=True, earliest_timestamp=None, output_format="json"):
+        store_events=True, earliest_timestamp=None, output_format="json",
+        return_event_proto=False):
     guild_id = dict_guild["profile"]["id"]
 
     calling_func = inspect.stack()[1][3]
@@ -953,6 +963,7 @@ async def get_event_data(
     # ------------------------------------------------------------
 
     resp_events_by_type = {}
+    resp_events_proto_by_type = {}
 
     for index, (event_type, _) in enumerate(tasks):
         err_c, err_t, resp_events = results[index]
@@ -962,7 +973,14 @@ async def get_event_data(
 
         if resp_events is not None:
             if isinstance(resp_events, Rpc.GetChannelEventsResponse):
-                resp_events = _event_proto_to_legacy_dict(resp_events)
+                if return_event_proto and event_type in ("TB", "TW"):
+                    resp_events_proto_by_type[event_type] = resp_events
+                # Convert a copy: retain the original typed payloads for
+                # protobuf-native consumers while preserving the legacy
+                # dictionary representation used by persistence.
+                legacy_response = Rpc.GetChannelEventsResponse()
+                legacy_response.CopyFrom(resp_events)
+                resp_events = _event_proto_to_legacy_dict(legacy_response)
 
             if "err_code" in resp_events:
                 return 1, resp_events["err_txt"], None
@@ -1261,6 +1279,35 @@ async def get_event_data(
 
 
     golog.log("DBG", "end loop dict_new_events")
+
+    # Keep raw typed territory events alongside the legacy event-file result.
+    # Historical events loaded from JSON files remain available through
+    # dict_events; only newly fetched events are represented here as protobuf.
+    dict_event_protos = {}
+    if return_event_proto:
+        tb_response_proto = resp_events_proto_by_type.get("TB")
+        if tb_response_proto is not None:
+            for event_proto in tb_response_proto.event:
+                ret_re = re.search(
+                    ".*\\-\\{.*\\}\\-(.*)\\-.*",
+                    event_proto.channelId
+                )
+                if ret_re is None:
+                    continue
+                event_file_id = ret_re.group(1)
+                dict_event_protos.setdefault(event_file_id, {})[
+                    event_proto.id
+                ] = event_proto
+
+        golog.log(
+            "INFO",
+            "TB_EVENTS_PROTO count=%s groups=%s"
+            % (
+                sum(len(events) for events in dict_event_protos.values()),
+                len(dict_event_protos)
+            )
+        )
+        return 0, "", dict_events, dict_event_protos
 
     return 0, "", dict_events
 
@@ -2302,7 +2349,8 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         dict_TBmapstats=dict_TBmapstats,
         dict_events=dict_all_events,
         guild_output_format="protobuf",
-        return_guild_proto=True)
+        return_guild_proto=True,
+        return_event_proto=True)
     if ec!=0:
         return 1, et, None
 
@@ -2313,6 +2361,13 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
     else:
         mapstats=dict_TBmapstats
     mapstats_proto = rpc_data[4] if len(rpc_data) > 4 else None
+    event_protos = rpc_data[5] if len(rpc_data) > 5 else None
+    if event_protos is not None:
+        golog.log(
+            "INFO",
+            "TB_STATUS_TIMING stage=events_ready count=%s protobuf=True"
+            % sum(len(events) for events in event_protos.values())
+        )
     if mapstats_proto is not None:
         golog.log(
             "INFO",
