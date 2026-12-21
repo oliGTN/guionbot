@@ -975,11 +975,13 @@ async def get_event_data(
             if isinstance(resp_events, Rpc.GetChannelEventsResponse):
                 if return_event_proto and event_type in ("TB", "TW"):
                     resp_events_proto_by_type[event_type] = resp_events
-                # Convert a copy: retain the original typed payloads for
-                # protobuf-native consumers while preserving the legacy
-                # dictionary representation used by persistence.
-                legacy_response = Rpc.GetChannelEventsResponse()
-                legacy_response.CopyFrom(resp_events)
+                    # Convert a copy: retain the original typed payloads for
+                    # protobuf-native consumers while preserving the legacy
+                    # dictionary representation used by persistence.
+                    legacy_response = Rpc.GetChannelEventsResponse()
+                    legacy_response.CopyFrom(resp_events)
+                else:
+                    legacy_response = resp_events
                 resp_events = _event_proto_to_legacy_dict(legacy_response)
 
             if "err_code" in resp_events:
