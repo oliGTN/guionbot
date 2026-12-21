@@ -3638,13 +3638,17 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
             guild_id, event_types, force_update,
             allyCode=allyCode,
             dict_guild=dict_guild,
-            dict_events=dict_events)
+            dict_events=dict_events,
+            guild_output_format="protobuf",
+            return_guild_proto=True)
         if ec!=0:
             golog.log("ERR", et)
             return {"tw_id": None, "rpc": None}
 
         dict_guild = ret_data[0]
         dict_events = ret_data[2]
+        if len(ret_data) > 3:
+            guild_proto = ret_data[3]
 
     golog.log("INFO", "TW_STATUS_TIMING stage=guild_data_ready seconds=%.3f" % (time.perf_counter() - timing_start))
     # Prefer typed protobuf fields when the periodic refresh supplied them.
@@ -3659,35 +3663,16 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
     cur_tw=None
     proto_tw_status=None
     if guild_proto is not None:
-        # Use the typed snapshot for TW identification. Keep the matching
-        # dictionary status for the existing squad/territory processing below.
         for proto_status in guild_proto.territoryWarStatus:
             proto_tw_status = proto_status
             tw_id = proto_status.instanceId
-            if proto_status.HasField("awayGuild"):
-                tw_round = proto_status.currentRound
-            else:
-                tw_round = -1
-            cur_tw = next(
-                (status for status in dict_guild.get("territoryWarStatus", [])
-                 if status.get("instanceId") == tw_id),
-                None)
-        if cur_tw is None:
-            tw_id=None
-            tw_round=None
+            tw_round = proto_status.currentRound if proto_status.HasField("awayGuild") else -1
     elif "territoryWarStatus" in dict_guild:
         for battleStatus in dict_guild["territoryWarStatus"]:
-            # the TW is considered on-going during
-            # - registration phase (round=-1, awayGuild is not defined)
-            # - defense phase (round=0, awayGuild is defined)
-            # - attack phase (round=1)
-            # - analyse phase (round=2)
+            # The TW is ongoing during registration, defense, attack and analysis.
             tw_id = battleStatus["instanceId"]
             cur_tw = battleStatus
-            if "awayGuild" in battleStatus:
-                tw_round = battleStatus["currentRound"]
-            else:
-                tw_round = -1
+            tw_round = battleStatus["currentRound"] if "awayGuild" in battleStatus else -1
 
     golog.log("DBG", str(tw_id)+", "+str(tw_round))
     golog.log("INFO", "TW_STATUS_TIMING stage=tw_identified seconds=%.3f tw_id=%s round=%s" % (time.perf_counter() - timing_start, str(tw_id), str(tw_round)))
@@ -3748,92 +3733,126 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
         unit_count = 0
         list_defenses[guild] = []
         list_territories[guild] = []
-        if guild in cur_tw:
+
+        if proto_tw_status is not None:
+            proto_guild = getattr(proto_tw_status, guild)
+            if proto_guild is not None:
+                for zone in proto_guild.conflictStatus:
+                    zone_count += 1
+                    zone_id = zone.zoneStatus.zoneId
+                    zone_shortname = dict_tw[zone_id]
+                    victories = 0
+                    fails = 0
+                    for squad in zone.warSquad:
+                        squad_count += 1
+                        list_chars = []
+                        for cell in squad.squad.cell:
+                            unit_count += 1
+                            unit_id = cell.unitDefId.split(":")[0]
+                            battle_stat = cell.unitBattleStat
+                            unit_state = cell.unitState
+                            my_unit = {"unitDefId": cell.unitDefId, "unitId": unit_id,
+                                       "level": battle_stat.level, "gear": battle_stat.tier,
+                                       "relic": battle_stat.unitRelicTier,
+                                       "turnMeter": unit_state.turnPercent,
+                                       "health": unit_state.healthPercent}
+                            zeta_count = 0
+                            omicron_count = 0
+                            for skill in battle_stat.skill:
+                                if unit_id not in capa_list or skill.id not in capa_list[unit_id]:
+                                    continue
+                                if capa_list[unit_id][skill.id]["zetaTier"] - 2 <= skill.tier:
+                                    zeta_count += 1
+                                if (capa_list[unit_id][skill.id]["omicronTier"] - 2 <= skill.tier
+                                        and capa_list[unit_id][skill.id]["omicronMode"] == "TW"):
+                                    omicron_count += 1
+                            my_unit["zetaCount"] = zeta_count
+                            my_unit["omicronCount"] = omicron_count
+                            if battle_stat.purchaseAbilityId:
+                                my_unit["purchaseAbilityId"] = list(battle_stat.purchaseAbilityId)
+                            list_chars.append(my_unit)
+
+                        is_beaten = squad.squadStatus == Rpc.SQUADDEFEATED
+                        fights = squad.successfulDefends
+                        datacron_id = squad.squad.datacron.id if squad.squad.HasField("datacron") else None
+                        list_defenses[guild].append({
+                            "zone_short_name": zone_shortname, "zone_id": zone_id,
+                            "player_name": squad.playerName, "player_id": squad.playerId,
+                            "list_defId": list_chars, "is_beaten": is_beaten,
+                            "fights": fights, "team_gp": squad.power,
+                            "squad_id": squad.squadId, "datacron_id": datacron_id
+                        })
+                        if is_beaten:
+                            victories += 1
+                            fails += fights - 1
+                        else:
+                            fails += fights
+
+                    zone_status = zone.zoneStatus
+                    zone_state = Rpc.ZoneState.Name(zone_status.zoneState) if zone_status.HasField("zoneState") else None
+                    command_msg = zone_status.commandMessage if zone_status.HasField("commandMessage") else None
+                    command_state = Rpc.TerritoryZoneCommandState.Name(zone_status.commandState) if zone_status.HasField("commandState") else None
+                    list_territories[guild].append([
+                        zone_shortname, zone.squadCapacity, zone.squadCount + victories,
+                        victories, fails, command_msg, command_state, zone_state
+                    ])
+        elif guild in cur_tw:
             for zone in cur_tw[guild]["conflictStatus"]:
                 zone_count += 1
                 zone_id = zone["zoneStatus"]["zoneId"]
                 zone_shortname = dict_tw[zone_id]
-                victories=0
-                fails=0
+                victories = 0
+                fails = 0
                 if "warSquad" in zone:
                     for squad in zone["warSquad"]:
                         squad_count += 1
-                        squad_id = squad["squadId"]
-                        player_name = squad["playerName"]
-                        player_id = squad["playerId"]
                         list_chars = []
-                        for c in squad["squad"]["cell"]:
+                        for cell in squad["squad"]["cell"]:
                             unit_count += 1
-                            unit_id = c["unitDefId"].split(":")[0]
-                            my_unit = {"unitDefId": c["unitDefId"],
-                                       "unitId": unit_id,
-                                       "level": c["unitBattleStat"]["level"],
-                                       "gear": c["unitBattleStat"]["tier"],
-                                       "relic": c["unitBattleStat"]["unitRelicTier"],
-                                       "turnMeter": c["unitState"]["turnPercent"],
-                                       "health": c["unitState"]["healthPercent"]}
+                            unit_id = cell["unitDefId"].split(":")[0]
+                            my_unit = {"unitDefId": cell["unitDefId"], "unitId": unit_id,
+                                       "level": cell["unitBattleStat"]["level"],
+                                       "gear": cell["unitBattleStat"]["tier"],
+                                       "relic": cell["unitBattleStat"]["unitRelicTier"],
+                                       "turnMeter": cell["unitState"]["turnPercent"],
+                                       "health": cell["unitState"]["healthPercent"]}
                             zeta_count = 0
                             omicron_count = 0
-                            if "skill" in c["unitBattleStat"]:
-                                for skill in c["unitBattleStat"]["skill"]:
-                                    if not unit_id in capa_list:
+                            if "skill" in cell["unitBattleStat"]:
+                                for skill in cell["unitBattleStat"]["skill"]:
+                                    if unit_id not in capa_list or skill["id"] not in capa_list[unit_id]:
                                         continue
-                                    if not skill["id"] in capa_list[unit_id]:
-                                        continue
-                                    if capa_list[unit_id][skill["id"]]["zetaTier"]-2 <= skill["tier"]:
+                                    if capa_list[unit_id][skill["id"]]["zetaTier"] - 2 <= skill["tier"]:
                                         zeta_count += 1
-                                    if capa_list[unit_id][skill["id"]]["omicronTier"]-2 <= skill["tier"] and capa_list[unit_id][skill["id"]]["omicronMode"] == "TW":
+                                    if (capa_list[unit_id][skill["id"]]["omicronTier"] - 2 <= skill["tier"]
+                                            and capa_list[unit_id][skill["id"]]["omicronMode"] == "TW"):
                                         omicron_count += 1
                             my_unit["zetaCount"] = zeta_count
                             my_unit["omicronCount"] = omicron_count
-
-                            if "purchaseAbilityId" in c["unitBattleStat"]:
-                                my_unit["purchaseAbilityId"] = c["unitBattleStat"]["purchaseAbilityId"]
-
+                            if "purchaseAbilityId" in cell["unitBattleStat"]:
+                                my_unit["purchaseAbilityId"] = cell["unitBattleStat"]["purchaseAbilityId"]
                             list_chars.append(my_unit)
-
-                        is_beaten = (squad["squadStatus"]=="SQUADDEFEATED")
+                        is_beaten = squad["squadStatus"] == "SQUADDEFEATED"
                         fights = squad["successfulDefends"]
-                        team_gp = squad["power"]
-                        if "datacron" in squad["squad"]:
-                            datacron_id = squad["squad"]["datacron"]["id"]
-                        else:
-                            datacron_id = None
-
-                        my_defense  = {"zone_short_name": zone_shortname,
-                                       "zone_id": zone_id,
-                                       "player_name": player_name,
-                                       "player_id": player_id,
-                                       "list_defId": list_chars,
-                                       "is_beaten": is_beaten,
-                                       "fights": fights,
-                                       "team_gp": team_gp,
-                                       "squad_id": squad_id,
-                                       "datacron_id": datacron_id
-                                      }
-                        list_defenses[guild].append(my_defense)
-
+                        datacron_id = squad["squad"]["datacron"]["id"] if "datacron" in squad["squad"] else None
+                        list_defenses[guild].append({
+                            "zone_short_name": zone_shortname, "zone_id": zone_id,
+                            "player_name": squad["playerName"], "player_id": squad["playerId"],
+                            "list_defId": list_chars, "is_beaten": is_beaten,
+                            "fights": fights, "team_gp": squad["power"],
+                            "squad_id": squad["squadId"], "datacron_id": datacron_id
+                        })
                         if is_beaten:
-                            victories+=1
-                            fails+=(fights-1)
+                            victories += 1
+                            fails += fights - 1
                         else:
-                            fails+=fights
-
-                zone_size = zone["squadCapacity"]
-                filled = zone["squadCount"] + victories
-                if "zoneState" in zone["zoneStatus"]:
-                    zoneState = zone["zoneStatus"]["zoneState"]
-                else:
-                    zoneState = None
-                if "commandMessage" in zone["zoneStatus"]:
-                    commandMsg = zone["zoneStatus"]["commandMessage"]
-                else:
-                    commandMsg = None
-                if "commandState" in zone["zoneStatus"]:
-                    commandState = zone["zoneStatus"]["commandState"]
-                else:
-                    commandState = None
-                list_territories[guild].append([zone_shortname, zone_size, filled, victories, fails, commandMsg, commandState, zoneState])
+                            fails += fights
+                zone_status = zone["zoneStatus"]
+                list_territories[guild].append([
+                    zone_shortname, zone["squadCapacity"], zone["squadCount"] + victories,
+                    victories, fails, zone_status.get("commandMessage"),
+                    zone_status.get("commandState"), zone_status.get("zoneState")
+                ])
         golog.log("INFO", "TW_STATUS_TIMING stage=guild_processed guild=%s zones=%d squads=%d units=%d seconds=%.3f total_seconds=%.3f" % (guild, zone_count, squad_count, unit_count, time.perf_counter() - guild_start, time.perf_counter() - timing_start))
 
     #Detect who has attacked what
