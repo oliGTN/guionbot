@@ -1447,7 +1447,14 @@ async def get_player_initialdata(ac, use_cache_data=False, category="FULL", outp
                 if resp.status == 200:
                     response_body = await resp.read()
                     content_type = resp.headers.get("Content-Type", "").lower()
-                    if output_format == "protobuf" and "application/x-protobuf" in content_type:
+                    if output_format == "protobuf":
+                        if "application/x-protobuf" not in content_type:
+                            golog.log(
+                                "ERR",
+                                "initialdata requested protobuf but RPC returned content-type=%s"
+                                % content_type
+                            )
+                            return 1, "RPC initialdata protobuf response expected, received %s" % content_type, None
                         initialdata_player = Rpc.InitialDataResponse()
                         initialdata_player.ParseFromString(response_body)
                     else:
