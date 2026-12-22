@@ -1700,6 +1700,11 @@ async def get_actual_tb_platoons_from_dict(dict_guild):
             if active_round == 0:
                 return 2, "TB in preparation phase", {}
 
+            # Recon zones are needed for platoon assignments and open-zone
+            # monitoring. Keep the JSON snapshot as the source here because
+            # this helper still consumes the legacy dictionary representation.
+            tb_recon_zones = battleStatus.get("reconZoneStatus", [])
+
             #Get strategy from DB
             query = "SELECT s.zone_id, s.zone_full " + \
                     ", s.recon1_full " + \
