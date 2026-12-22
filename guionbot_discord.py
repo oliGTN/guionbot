@@ -774,6 +774,11 @@ class TBAlertView(discord.ui.View):
         self.alert_version = int(alert_version)
 
     async def open_zone_manager(self, interaction: discord.Interaction):
+        # Acknowledge before any database access; Discord's deadline is three seconds.
+        await interaction.response.defer(
+            ephemeral=interaction.guild is not None,
+            thinking=True
+        )
         row = await connect_mysql.get_line_async(
             "SELECT guild_id, tb_id, tb_round, alert_sent, alert_version "
             "FROM tb_alert_state WHERE id=%s "
@@ -782,8 +787,8 @@ class TBAlertView(discord.ui.View):
             (self.alert_id, self.alert_id, int(interaction.user.id))
         )
         if row is None or not row[3] or int(row[4]) != self.alert_version:
-            await interaction.response.send_message(
-                "Cette alerte n'est plus active.", ephemeral=interaction.guild is not None
+            await interaction.edit_original_response(
+                content="Cette alerte n'est plus active.", view=None
             )
             return
 
@@ -799,9 +804,9 @@ class TBAlertView(discord.ui.View):
             (guild_id, tb_id, tb_round)
         )
         if not zone_rows:
-            await interaction.response.send_message(
-                "Toutes les zones de cette phase TB sont déjà complètes.",
-                ephemeral=interaction.guild is not None
+            await interaction.edit_original_response(
+                content="Toutes les zones de cette phase TB sont déjà complètes.",
+                view=None
             )
             return
 
@@ -817,14 +822,20 @@ class TBAlertView(discord.ui.View):
         view = TBZoneChoiceView(
             guild_id, tb_id, tb_round, int(interaction.user.id), zones
         )
-        await interaction.response.send_message(
-            "Choisissez les commandes à appliquer. Les zones sans sélection "
-            "conserveront leur commande actuelle.",
-            view=view,
-            ephemeral=interaction.guild is not None
+        await interaction.edit_original_response(
+            content=(
+                "Choisissez les commandes à appliquer. Les zones sans sélection "
+                "conserveront leur commande actuelle."
+            ),
+            view=view
         )
 
     async def reset_alert(self, interaction: discord.Interaction):
+        # Acknowledge before database updates and recipient notifications.
+        await interaction.response.defer(
+            ephemeral=interaction.guild is not None,
+            thinking=True
+        )
         row = await connect_mysql.get_line_async(
             "SELECT guild_id, tb_id, tb_round, zone_id, threshold_m, alert_sent, alert_version "
             "FROM tb_alert_state WHERE id=%s "
@@ -833,8 +844,8 @@ class TBAlertView(discord.ui.View):
             (self.alert_id, self.alert_id, int(interaction.user.id))
         )
         if row is None or not row[5] or int(row[6]) != self.alert_version:
-            await interaction.response.send_message(
-                "Cette alerte a déjà été réinitialisée.", ephemeral=interaction.guild is not None
+            await interaction.edit_original_response(
+                content="Cette alerte a déjà été réinitialisée.", view=None
             )
             return
 
@@ -847,9 +858,9 @@ class TBAlertView(discord.ui.View):
             (new_threshold, self.alert_id, self.alert_version)
         )
         if changed != 1:
-            await interaction.response.send_message(
-                "Cette alerte vient d'être réinitialisée par quelqu'un d'autre.",
-                ephemeral=interaction.guild is not None
+            await interaction.edit_original_response(
+                content="Cette alerte vient d'être réinitialisée par quelqu'un d'autre.",
+                view=None
             )
             return
 
@@ -876,10 +887,12 @@ class TBAlertView(discord.ui.View):
             "DELETE FROM tb_alert_recipients WHERE alert_id=%s",
             (self.alert_id,)
         )
-        await interaction.response.send_message(
-            "Alerte réinitialisée. Elle sera renvoyée lorsque le reste à déployer "
-            + "atteindra " + str(new_threshold) + "M.",
-            ephemeral=interaction.guild is not None
+        await interaction.edit_original_response(
+            content=(
+                "Alerte réinitialisée. Elle sera renvoyée lorsque le reste à déployer "
+                + "atteindra " + str(new_threshold) + "M."
+            ),
+            view=None
         )
 
 
@@ -1009,6 +1022,7 @@ class TBZoneChoiceView(discord.ui.View):
             max_values=len(zones),
             options=options
         )
+        self.state_select.callback = self.selection_changed
         self.add_item(self.state_select)
 
         apply_button = discord.ui.Button(
@@ -1018,12 +1032,24 @@ class TBZoneChoiceView(discord.ui.View):
         apply_button.callback = self.apply_changes
         self.add_item(apply_button)
 
+    async def selection_changed(self, interaction: discord.Interaction):
+        """Acknowledge dropdown changes without doing any database or RPC work."""
+        if int(interaction.user.id) != self.user_id:
+            await interaction.response.send_message(
+                "Cette sélection appartient à un autre utilisateur.", ephemeral=True
+            )
+            return
+        await interaction.response.defer()
+
     async def apply_changes(self, interaction: discord.Interaction):
         if int(interaction.user.id) != self.user_id:
             await interaction.response.send_message(
                 "Cette sélection appartient à un autre utilisateur.", ephemeral=True
             )
             return
+
+        # Defer immediately; RPC and database operations can exceed three seconds.
+        await interaction.response.defer(thinking=True)
 
         choices_by_zone = {}
         selected_indexes = set()
@@ -1059,7 +1085,7 @@ class TBZoneChoiceView(discord.ui.View):
             })
 
         if not orders:
-            await interaction.response.edit_message(
+            await interaction.edit_original_response(
                 content="Aucune modification nécessaire : les zones conservent leur état actuel.",
                 view=None
             )
@@ -1076,21 +1102,21 @@ class TBZoneChoiceView(discord.ui.View):
                 "ERR",
                 "[TB zone commands] " + traceback.format_exc()
             )
-            await interaction.response.edit_message(
+            await interaction.edit_original_response(
                 content="Erreur lors de la mise à jour des zones : " + str(error)[:500],
                 view=None
             )
             return
 
         if result.get("err_code") != 0:
-            await interaction.response.edit_message(
+            await interaction.edit_original_response(
                 content=("Erreur pendant l’application des changements : " + str(result.get("err_txt", "erreur inconnue")) + ". Certaines zones précédentes ont peut-être déjà été modifiées ; vérifiez leur état."),
                 view=None
             )
             return
 
         changed_zones = ", ".join(order["zone_id"] for order in orders)
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             content="Mise à jour effectuée pour : " + changed_zones,
             view=None
         )
