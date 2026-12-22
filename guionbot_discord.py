@@ -820,7 +820,8 @@ class TBAlertView(discord.ui.View):
             for zone in zone_rows
         ]
         view = TBZoneChoiceView(
-            guild_id, tb_id, tb_round, int(interaction.user.id), zones
+            guild_id, tb_id, tb_round, int(interaction.user.id), zones,
+            ephemeral=interaction.guild is not None
         )
         await interaction.edit_original_response(
             content=(
@@ -992,8 +993,9 @@ async def _apply_tb_zone_orders(guild_id, tb_id, orders):
 class TBZoneChoiceView(discord.ui.View):
     """Choose Focus or Forbidden for incomplete zones; unselected zones stay unchanged."""
 
-    def __init__(self, guild_id, tb_id, tb_round, user_id, zones):
+    def __init__(self, guild_id, tb_id, tb_round, user_id, zones, ephemeral=False):
         super().__init__(timeout=300)
+        self.ephemeral = bool(ephemeral)
         self.guild_id = str(guild_id)
         self.tb_id = str(tb_id)
         self.tb_round = int(tb_round)
@@ -1049,7 +1051,11 @@ class TBZoneChoiceView(discord.ui.View):
             return
 
         # Defer immediately; RPC and database operations can exceed three seconds.
-        await interaction.response.defer(thinking=True)
+        # Preserve the visibility of the zone-manager message.
+        await interaction.response.defer(
+            ephemeral=self.ephemeral,
+            thinking=True
+        )
 
         choices_by_zone = {}
         selected_indexes = set()
@@ -1064,9 +1070,9 @@ class TBZoneChoiceView(discord.ui.View):
                 selected_indexes.add(index)
                 choices_by_zone[index] = choice
         except (ValueError, TypeError):
-            await interaction.response.send_message(
-                "Sélection invalide. Une seule commande peut être choisie par zone.",
-                ephemeral=True
+            await interaction.edit_original_response(
+                content="Sélection invalide. Une seule commande peut être choisie par zone.",
+                view=None
             )
             return
 
