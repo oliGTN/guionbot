@@ -3,7 +3,9 @@ import asyncio
 import json
 import os
 import tempfile
+import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiohttp
@@ -11,7 +13,21 @@ import aiohttp
 CONFIG_PATH = Path("/home/pi/GuionBot/SERVER_SECRETS/service_watchdog.json")
 STATE_PATH = Path("/var/lib/guionbot-watchdog/application-alerts.json")
 RECOVERY_AFTER_SECONDS = 600
-_lock = asyncio.Lock()
+# Alerts can be emitted from more than one asyncio event loop in the bot.
+# A module-level asyncio.Lock is bound to the first loop that uses it and
+# cannot safely be awaited from another loop. Use a process-wide thread lock,
+# acquired without blocking the event loop.
+_lock = threading.Lock()
+
+
+@asynccontextmanager
+async def _locked():
+    while not _lock.acquire(blocking=False):
+        await asyncio.sleep(0.01)
+    try:
+        yield
+    finally:
+        _lock.release()
 
 
 def _read_state():
@@ -90,7 +106,7 @@ async def notify(event_key, title, detail, severity="warning", threshold=1):
             print("GuionBot information event delivery failed: " + repr(error), flush=True)
         return
 
-    async with _lock:
+    async with _locked():
         state = _read_state()
         entry = state.get(event_key, {})
         same_window = bool(entry) and now - float(entry.get("last_at", 0)) < RECOVERY_AFTER_SECONDS
@@ -136,7 +152,7 @@ async def recovery_loop(interval=60):
     while True:
         await asyncio.sleep(interval)
         now = time.time()
-        async with _lock:
+        async with _locked():
             state = _read_state()
             changed = False
             url = None
