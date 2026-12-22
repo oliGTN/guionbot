@@ -3249,8 +3249,13 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
                 strike_shortname = "_".join(strike_name.split("_")[-2:])
                 dict_tb_players[playerName]["rounds"][event_round-1]["coverts"][strike_shortname] = True
 
-    for mapstat in (mapstats_proto if mapstats_proto is not None else mapstats):
-        if mapstats_proto is not None:
+    mapstats_to_process = mapstats_proto if mapstats_proto is not None else mapstats
+    mapstats_are_proto = bool(
+        mapstats_to_process and isinstance(mapstats_to_process[0], Message)
+    )
+
+    for mapstat in mapstats_to_process:
+        if mapstats_are_proto:
             mapstat_id = mapstat.mapStatId
             player_stats = mapstat.playerStat
         else:
@@ -3260,8 +3265,8 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         if mapstat_id.startswith("strike_attempt_round_"):
             mapstat_round = int(mapstat_id[-1])
             for playerstat in player_stats:
-                member_id = playerstat.memberId if mapstats_proto is not None else playerstat["memberId"]
-                player_score = playerstat.score if mapstats_proto is not None else playerstat["score"]
+                member_id = playerstat.memberId if mapstats_are_proto else playerstat["memberId"]
+                player_score = playerstat.score if mapstats_are_proto else playerstat["score"]
                 playerName = dict_members_by_id[member_id]["playerName"]
                 if not playerName in dict_tb_players:
                     continue
@@ -3272,8 +3277,8 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         elif mapstat_id.startswith("strike_encounter_round_"):
             mapstat_round = int(mapstat_id[-1])
             for playerstat in player_stats:
-                member_id = playerstat.memberId if mapstats_proto is not None else playerstat["memberId"]
-                player_score = playerstat.score if mapstats_proto is not None else playerstat["score"]
+                member_id = playerstat.memberId if mapstats_are_proto else playerstat["memberId"]
+                player_score = playerstat.score if mapstats_are_proto else playerstat["score"]
                 playerName = dict_members_by_id[member_id]["playerName"]
                 if not playerName in dict_tb_players:
                     continue
@@ -3284,8 +3289,8 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         elif mapstat_id.startswith("covert_attempt_round_"):
             mapstat_round = int(mapstat_id[-1])
             for playerstat in player_stats:
-                member_id = playerstat.memberId if mapstats_proto is not None else playerstat["memberId"]
-                player_score = playerstat.score if mapstats_proto is not None else playerstat["score"]
+                member_id = playerstat.memberId if mapstats_are_proto else playerstat["memberId"]
+                player_score = playerstat.score if mapstats_are_proto else playerstat["score"]
                 playerName = dict_members_by_id[member_id]["playerName"]
                 if not playerName in dict_tb_players:
                     continue
@@ -3296,8 +3301,8 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
         elif mapstat_id.startswith("power_round_"):
             mapstat_round = int(mapstat_id[-1])
             for playerstat in player_stats:
-                member_id = playerstat.memberId if mapstats_proto is not None else playerstat["memberId"]
-                player_score = playerstat.score if mapstats_proto is not None else playerstat["score"]
+                member_id = playerstat.memberId if mapstats_are_proto else playerstat["memberId"]
+                player_score = playerstat.score if mapstats_are_proto else playerstat["score"]
                 if not member_id in dict_members_by_id:
                     #player has left the guild
                     continue
