@@ -13,6 +13,7 @@ import random
 import traceback
 import performance_monitor
 from google.protobuf.json_format import MessageToDict
+from google.protobuf.message import Message
 
 # Keep Rpc_pb2.py synchronized with Rpc.proto in oliGTN/swgoh_rpc_server.
 import Rpc_pb2 as Rpc
@@ -2789,12 +2790,21 @@ async def get_tb_status(guild_id, list_target_zone_steps, force_update,
     if simulated_tb is None and prev_round is None and mapstats:
         mapstats_filename = "EVENTS/"+guild_id+"_"+battle_id+"_mapstats.json"
         tmp_filename = mapstats_filename + ".tmp"
+        # The periodic updater may pass mapstats through dict_TBmapstats,
+        # in which case mapstats_proto is None even though the items are
+        # protobuf messages. Normalize either protobuf source at this JSON
+        # persistence boundary; keep the live calculation payload unchanged.
         if mapstats_proto is not None:
-            # Convert only at the JSON persistence boundary. The live TB
-            # calculations below continue to consume protobuf messages.
+            stats_to_persist = mapstats_proto
+        elif mapstats and isinstance(mapstats[0], Message):
+            stats_to_persist = mapstats
+        else:
+            stats_to_persist = None
+
+        if stats_to_persist is not None:
             persisted_mapstats = [
                 MessageToDict(stat, preserving_proto_field_name=False)
-                for stat in mapstats_proto
+                for stat in stats_to_persist
             ]
         else:
             persisted_mapstats = mapstats
