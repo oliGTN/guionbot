@@ -4441,7 +4441,7 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer"
 
     if resp_json!=None and "err_code" in resp_json:
-        return 1, resp_json["err_txt"], None
+        return 1, resp_json["err_txt"]
 
     return 0, "Déploiement OK de "+str(len(list_unit_ids))+" unités en " + zone_id
 
