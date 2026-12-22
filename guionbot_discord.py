@@ -381,11 +381,32 @@ async def update_rpc_60secs(bot):
 
             return guild_id, ec, et
 
-        except Exception:
+        except Exception as error:
+            error_detail = traceback.format_exc()
             golog.log(
                 "ERR",
-                f"[{guild_id}] {traceback.format_exc()}"
+                f"[{guild_id}] {error_detail}"
             )
+            # Exceptions must follow the same alert path as returned RPC
+            # errors. Reuse the per-guild key so both failure types are
+            # deduplicated and escalated together after three occurrences.
+            if not bot_test_mode:
+                try:
+                    await monitoring_alerts.notify(
+                        "rpc-update:" + str(guild_id),
+                        "Repeated RPC update errors",
+                        "[" + str(guild_id) + "] "
+                        + repr(error) + "\n"
+                        + error_detail[-1200:],
+                        severity="warning",
+                        threshold=3
+                    )
+                except Exception:
+                    golog.log(
+                        "ERR",
+                        f"[{guild_id}] Failed to send RPC update exception alert: "
+                        + traceback.format_exc()
+                    )
             return guild_id, -1, "exception"
 
     if db_data:
