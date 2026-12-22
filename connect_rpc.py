@@ -1715,7 +1715,7 @@ async def get_actual_tb_platoons_from_dict(dict_guild):
                     ", s.recon6_full " + \
                     "FROM tb_strategy AS s " + \
                     "JOIN tb_history AS h ON h.id = s.tb_id " + \
-                    "WHERE h.guild_id='"+guild_id+"-BqbAs0UZA' " + \
+                    "WHERE h.guild_id='"+guild_id+"' " + \
                     "AND h.tb_id='"+tb_id+"' "
             golog.log("INFO", query)
             db_data = await connect_mysql.get_table_async(query)
