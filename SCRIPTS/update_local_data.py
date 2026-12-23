@@ -17,6 +17,9 @@ def run_script(module_name, *args):
 def main():
     game_data_file = "../warstats/GameData.json"
 
+    print("update era definition...")
+    run_script("SCRIPTS.creat_era_definition", game_data_file)
+
     print("update units...")
     run_script("SCRIPTS.update_unitsList_json", game_data_file)
 
