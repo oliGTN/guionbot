@@ -4392,17 +4392,30 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
         % (player_name, len(roster_units), len(requested_defIds), requested_defIds[:30])
     )
 
+    # Build the candidate list using the player's roster instance IDs.
+    # DeployUnitsTarget.unitId and TerritoryPlayerUnitStatus.unitId both refer
+    # to these same roster instance IDs (not the unit definition/base ID).
+    requested_defId_set = set(requested_defIds)
     list_unit_ids = []
+    roster_id_by_defId = {}
     for unit in roster_units:
         full_defId = unit["definitionId"]
         defId = full_defId.split(":")[0]
-        if defId in requested_defIds:
-            list_unit_ids.append(unit["id"])
+        if defId in requested_defId_set:
+            unit_id = unit["id"]
+            list_unit_ids.append(unit_id)
+            roster_id_by_defId.setdefault(defId, []).append(unit_id)
 
     golog.log(
         "INFO",
-        "TB_DEPLOY_DEBUG stage=roster_matched matched_count=%d matched_unit_ids_sample=%r"
-        % (len(list_unit_ids), list_unit_ids[:20])
+        "TB_DEPLOY_DEBUG stage=roster_matched requested_definitions=%d matched_count=%d "
+        "duplicate_unit_ids=%d matched_unit_ids_sample=%r"
+        % (
+            len(requested_defId_set),
+            len(list_unit_ids),
+            len(list_unit_ids) - len(set(list_unit_ids)),
+            list_unit_ids[:20],
+        )
     )
     if len(list_unit_ids) == 0:
         return 1, "Plus rien à déployer"
@@ -4426,12 +4439,30 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
                     dict_zone_states[zone_status["zoneId"]] = zone_status["commandState"]
                 else:
                     dict_zone_states[zone_status["zoneId"]] = 'NOCOMMAND'
-            if "playerStatus" in tb:
-                if "unitStatus" in tb["playerStatus"]:
-                    for unit in tb["playerStatus"]["unitStatus"]:
-                        if unit["unitId"] in list_unit_ids:
-                            #print("Déjà déployé : "+unit["unitId"])
-                            list_unit_ids.remove(unit["unitId"])
+            deployed_unit_status = tb.get("playerStatus", {}).get("unitStatus", [])
+            deployed_unit_ids = {
+                unit["unitId"]
+                for unit in deployed_unit_status
+                if unit.get("unitId")
+            }
+            candidate_unit_ids = set(list_unit_ids)
+            already_deployed_ids = candidate_unit_ids & deployed_unit_ids
+            list_unit_ids = [
+                unit_id for unit_id in list_unit_ids
+                if unit_id not in deployed_unit_ids
+            ]
+            golog.log(
+                "INFO",
+                "TB_DEPLOY_DEBUG stage=already_deployed tb_id=%s status_count=%d "
+                "candidate_count=%d removed_count=%d removed_sample=%r"
+                % (
+                    tb_id,
+                    len(deployed_unit_status),
+                    len(candidate_unit_ids),
+                    len(already_deployed_ids),
+                    sorted(already_deployed_ids)[:20],
+                )
+            )
             for mapstat in tb["currentStat"]:
                 if mapstat["mapStatId"] == "summary":
                     for player_stat in mapstat["playerStat"]:
@@ -4445,7 +4476,17 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
             return 1, "zone_id "+zone_id+" is not part of opened zones "+str(dict_zone_states)
 
     if len(list_unit_ids) == 0:
+        golog.log(
+            "INFO",
+            "TB_DEPLOY_DEBUG stage=final_list candidate_count=0; all matching roster units are already deployed"
+        )
         return 1, "Plus rien à déployer"
+
+    golog.log(
+        "INFO",
+        "TB_DEPLOY_DEBUG stage=final_list remaining_count=%d remaining_unit_ids_sample=%r"
+        % (len(list_unit_ids), list_unit_ids[:30])
+    )
 
     # RPC REQUEST for deployTB
     url = "http://localhost:8000/deployTB"
