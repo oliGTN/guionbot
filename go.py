@@ -4751,11 +4751,22 @@ async def deploy_tb(guild_id, txt_allyCode, zone_shortname, list_unit_aliases):
     dict_unitsList = godata.get("unitsList_dict.json")
 
     #Manage request for all list_unit_aliases
+    golog.log("INFO", "TB_DEPLOY_DEBUG stage=aliases_received aliases=%r" % list_unit_aliases)
     if list_unit_aliases == ['all']:
         list_character_ids=list(dict_unitsList.keys())
+        golog.log(
+            "INFO",
+            "TB_DEPLOY_DEBUG stage=all_expanded requested_count=%d sample=%r"
+            % (len(list_character_ids), list_character_ids[:20])
+        )
     else:
         #specific list of characters for one player
         list_character_ids, dict_id_name, txt = await goutils.get_characters_from_alias(list_unit_aliases)
+        golog.log(
+            "INFO",
+            "TB_DEPLOY_DEBUG stage=aliases_resolved aliases=%r requested_count=%d requested=%r unresolved=%r"
+            % (list_unit_aliases, len(list_character_ids), list_character_ids[:30], txt)
+        )
         if txt != '':
             return 1, 'ERR: impossible de reconnaître ce(s) nom(s) >> '+txt
 
@@ -4799,6 +4810,11 @@ async def deploy_tb(guild_id, txt_allyCode, zone_shortname, list_unit_aliases):
                 filtered_list_character_ids.append(unit_id)
         list_character_ids = filtered_list_character_ids
 
+    golog.log(
+        "INFO",
+        "TB_DEPLOY_DEBUG stage=before_rpc zone=%s zone_type=%s requested_count=%d requested_sample=%r"
+        % (zone_name, zone_type, len(list_character_ids), list_character_ids[:30])
+    )
     ec, txt = await connect_rpc.deploy_tb(txt_allyCode, zone_name, list_character_ids)
 
     return ec, txt
