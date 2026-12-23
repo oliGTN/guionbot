@@ -4378,42 +4378,34 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
 
     # transform list of defId (LOBOT) into unit id (dkh65_TR-CxrT5jk547)
     #ext player is enough to get unit IDs
-    # Request the typed FULL response here: eraUnitStatus is part of the
-    # PlayerProfileResponse schema and must be preserved alongside rosterUnit.
-    # Convert once to the same dict shape used by the deployment filtering code.
-    err_code, err_txt, player_response = await get_extplayer_data(
-        txt_allyCode, category="FULL", output_format="protobuf"
+    # Era unit availability is defined by the game data, not by player status.
+    # Keep the normal JSON player response; era_definition.json is the source
+    # of truth for which units cannot be deployed during each active era.
+    err_code, err_txt, dict_player = await get_extplayer_data(
+        txt_allyCode, category="FULL"
     )
     if err_code != 0:
         golog.log("ERR", err_txt)
         return 1, "Erreur en récupérant les infos joueur de "+txt_allyCode
 
-    dict_player = MessageToDict(player_response)
     player_name = dict_player["name"]
     player_id = dict_player["playerId"]
     roster_units = dict_player["rosterUnit"]
-    # Era units are identified by unitBaseId in eraUnitStatus. They may also
-    # appear in rosterUnit, but cannot be deployed through the normal TB
-    # deployment command, so exclude their base IDs before matching aliases.
-    era_unit_status = dict_player.get("eraUnitStatus", []) or []
-    if isinstance(era_unit_status, dict):
-        # Be tolerant of dictionary-shaped data from legacy/non-protobuf sources.
-        era_unit_base_ids = {
-            status.get("unitBaseId", unit_base_id)
-            for unit_base_id, status in era_unit_status.items()
-            if isinstance(status, dict)
-        }
-    else:
-        # PlayerProfileResponse.eraUnitStatus is repeated EraUnitStatus,
-        # so protobuf JSON represents it as a list of objects.
-        era_unit_base_ids = {
-            status["unitBaseId"]
-            for status in era_unit_status
-            if isinstance(status, dict) and status.get("unitBaseId")
-        }
+
+    now_ms = int(time.time() * 1000)
+    era_definitions = godata.get("era_definition.json") or []
+    era_unit_base_ids = set()
+    for era_definition in era_definitions:
+        try:
+            start_time_ms = int(era_definition["startTimeMs"])
+            end_time_ms = int(era_definition["endTimeMs"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start_time_ms <= now_ms <= end_time_ms:
+            era_unit_base_ids.update(era_definition.get("eraUnitId", []))
     golog.log(
         "INFO",
-        "TB_DEPLOY_DEBUG stage=roster_loaded player=%s roster_count=%d requested_count=%d era_unit_count=%d era_unit_base_ids=%r requested_sample=%r"
+        "TB_DEPLOY_DEBUG stage=roster_loaded player=%s roster_count=%d requested_count=%d active_era_unit_count=%d active_era_unit_base_ids=%r requested_sample=%r"
         % (
             player_name,
             len(roster_units),
