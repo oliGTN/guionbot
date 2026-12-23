@@ -4377,16 +4377,16 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
             +" from "+str(calling_func))
 
     # transform list of defId (LOBOT) into unit id (dkh65_TR-CxrT5jk547)
-    #ext player is enough to get unit IDs
-    # Era unit availability is defined by the game data, not by player status.
-    # Keep the normal JSON player response; era_definition.json is the source
-    # of truth for which units cannot be deployed during each active era.
-    err_code, err_txt, dict_player = await get_extplayer_data(
-        txt_allyCode, category="FULL"
+    # The reduced ROSTER category contains the player identity and roster
+    # needed here. Keep the protobuf transport and normalize its typed message
+    # to the existing dictionary shape used by the deployment logic.
+    err_code, err_txt, player_proto = await get_extplayer_data(
+        txt_allyCode, category="ROSTER", output_format="protobuf"
     )
     if err_code != 0:
         golog.log("ERR", err_txt)
         return 1, "Erreur en récupérant les infos joueur de "+txt_allyCode
+    dict_player = MessageToDict(player_proto)
 
     player_name = dict_player["name"]
     player_id = dict_player["playerId"]
