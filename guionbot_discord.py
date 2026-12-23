@@ -6966,7 +6966,8 @@ class ServerCog(commands.Cog, name="Commandes liées au serveur discord et à so
     @golog.with_operation_context("server.botdeploytb")
     async def botdeploytb(self, ctx, zone, *list_alias_txt):
         try:
-            await bot_commands.deploy_tb(ctx, zone, list_alias_txt)
+            # Match the slash command contract: one space-separated alias string.
+            await bot_commands.deploy_tb(ctx, zone, " ".join(list_alias_txt))
 
         except Exception as e:
             golog.log("ERR", traceback.format_exc())
