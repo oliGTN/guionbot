@@ -4384,7 +4384,7 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
 
     # Remove already deployed units
     err_code, err_txt, dict_guild = await get_guild_data_from_ac(
-        txt_allyCode, Falsei, category="TB_COMMAND")
+        txt_allyCode, False, category="TB_COMMAND")
 
     if err_code != 0:
         golog.log("ERR", err_txt)
