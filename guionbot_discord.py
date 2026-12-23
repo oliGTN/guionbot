@@ -1155,8 +1155,9 @@ def _tb_alert_zone_sort_key(zone):
     """Order regular DS/MS/LS zones first, followed by their bonus variants."""
     zone_code = str(zone.get("zone_name", "")).rsplit("-", 1)[-1].upper()
     order = {
-        "DS": 0, "MS": 1, "LS": 2,
-        "DSB": 3, "MSB": 4, "LSB": 5,
+        "DS": 0, "DSB": 1,
+        "MS": 2, "MSB": 3,
+        "LS": 4, "LSB": 5,
     }
     return (order.get(zone_code, 6), str(zone.get("zone_name", "")).casefold())
 
