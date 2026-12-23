@@ -1480,7 +1480,7 @@ async def get_player_initialdata(ac, use_cache_data=False, category="FULL", outp
 
     return 0, "", initialdata_player
 
-async def get_player_data(txt_allyCode, use_cache_data):
+async def get_player_data(txt_allyCode, use_cache_data, output_format="json"):
     timing_start = time.perf_counter()
     #get playerId
     query = "SELECT playerId FROM players WHERE allyCode="+txt_allyCode
@@ -1497,7 +1497,12 @@ async def get_player_data(txt_allyCode, use_cache_data):
 
     # prepare actual server request
     url = "http://localhost:8000/player"
-    params = {"allyCode":txt_allyCode, "player_id": player_id, "use_cache_data": use_cache_data}
+    params = {
+        "allyCode": txt_allyCode,
+        "player_id": player_id,
+        "use_cache_data": use_cache_data,
+        "output_format": output_format,
+    }
     req_data = json_dumps(params)
     try:
         rpc_start = time.perf_counter()
@@ -1507,13 +1512,22 @@ async def get_player_data(txt_allyCode, use_cache_data):
                 golog.log("INFO", "stage=player_rpc_response_headers seconds=%.3f status=%s" % (time.perf_counter() - rpc_start, resp.status))
                 golog.log("DBG", "player status="+str(resp.status))
                 if resp.status==200:
-                    if use_cache_data:
-                        cache_json = await(resp.json())
-                        cache_ts = cache_json["timestamp"]
-                        dict_player = cache_json["data"]
+                    response_body = await resp.read()
+                    content_type = resp.headers.get("Content-Type", "").lower()
+                    if output_format == "protobuf":
+                        if "application/x-protobuf" not in content_type:
+                            return 1, "RPC player protobuf response expected, received %s" % content_type, None
+                        player_proto = Rpc.PlayerProfileResponse()
+                        player_proto.ParseFromString(response_body)
+                        dict_player = player_proto
                     else:
-                        dict_player = await(resp.json())
-                    golog.log("INFO", "stage=player_rpc_body_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - rpc_start, time.perf_counter() - timing_start))
+                        response_json = json_loads(response_body)
+                        if use_cache_data:
+                            cache_ts = response_json["timestamp"]
+                            dict_player = response_json["data"]
+                        else:
+                            dict_player = response_json
+                    golog.log("INFO", "stage=player_rpc_body_complete seconds=%.3f total_seconds=%.3f format=%s" % (time.perf_counter() - rpc_start, time.perf_counter() - timing_start, output_format))
                 else:
                     return 1, "Cannot get player data from RPC", None
 
@@ -1524,7 +1538,7 @@ async def get_player_data(txt_allyCode, use_cache_data):
     except aiohttp.client_exceptions.ClientConnectorError as e:
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer", None
 
-    if "err_code" in dict_player:
+    if output_format != "protobuf" and "err_code" in dict_player:
         return dict_player["err_code"], dict_player["err_txt"], None
 
     return 0, "", dict_player
