@@ -4389,12 +4389,22 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
     # Era units are identified by unitBaseId in eraUnitStatus. They may also
     # appear in rosterUnit, but cannot be deployed through the normal TB
     # deployment command, so exclude their base IDs before matching aliases.
-    era_unit_status = dict_player.get("eraUnitStatus", {}) or {}
-    era_unit_base_ids = {
-        status.get("unitBaseId", unit_base_id)
-        for unit_base_id, status in era_unit_status.items()
-        if isinstance(status, dict)
-    }
+    era_unit_status = dict_player.get("eraUnitStatus", []) or []
+    if isinstance(era_unit_status, dict):
+        # Be tolerant of dictionary-shaped data from legacy/non-protobuf sources.
+        era_unit_base_ids = {
+            status.get("unitBaseId", unit_base_id)
+            for unit_base_id, status in era_unit_status.items()
+            if isinstance(status, dict)
+        }
+    else:
+        # PlayerProfileResponse.eraUnitStatus is repeated EraUnitStatus,
+        # so protobuf JSON represents it as a list of objects.
+        era_unit_base_ids = {
+            status["unitBaseId"]
+            for status in era_unit_status
+            if isinstance(status, dict) and status.get("unitBaseId")
+        }
     golog.log(
         "INFO",
         "TB_DEPLOY_DEBUG stage=roster_loaded player=%s roster_count=%d requested_count=%d era_unit_count=%d era_unit_base_ids=%r requested_sample=%r"
