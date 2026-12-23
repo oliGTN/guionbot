@@ -1151,6 +1151,16 @@ def _format_tb_gp(value):
     return ("%.1f" % (float(value) / 1000000)).rstrip("0").rstrip(".")
 
 
+def _tb_alert_zone_sort_key(zone):
+    """Order regular DS/MS/LS zones first, followed by their bonus variants."""
+    zone_code = str(zone.get("zone_name", "")).rsplit("-", 1)[-1].upper()
+    order = {
+        "DS": 0, "MS": 1, "LS": 2,
+        "DSB": 3, "MSB": 4, "LSB": 5,
+    }
+    return (order.get(zone_code, 6), str(zone.get("zone_name", "")).casefold())
+
+
 async def process_tb_alerts_for_guild(guild_id, alert_data):
     """Evaluate per-zone thresholds and DM the configured TB output role."""
     if not alert_data or not alert_data.get("zones"):
@@ -1209,6 +1219,29 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
         if int(zone["remaining"]) > int(threshold_m) * 1000000:
             continue
 
+        other_zones = sorted(
+            (other_zone for other_zone in alert_data["zones"]
+             if other_zone["zone_id"] != zone["zone_id"]),
+            key=_tb_alert_zone_sort_key
+        )
+        other_zones_txt = ""
+        if other_zones:
+            other_zones_txt = "\n\nAutres zones:"
+            for other_zone in other_zones:
+                other_zones_txt += (
+                    "\n- **" + str(other_zone["zone_name"]) + "**"
+                    + " Phase " + str(alert_data["round"])
+                    + " · Stratégie : **" + str(other_zone["strategy"]) + "**"
+                    + " " + _format_tb_gp(other_zone["current_score"]) + " / "
+                    + _format_tb_gp(other_zone["target_score"]) + "M (reste "
+                    + _format_tb_gp(other_zone["remaining"]) + "M)"
+                )
+
+        tb_url = (
+            "https://guionbot.fr/tb.php?id="
+            + str(alert_data["tb_id"])
+            + "&round=" + str(alert_data["round"])
+        )
         content = (
             "**Alerte déploiement TB – " + str(zone["zone_name"]) + "**"
             + "\nPhase " + str(alert_data["round"])
@@ -1216,7 +1249,9 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             + "\n" + _format_tb_gp(zone["current_score"]) + " / "
             + _format_tb_gp(zone["target_score"]) + "M (reste "
             + _format_tb_gp(zone["remaining"]) + "M)"
+            + other_zones_txt
             + deployment_txt
+            + "\n\nVoir sur le site: " + tb_url
         )
 
         if bot_test_mode:
