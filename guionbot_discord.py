@@ -1188,6 +1188,11 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
     )
     default_threshold = int(default_threshold if default_threshold is not None else 30)
 
+    website_tb_id = await connect_mysql.get_value_async(
+        "SELECT id FROM tb_history WHERE guild_id=%s AND tb_id=%s",
+        (guild_id, alert_data["tb_id"])
+    )
+
     deployment = alert_data.get("deployment") or {}
     remaining_total = int(deployment.get("remaining_total", 0))
     officers_remaining = int(deployment.get("officers_remaining_total", 0))
@@ -1239,9 +1244,9 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
 
         tb_url = (
             "https://guionbot.fr/tb.php?id="
-            + str(alert_data["tb_id"])
+            + str(website_tb_id)
             + "&round=" + str(alert_data["round"])
-        )
+        ) if website_tb_id is not None else None
         content = (
             "**Alerte déploiement TB – " + str(zone["zone_name"]) + "**"
             + "\nPhase " + str(alert_data["round"])
@@ -1251,7 +1256,7 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             + _format_tb_gp(zone["remaining"]) + "M)"
             + other_zones_txt
             + deployment_txt
-            + "\n\nVoir sur le site: " + tb_url
+            + ("\n\nVoir sur le site: " + tb_url if tb_url else "")
         )
 
         if bot_test_mode:
