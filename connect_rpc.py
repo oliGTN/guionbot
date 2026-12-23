@@ -4378,11 +4378,17 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
 
     # transform list of defId (LOBOT) into unit id (dkh65_TR-CxrT5jk547)
     #ext player is enough to get unit IDs
-    err_code, err_txt, dict_player = await get_extplayer_data(txt_allyCode)
+    # Request the typed FULL response here: eraUnitStatus is part of the
+    # PlayerProfileResponse schema and must be preserved alongside rosterUnit.
+    # Convert once to the same dict shape used by the deployment filtering code.
+    err_code, err_txt, player_response = await get_extplayer_data(
+        txt_allyCode, category="FULL", output_format="protobuf"
+    )
     if err_code != 0:
         golog.log("ERR", err_txt)
         return 1, "Erreur en récupérant les infos joueur de "+txt_allyCode
 
+    dict_player = MessageToDict(player_response)
     player_name = dict_player["name"]
     player_id = dict_player["playerId"]
     roster_units = dict_player["rosterUnit"]
