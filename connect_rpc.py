@@ -4385,14 +4385,25 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
 
     player_name = dict_player["name"]
     player_id = dict_player["playerId"]
+    roster_units = dict_player["rosterUnit"]
+    golog.log(
+        "INFO",
+        "TB_DEPLOY_DEBUG stage=roster_loaded player=%s roster_count=%d requested_count=%d requested_sample=%r"
+        % (player_name, len(roster_units), len(requested_defIds), requested_defIds[:30])
+    )
 
     list_unit_ids = []
-    for unit in dict_player["rosterUnit"]:
+    for unit in roster_units:
         full_defId = unit["definitionId"]
         defId = full_defId.split(":")[0]
         if defId in requested_defIds:
             list_unit_ids.append(unit["id"])
 
+    golog.log(
+        "INFO",
+        "TB_DEPLOY_DEBUG stage=roster_matched matched_count=%d matched_unit_ids_sample=%r"
+        % (len(list_unit_ids), list_unit_ids[:20])
+    )
     if len(list_unit_ids) == 0:
         return 1, "Plus rien à déployer"
 
