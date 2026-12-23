@@ -6964,7 +6964,7 @@ class ServerCog(commands.Cog, name="Commandes liées au serveur discord et à so
             brief="Déploie le warbot en BT",
             help="Déploie des persos en BT")
     @golog.with_operation_context("server.botdeploytb")
-    async def botdeploytb(self, ctx, zone, list_alias_txt):
+    async def botdeploytb(self, ctx, zone, *, list_alias_txt):
         try:
             await bot_commands.deploy_tb(ctx, zone, list_alias_txt)
 
