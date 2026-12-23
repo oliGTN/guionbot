@@ -4747,17 +4747,12 @@ def get_tw_player_def(fevents_name, player_name):
 #
 # This function extracts the unit IDs and sends the list to the RPC function
 ##############################
-async def deploy_tb(guild_id, txt_allyCode, zone_shortname, list_unit_aliases):
+async def deploy_tb(guild_id, txt_allyCode, zone_shortname, aliases_txt):
     dict_unitsList = godata.get("unitsList_dict.json")
 
-    # Normalize command-parser input: a single alias may arrive as a string,
-    # while multiple aliases arrive as a tuple/list.
-    golog.log("INFO", "TB_DEPLOY_DEBUG stage=aliases_received aliases=%r" % list_unit_aliases)
-    if isinstance(list_unit_aliases, str):
-        list_unit_aliases = list_unit_aliases.split()
-    else:
-        list_unit_aliases = list(list_unit_aliases)
-    list_unit_aliases = [alias.strip() for alias in list_unit_aliases if alias.strip()]
+    # Both Discord command interfaces pass the same space-separated alias string.
+    golog.log("INFO", "TB_DEPLOY_DEBUG stage=aliases_received aliases=%r" % aliases_txt)
+    list_unit_aliases = aliases_txt.split()
 
     #Manage request for all list_unit_aliases
     if len(list_unit_aliases) == 1 and list_unit_aliases[0].lower() == 'all':
