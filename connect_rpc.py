@@ -4386,10 +4386,26 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
     player_name = dict_player["name"]
     player_id = dict_player["playerId"]
     roster_units = dict_player["rosterUnit"]
+    # Era units are identified by unitBaseId in eraUnitStatus. They may also
+    # appear in rosterUnit, but cannot be deployed through the normal TB
+    # deployment command, so exclude their base IDs before matching aliases.
+    era_unit_status = dict_player.get("eraUnitStatus", {}) or {}
+    era_unit_base_ids = {
+        status.get("unitBaseId", unit_base_id)
+        for unit_base_id, status in era_unit_status.items()
+        if isinstance(status, dict)
+    }
     golog.log(
         "INFO",
-        "TB_DEPLOY_DEBUG stage=roster_loaded player=%s roster_count=%d requested_count=%d requested_sample=%r"
-        % (player_name, len(roster_units), len(requested_defIds), requested_defIds[:30])
+        "TB_DEPLOY_DEBUG stage=roster_loaded player=%s roster_count=%d requested_count=%d era_unit_count=%d era_unit_base_ids=%r requested_sample=%r"
+        % (
+            player_name,
+            len(roster_units),
+            len(requested_defIds),
+            len(era_unit_base_ids),
+            sorted(era_unit_base_ids),
+            requested_defIds[:30],
+        )
     )
 
     # Build the candidate list using the player's roster instance IDs.
@@ -4398,13 +4414,23 @@ async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
     requested_defId_set = set(requested_defIds)
     list_unit_ids = []
     roster_id_by_defId = {}
+    era_units_skipped = []
     for unit in roster_units:
         full_defId = unit["definitionId"]
         defId = full_defId.split(":")[0]
+        if defId in era_unit_base_ids:
+            era_units_skipped.append(defId)
+            continue
         if defId in requested_defId_set:
             unit_id = unit["id"]
             list_unit_ids.append(unit_id)
             roster_id_by_defId.setdefault(defId, []).append(unit_id)
+
+    golog.log(
+        "INFO",
+        "TB_DEPLOY_DEBUG stage=era_units_filtered skipped_count=%d skipped_definition_ids=%r"
+        % (len(era_units_skipped), sorted(set(era_units_skipped)))
+    )
 
     golog.log(
         "INFO",
