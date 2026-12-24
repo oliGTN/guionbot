@@ -167,7 +167,7 @@ Score for this round:
                         <h4><?php
                             $isZoneForbidden = isset($zone['cmdCmd']) && (int) $zone['cmdCmd'] === 3;
                             if ($isZoneForbidden) {
-                                echo '&#x1F6AB; ';
+                                echo '<span class="tb-forbidden-mark">&#x1F6AB; </span>';
                             }
                             echo htmlspecialchars($zone['zone_name'], ENT_QUOTES, 'UTF-8')
                                 .' - <small>'.htmlspecialchars($dict_tb[$zone_id]['fullname'], ENT_QUOTES, 'UTF-8').'</small>';
@@ -178,6 +178,7 @@ Score for this round:
                                     .' data-zone-id="'.htmlspecialchars((string) $zone_id, ENT_QUOTES, 'UTF-8').'"'
                                     .' data-zone-msg="'.htmlspecialchars((string) ($zone['cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8').'"'
                                     .' data-command="'.$targetCommand.'"'
+                                    .' style="font-size:0.75em;margin-left:8px;padding:4px 8px;cursor:pointer;"'
                                     .' onclick="toggleTbZoneCommand(this)">'.$buttonLabel.'</button>';
                             }
                         ?></h4>
@@ -292,7 +293,6 @@ async function toggleTbZoneCommand(button) {
         const heading = button.closest('.zone-heading');
         const title = heading ? heading.querySelector('h4') : null;
         if (title) {
-            const forbiddenMark = '&#x1F6AB;';
             const existingMark = title.querySelector('.tb-forbidden-mark');
             if (isNowForbidden && !existingMark) {
                 const mark = document.createElement('span');
