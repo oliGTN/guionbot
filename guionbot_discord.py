@@ -490,6 +490,30 @@ async def update_tb_platoon_monitoring(guild_id, force_update=-1, suppress_alert
 
             await update_mysql.update_tb_platoons(guild_id, tb_id, tbs_round, dict_platoons_done)
 
+            # A completed platoon is unexpected when its strategy requested
+            # pre-filling only. Missing strategy rows are treated as Full,
+            # matching the TB strategy fallback used elsewhere in GuionBot.
+            query = (
+                "SELECT z.zone_name, s.recon1_full, s.recon2_full, "
+                "s.recon3_full, s.recon4_full, s.recon5_full, s.recon6_full "
+                "FROM tb_zones AS z "
+                "JOIN tb_history AS h ON h.id=z.tb_id "
+                "JOIN tb_strategy AS s ON s.tb_id=z.tb_id "
+                "AND s.zone_id=z.zone_id AND s.round=z.round "
+                "WHERE h.tb_id=%s AND h.guild_id=%s AND z.round=%s"
+            )
+            strategy_rows = await connect_mysql.get_table_async(
+                query, (tb_id, guild_id, tbs_round)
+            )
+            platoons_requested_prefill = set()
+            for strategy_row in strategy_rows or []:
+                zone_name = strategy_row[0]
+                for platoon_index, full_strategy in enumerate(strategy_row[1:], 1):
+                    if not bool(full_strategy):
+                        platoons_requested_prefill.add(
+                            str(zone_name) + "-" + str(platoon_index)
+                        )
+
             golog.log("DBG", "["+guild_id+"] Current state of platoon filling: "+str(dict_platoons_done))
             golog.log("INFO", "["+guild_id+"] End of parsing for actual platoons for TB: round " + tbs_round)
             new_allocation_detected = False
@@ -560,6 +584,17 @@ async def update_tb_platoon_monitoring(guild_id, force_update=-1, suppress_alert
                     msg = msg[:-3]
                     msg += " qui atteignent 100% ("
                 msg += territory_display+": "+str(territory_full_count)+"/6)"
+                unexpected_prefill_completions = [
+                    platoon for platoon in list_platoons
+                    if platoon in platoons_requested_prefill
+                ]
+                if unexpected_prefill_completions:
+                    msg += (
+                        " ⚠️ **Attention : pré-remplissage demandé par la stratégie, "
+                        "mais peloton(s) complété(s) : "
+                        + ", ".join(unexpected_prefill_completions)
+                        + ".**"
+                    )
                 if not suppress_alerts:
                     golog.log("INFO", "["+guild_id+"]"+msg)
                     await send_alert_to_echocommanders(guild_id, msg)
