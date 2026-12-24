@@ -1213,8 +1213,8 @@ async def allocate_random_mods(ctx_interaction):
 
 #######################################"
 async def sell_codex_mods(
-        ctx_interaction, 
-        fichier, 
+        ctx_interaction,
+        fichier,
         max_mods=0,
         only_unequipped=False):
 
@@ -1226,9 +1226,9 @@ async def sell_codex_mods(
 
     channel_id = ctx_interaction.channel_id
 
-    #get bot config from DB
+    # Get bot config from DB
     ec, et, bot_infos = await get_mysql.get_google_player_info(channel_id)
-    if ec!=0:
+    if ec != 0:
         await command_error(ctx_interaction, resp_msg, et)
         remove_command_from_queue(ctx_interaction)
         return
@@ -1237,7 +1237,7 @@ async def sell_codex_mods(
 
     golog.log("INFO", "mods.sell_codex_mods("+txt_allyCode+", "+fichier.filename+", max_mods="+str(max_mods)+")")
 
-    #Check that this player is not already in progress by the bot
+    # Check that this player is not already in progress by the bot
     ret = await acquire_sem(txt_allyCode, waiting=False)
     if ret == 1:
         txt = emojis.redcross+" ERR: ce joueur a déjà une commande bot en cours"
@@ -1245,72 +1245,74 @@ async def sell_codex_mods(
         remove_command_from_queue(ctx_interaction)
         return
 
-    ####
-    #Get the mod IDs from the codex file
-    player_path = "PLAYERDATA/"+txt_allyCode
-    if not os.path.isdir(player_path):
-        os.mkdir(player_path)
-    file_savename = player_path+"/sellcodexmods_input.json"
-    await fichier.save(file_savename)
-    file_content = await fichier.read()
+    # Once acquired, the player semaphore must be released on every exit path,
+    # including validation errors, cancellation, and unexpected exceptions.
     try:
-        json_content = file_content.decode('utf-8')
-    except :
-        golog.log("ERR", "Exception while json-loading the file")
-        await command_error(ctx_interaction, resp_msg, "ERR impossible de lire le contenu du fichier "+fichier.url)
-        remove_command_from_queue(ctx_interaction)
-        return
+        ####
+        # Get the mod IDs from the codex file
+        player_path = "PLAYERDATA/"+txt_allyCode
+        if not os.path.isdir(player_path):
+            os.mkdir(player_path)
+        file_savename = player_path+"/sellcodexmods_input.json"
+        await fichier.save(file_savename)
+        file_content = await fichier.read()
+        try:
+            json_content = file_content.decode('utf-8')
+        except Exception:
+            golog.log("ERR", "Exception while json-loading the file")
+            await command_error(ctx_interaction, resp_msg, "ERR impossible de lire le contenu du fichier "+fichier.url)
+            remove_command_from_queue(ctx_interaction)
+            return
 
-    mods_to_delete = json_loads(json_content)
-    if not type(mods_to_delete)==dict:
-        golog.log("ERR", "file is not a dict but "+str(type(mods_to_delete)))
-        await command_error(ctx_interaction, resp_msg, "ERR format incorrect pour le fichier "+fichier.url)
-        remove_command_from_queue(ctx_interaction)
-        return
-
-    if not "mods" in mods_to_delete:
-        golog.log("ERR", "'mods' key not found among "+str(mods_to_delete.keys()))
-        await command_error(ctx_interaction, resp_msg, "ERR format incorrect pour le fichier "+fichier.url)
-        remove_command_from_queue(ctx_interaction)
-        return
-
-    list_mods = []
-    for mod in mods_to_delete["mods"]:
-        if not "id" in mod:
-            golog.log("ERR", "'id' key not found in "+str(mod))
+        mods_to_delete = json_loads(json_content)
+        if not isinstance(mods_to_delete, dict):
+            golog.log("ERR", "file is not a dict but "+str(type(mods_to_delete)))
             await command_error(ctx_interaction, resp_msg, "ERR format incorrect pour le fichier "+fichier.url)
             remove_command_from_queue(ctx_interaction)
             return
-    
-        list_mods.append(mod["id"])
 
+        if "mods" not in mods_to_delete:
+            golog.log("ERR", "'mods' key not found among "+str(mods_to_delete.keys()))
+            await command_error(ctx_interaction, resp_msg, "ERR format incorrect pour le fichier "+fichier.url)
+            remove_command_from_queue(ctx_interaction)
+            return
 
-    ####
-    #Run the command: sell mods
-    ec, et = await manage_mods.sell_mods(
-        list_mods, 
-        txt_allyCode, 
-        max_mods=max_mods,
-        only_unequipped=only_unequipped,
-        interaction=ctx_interaction)
+        list_mods = []
+        for mod in mods_to_delete["mods"]:
+            if not isinstance(mod, dict) or "id" not in mod:
+                golog.log("ERR", "'id' key not found in "+str(mod))
+                await command_error(ctx_interaction, resp_msg, "ERR format incorrect pour le fichier "+fichier.url)
+                remove_command_from_queue(ctx_interaction)
+                return
 
-    await release_sem(txt_allyCode)
+            list_mods.append(mod["id"])
 
-    if ec==2:
-        await command_error(ctx_interaction, resp_msg, "Vente annulée")
+        ####
+        # Run the command: sell mods
+        ec, et = await manage_mods.sell_mods(
+            list_mods,
+            txt_allyCode,
+            max_mods=max_mods,
+            only_unequipped=only_unequipped,
+            interaction=ctx_interaction)
+
+        if ec == 2:
+            await command_error(ctx_interaction, resp_msg, "Vente annulée")
+            remove_command_from_queue(ctx_interaction)
+            return
+        elif ec != 0:
+            await command_error(ctx_interaction, resp_msg, et)
+            remove_command_from_queue(ctx_interaction)
+            return
+
+        await command_ok(ctx_interaction, resp_msg, "Mods correctement vendus")
         remove_command_from_queue(ctx_interaction)
-        return
-    elif ec!=0:
-        await command_error(ctx_interaction, resp_msg, et)
-        remove_command_from_queue(ctx_interaction)
+
         return
 
-    await command_ok(ctx_interaction, resp_msg, "Mods correctement vendus")
-    remove_command_from_queue(ctx_interaction)
+    finally:
+        await release_sem(txt_allyCode)
 
-    return
-
-#######################################"
 async def bronzium_open(ctx_interaction, quantity):
     # Add command to queue, check if bot is locked, check queue size
     ret_add, resp_msg = await add_command_to_queue(ctx_interaction)
