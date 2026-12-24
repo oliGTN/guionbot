@@ -2,6 +2,7 @@
 
 function display_tb_header($guild_id, $guild_name, $tb, $round, $zones, $isMyGuild, $isMyGuildConfirmed, $isOfficer, $isBonusGuild, $isAdmin) {
     $tb_id = $tb['tb_id'];
+    $tb_full_id = $tb['tb_full_id'];
     $round_stars = get_tb_round_stars($tb_id, $round);
 ?>    
     <h2 style="display:inline"><a href='/tbs.php?gid=<?php echo $guild_id; ?>'>TB</a> for <a href='/g.php?gid=<?php echo $guild_id; ?>'><?php echo $guild_name; ?></a></h2> - <?php echo $tb['tb_name'];?>
@@ -164,11 +165,22 @@ Score for this round:
                 <div class="col s12 m12 l4">
                     <div class="zone-heading">
                         <h4><?php
-                            if (isset($zone['cmdCmd']) && (int) $zone['cmdCmd'] === 3) {
+                            $isZoneForbidden = isset($zone['cmdCmd']) && (int) $zone['cmdCmd'] === 3;
+                            if ($isZoneForbidden) {
                                 echo '&#x1F6AB; ';
                             }
-                            echo $zone['zone_name'].' - <small>'.$dict_tb[$zone_id]['fullname'];
-                        ?></small></h4>
+                            echo htmlspecialchars($zone['zone_name'], ENT_QUOTES, 'UTF-8')
+                                .' - <small>'.htmlspecialchars($dict_tb[$zone_id]['fullname'], ENT_QUOTES, 'UTF-8').'</small>';
+                            if (($isMyGuildConfirmed && $isOfficer) || $isAdmin) {
+                                $targetCommand = $isZoneForbidden ? 2 : 3;
+                                $buttonLabel = $isZoneForbidden ? 'ouvrir' : 'fermer';
+                                echo ' <button type="button" class="tb-zone-command-toggle"'
+                                    .' data-zone-id="'.htmlspecialchars((string) $zone_id, ENT_QUOTES, 'UTF-8').'"'
+                                    .' data-zone-msg="'.htmlspecialchars((string) ($zone['cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8').'"'
+                                    .' data-command="'.$targetCommand.'"'
+                                    .' onclick="toggleTbZoneCommand(this)">'.$buttonLabel.'</button>';
+                            }
+                        ?></h4>
                     </div>
                     <div class="card zone">
                         <div class="card-content">
@@ -238,6 +250,66 @@ Score for this round:
         }?>
     </div>
 </div>
+
+<script>
+async function toggleTbZoneCommand(button) {
+    if (button.disabled) {
+        return;
+    }
+
+    const targetCommand = button.dataset.command;
+    const zoneId = button.dataset.zoneId;
+    const zoneMessage = button.dataset.zoneMsg || '';
+    button.disabled = true;
+
+    try {
+        const response = await fetch('/tbzmsg.php', {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                guild_id: <?php echo json_encode((string) $guild_id); ?>,
+                tb_id: <?php echo json_encode((string) $tb_full_id); ?>,
+                list_orders: [{
+                    zone_id: zoneId,
+                    zone_msg: zoneMessage,
+                    zone_cmd: String(targetCommand)
+                }]
+            })
+        });
+
+        const data = await response.json();
+        if (!response.ok || Number(data.err_code) !== 0) {
+            throw new Error(data.err_txt || 'Unable to update zone command');
+        }
+
+        const isNowForbidden = Number(targetCommand) === 3;
+        button.textContent = isNowForbidden ? 'ouvrir' : 'fermer';
+        button.dataset.command = isNowForbidden ? '2' : '3';
+
+        const heading = button.closest('.zone-heading');
+        const title = heading ? heading.querySelector('h4') : null;
+        if (title) {
+            const forbiddenMark = '&#x1F6AB;';
+            const existingMark = title.querySelector('.tb-forbidden-mark');
+            if (isNowForbidden && !existingMark) {
+                const mark = document.createElement('span');
+                mark.className = 'tb-forbidden-mark';
+                mark.textContent = '🚫 ';
+                title.insertBefore(mark, title.firstChild);
+            } else if (!isNowForbidden && existingMark) {
+                existingMark.remove();
+            }
+        }
+    } catch (error) {
+        window.alert('ERROR: ' + error.message);
+    } finally {
+        button.disabled = false;
+    }
+}
+</script>
 
 <?php
 }
