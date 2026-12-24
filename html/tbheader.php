@@ -163,7 +163,12 @@ Score for this round:
 
                 <div class="col s12 m12 l4">
                     <div class="zone-heading">
-                        <h4><?php echo $zone['zone_name'].' - <small>'.$dict_tb[$zone_id]['fullname']?></small></h4>
+                        <h4><?php
+                            if (isset($zone['cmdCmd']) && (int) $zone['cmdCmd'] === 3) {
+                                echo '&#x1F6AB; ';
+                            }
+                            echo $zone['zone_name'].' - <small>'.$dict_tb[$zone_id]['fullname'];
+                        ?></small></h4>
                     </div>
                     <div class="card zone">
                         <div class="card-content">
