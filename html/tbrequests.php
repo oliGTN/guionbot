@@ -164,7 +164,7 @@ function get_tb_round_zones($tb_id, $round)
                     score_step3,score,estimated_platoons,estimated_strikes,
                     estimated_deployments,recon1_filled,recon2_filled,
                     recon3_filled,recon4_filled,recon5_filled,recon6_filled,
-                    recon_cmdMsg
+                    recon_cmdMsg,cmdCmd
              FROM tb_zones
              WHERE tb_id=:tb_id
                AND round=:round
