@@ -1121,6 +1121,7 @@ class TBZoneChoiceView(discord.ui.View):
                 continue
             orders.append({
                 "zone_id": zone["zone_id"],
+                "zone_name": zone["zone_name"],
                 "zone_msg": zone["cmdMsg"],
                 "zone_cmd": str(command)
             })
@@ -1156,9 +1157,19 @@ class TBZoneChoiceView(discord.ui.View):
             )
             return
 
-        changed_zones = ", ".join(order["zone_id"] for order in orders)
+        changed_zones = []
+        for order in orders:
+            if int(order["zone_cmd"]) == 3:
+                new_command = "est maintenant fermée"
+            elif int(order["zone_cmd"]) == 2:
+                new_command = "est maintenant en focus"
+            else:
+                new_command = "a reçu une nouvelle commande"
+            changed_zones.append(
+                str(order["zone_name"]) + " " + new_command
+            )
         await interaction.edit_original_response(
-            content="Mise à jour effectuée pour : " + changed_zones,
+            content="Mise à jour effectuée pour : " + " ; ".join(changed_zones),
             view=None
         )
 
