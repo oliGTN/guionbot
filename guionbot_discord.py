@@ -1193,6 +1193,13 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
         "SELECT id FROM tb_history WHERE guild_id=%s AND tb_id=%s",
         (guild_id, alert_data["tb_id"])
     )
+    forbidden_zone_ids = set()
+    if website_tb_id is not None:
+        forbidden_zone_ids = set(await connect_mysql.get_column_async(
+            "SELECT zone_id FROM tb_zones "
+            "WHERE tb_id=%s AND round=%s AND cmdCmd=3",
+            (website_tb_id, alert_data["round"])
+        ) or [])
 
     deployment = alert_data.get("deployment") or {}
     remaining_total = int(deployment.get("remaining_total", 0))
@@ -1235,7 +1242,9 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             other_zones_txt = "\n\nAutres zones:"
             for other_zone in other_zones:
                 other_zones_txt += (
-                    "\n- **" + str(other_zone["zone_name"]) + "**"
+                    "\n- " + (
+                        emojis.prohibited + " " if other_zone["zone_id"] in forbidden_zone_ids else ""
+                    ) + "**" + str(other_zone["zone_name"]) + "**"
                     + " Phase " + str(alert_data["round"])
                     + " · Stratégie : **" + str(other_zone["strategy"]) + "**"
                     + " " + _format_tb_gp(other_zone["current_score"]) + " / "
@@ -1249,7 +1258,9 @@ async def process_tb_alerts_for_guild(guild_id, alert_data):
             + "&round=" + str(alert_data["round"])
         ) if website_tb_id is not None else None
         content = (
-            "**Alerte déploiement TB – " + str(zone["zone_name"]) + "**"
+            "**Alerte déploiement TB – "
+            + (emojis.prohibited + " " if zone["zone_id"] in forbidden_zone_ids else "")
+            + str(zone["zone_name"]) + "**"
             + "\nPhase " + str(alert_data["round"])
             + " · Stratégie : **" + str(zone["strategy"]) + "**"
             + "\n" + _format_tb_gp(zone["current_score"]) + " / "
