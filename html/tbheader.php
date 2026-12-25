@@ -48,6 +48,91 @@ function display_tb_header($guild_id, $guild_name, $tb, $round, $zones, $isMyGui
         margin: 0.5rem 0;
     }
 
+    .platoon-command-line {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 4px 0 8px;
+    }
+
+    .platoon-command-line p {
+        display: inline;
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .tb-platoon-edit {
+        padding: 2px 7px;
+        font-size: 0.85em;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .tb-platoon-forbidden-mark {
+        color: #b71c1c;
+    }
+
+    .tb-platoon-modal-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        background: rgba(0, 0, 0, 0.55);
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+
+    .tb-platoon-modal-backdrop.is-open {
+        display: flex;
+    }
+
+    .tb-platoon-modal {
+        width: min(460px, 100%);
+        background: white;
+        color: #222;
+        border-radius: 6px;
+        padding: 20px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .tb-platoon-modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+    }
+
+    .tb-platoon-modal-header h5 {
+        margin: 0;
+    }
+
+    .tb-platoon-modal-close {
+        border: 0;
+        background: transparent;
+        font-size: 24px;
+        cursor: pointer;
+    }
+
+    .tb-platoon-modal input {
+        box-sizing: border-box;
+        width: 100%;
+        margin: 8px 0 14px;
+        padding: 10px;
+    }
+
+    .tb-platoon-modal-actions {
+        display: flex;
+        gap: 10px;
+    }
+
+    .tb-platoon-modal-actions button {
+        flex: 1;
+        padding: 9px 12px;
+        cursor: pointer;
+    }
+
     @media only screen and (max-width: 600px) {
         .zone-heading {
             min-height: 0;
@@ -226,8 +311,22 @@ Score for this round:
                             </svg>
                             <div class="row">
                             <div class="col s12"><small>
-                                <b>Platoons</b>
-                                <p class="from-game-status"><?php echo $zone['recon_cmdMsg']; ?></p>
+                                <div class="platoon-command-line">
+                                    <b>
+                                        <?php if (isset($zone['recon_cmdCmd']) && (int) $zone['recon_cmdCmd'] === 3): ?>
+                                            <span class="tb-platoon-forbidden-mark">&#x1F6AB; </span>
+                                        <?php endif; ?>
+                                        Platoons
+                                    </b>
+                                    <p class="from-game-status"><?php echo htmlspecialchars((string) ($zone['recon_cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
+                                    <?php if ($isMyGuildConfirmed && $isOfficer): ?>
+                                        <button type="button"
+                                                class="tb-platoon-edit"
+                                                data-zone-id="<?php echo htmlspecialchars((string) $zone_id, ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-zone-msg="<?php echo htmlspecialchars((string) ($zone['recon_cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                                onclick="openTbPlatoonEditor(this)">modifier</button>
+                                    <?php endif; ?>
+                                </div>
                                 <table style="table-layout:fixed;width:100%;">
                                     <tr>
                                         <td class="platoon-cell" data-zone-id="<?php echo htmlspecialchars((string)$zone_id, ENT_QUOTES, 'UTF-8'); ?>" data-platoon-score="<?php echo (int)($dict_tb[$zone_id]['platoonScore'] ?? 0); ?>" style="text-align:center;background-color:<?php echo ($zone['recon1_filled']==15?'lightgreen':'orange');?>"><?php echo $zone['recon1_filled'];?></td>
@@ -252,7 +351,109 @@ Score for this round:
     </div>
 </div>
 
+<div id="tb-platoon-modal-backdrop" class="tb-platoon-modal-backdrop"
+     role="dialog" aria-modal="true" aria-labelledby="tb-platoon-modal-title"
+     onclick="if (event.target === this) closeTbPlatoonEditor()">
+    <div class="tb-platoon-modal">
+        <div class="tb-platoon-modal-header">
+            <h5 id="tb-platoon-modal-title">Modifier la commande des platoons</h5>
+            <button type="button" class="tb-platoon-modal-close"
+                    aria-label="Fermer" onclick="closeTbPlatoonEditor()">&times;</button>
+        </div>
+        <input id="tb-platoon-command-message" type="text" maxlength="75"
+               autocomplete="off" aria-label="Message de commande">
+        <div class="tb-platoon-modal-actions">
+            <button id="tb-platoon-forbid" type="button"
+                    onclick="saveTbPlatoonCommand(3)">fermer</button>
+            <button id="tb-platoon-focus" type="button"
+                    onclick="saveTbPlatoonCommand(2)">ouvrir</button>
+        </div>
+    </div>
+</div>
+
 <script>
+let tbPlatoonEditorButton = null;
+
+function openTbPlatoonEditor(button) {
+    tbPlatoonEditorButton = button;
+    document.getElementById('tb-platoon-command-message').value = button.dataset.zoneMsg || '';
+    document.getElementById('tb-platoon-modal-backdrop').classList.add('is-open');
+    document.getElementById('tb-platoon-command-message').focus();
+}
+
+function closeTbPlatoonEditor() {
+    document.getElementById('tb-platoon-modal-backdrop').classList.remove('is-open');
+    tbPlatoonEditorButton = null;
+}
+
+async function saveTbPlatoonCommand(command) {
+    const button = tbPlatoonEditorButton;
+    if (!button || button.disabled) {
+        return;
+    }
+
+    const messageInput = document.getElementById('tb-platoon-command-message');
+    const message = messageInput.value;
+    const actions = document.querySelectorAll('.tb-platoon-modal-actions button');
+    actions.forEach(action => action.disabled = true);
+
+    try {
+        const response = await fetch('/tbzmsg.php', {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                guild_id: <?php echo json_encode((string) $guild_id); ?>,
+                tb_id: <?php echo json_encode((string) $tb_full_id); ?>,
+                list_orders: [{
+                    zone_id: button.dataset.zoneId + '_recon01',
+                    zone_msg: message,
+                    zone_cmd: String(command)
+                }]
+            })
+        });
+
+        const data = await response.json();
+        if (!response.ok || Number(data.err_code) !== 0) {
+            throw new Error(data.err_txt || 'Unable to update platoon command');
+        }
+
+        button.dataset.zoneMsg = message;
+        const zoneCard = button.closest('.zone');
+        const messageElement = zoneCard ? zoneCard.querySelector('.from-game-status') : null;
+        if (messageElement) {
+            messageElement.textContent = message;
+        }
+
+        const platoonLabel = button.parentElement.querySelector('b');
+        if (platoonLabel) {
+            const existingMark = platoonLabel.querySelector('.tb-platoon-forbidden-mark');
+            if (Number(command) === 3 && !existingMark) {
+                const mark = document.createElement('span');
+                mark.className = 'tb-platoon-forbidden-mark';
+                mark.textContent = '🚫 ';
+                platoonLabel.insertBefore(mark, platoonLabel.firstChild);
+            } else if (Number(command) !== 3 && existingMark) {
+                existingMark.remove();
+            }
+        }
+
+        closeTbPlatoonEditor();
+    } catch (error) {
+        window.alert('ERROR: ' + error.message);
+    } finally {
+        actions.forEach(action => action.disabled = false);
+    }
+}
+
+document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') {
+        closeTbPlatoonEditor();
+    }
+});
+
 async function toggleTbZoneCommand(button) {
     if (button.disabled) {
         return;
