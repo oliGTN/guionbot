@@ -508,11 +508,52 @@ async def update_tb_platoon_monitoring(guild_id, force_update=-1, suppress_alert
             platoons_requested_prefill = set()
             for strategy_row in strategy_rows or []:
                 zone_name = strategy_row[0]
+                zone_platoons_prefill = []
                 for platoon_index, full_strategy in enumerate(strategy_row[1:], 1):
-                    if not bool(full_strategy):
-                        platoons_requested_prefill.add(
-                            str(zone_name) + "-" + str(platoon_index)
-                        )
+                    # NULL/missing strategy values use the established Full
+                    # fallback. Handle both numeric 0 and string "0" as
+                    # Prefill; bool("0") would incorrectly evaluate to True.
+                    if full_strategy is None:
+                        is_full = True
+                    elif isinstance(full_strategy, str):
+                        normalized_strategy = full_strategy.strip().lower()
+                        if normalized_strategy in ("0", "false", "no", "prefill"):
+                            is_full = False
+                        elif normalized_strategy in ("1", "true", "yes", "full"):
+                            is_full = True
+                        else:
+                            is_full = True
+                            golog.log(
+                                "WARN",
+                                "[" + guild_id + "] Unknown platoon strategy value "
+                                + repr(full_strategy) + " for "
+                                + str(zone_name) + "-" + str(platoon_index)
+                                + "; defaulting to Full"
+                            )
+                    else:
+                        is_full = bool(full_strategy)
+
+                    if not is_full:
+                        platoon_name = str(zone_name) + "-" + str(platoon_index)
+                        platoons_requested_prefill.add(platoon_name)
+                        zone_platoons_prefill.append(platoon_name)
+
+                if str(zone_name) == "ROTE4-DS":
+                    golog.log(
+                        "INFO",
+                        "[" + guild_id + "] TB prefill strategy diagnostic: "
+                        + "zone=" + str(zone_name)
+                        + " raw_values=" + repr(strategy_row[1:])
+                        + " value_types=" + repr(tuple(type(value).__name__ for value in strategy_row[1:]))
+                        + " prefill_platoons=" + repr(zone_platoons_prefill)
+                    )
+
+            golog.log(
+                "INFO",
+                "[" + guild_id + "] TB prefill strategy loaded: rows="
+                + str(len(strategy_rows or []))
+                + " prefill_platoons=" + repr(sorted(platoons_requested_prefill))
+            )
 
             golog.log("DBG", "["+guild_id+"] Current state of platoon filling: "+str(dict_platoons_done))
             golog.log("INFO", "["+guild_id+"] End of parsing for actual platoons for TB: round " + tbs_round)
@@ -588,6 +629,12 @@ async def update_tb_platoon_monitoring(guild_id, force_update=-1, suppress_alert
                     platoon for platoon in list_platoons
                     if platoon in platoons_requested_prefill
                 ]
+                golog.log(
+                    "INFO",
+                    "[" + guild_id + "] TB prefill completion matching: "
+                    + "completed=" + repr(list_platoons)
+                    + " matched=" + repr(unexpected_prefill_completions)
+                )
                 if unexpected_prefill_completions:
                     msg += (
                         " ⚠️ **Attention : pré-remplissage demandé par la stratégie, "
