@@ -7031,7 +7031,24 @@ async def get_ticket_reminder(guild_id, required_tickets, allyCode=None):
         if tickets < required_tickets:
             list_players.append({"name":name, "tickets":tickets})
 
-    guild_ticket_time = int(guild["nextChallengesRefresh"])
+    next_challenges_refresh = guild.get("nextChallengesRefresh")
+    if next_challenges_refresh is None:
+        err_txt = (
+            "Guild RPC response is missing nextChallengesRefresh "
+            "(required for ticket reminder scheduling)"
+        )
+        golog.log("ERR", err_txt)
+        return 1, err_txt, None, None
+
+    try:
+        guild_ticket_time = int(next_challenges_refresh)
+    except (TypeError, ValueError):
+        err_txt = (
+            "Guild RPC response contains an invalid nextChallengesRefresh: "
+            + repr(next_challenges_refresh)
+        )
+        golog.log("ERR", err_txt)
+        return 1, err_txt, None, None
 
     return 0, "", list_players, guild_ticket_time
 
