@@ -324,7 +324,7 @@ Score for this round:
                                                 class="tb-platoon-edit"
                                                 data-zone-id="<?php echo htmlspecialchars((string) $zone_id, ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-zone-msg="<?php echo htmlspecialchars((string) ($zone['recon_cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
-                                                onclick="openTbPlatoonEditor(this)">modifier</button>
+                                                onclick="openTbPlatoonEditor(this)">set orders</button>
                                     <?php endif; ?>
                                 </div>
                                 <table style="table-layout:fixed;width:100%;">
@@ -356,17 +356,19 @@ Score for this round:
      onclick="if (event.target === this) closeTbPlatoonEditor()">
     <div class="tb-platoon-modal">
         <div class="tb-platoon-modal-header">
-            <h5 id="tb-platoon-modal-title">Modifier la commande des platoons</h5>
+            <h5 id="tb-platoon-modal-title">Set platoon orders</h5>
             <button type="button" class="tb-platoon-modal-close"
-                    aria-label="Fermer" onclick="closeTbPlatoonEditor()">&times;</button>
+                    aria-label="Close" onclick="closeTbPlatoonEditor()">&times;</button>
         </div>
         <input id="tb-platoon-command-message" type="text" maxlength="75"
                autocomplete="off" aria-label="Message de commande">
         <div class="tb-platoon-modal-actions">
             <button id="tb-platoon-forbid" type="button"
-                    onclick="saveTbPlatoonCommand(3)">fermer</button>
+                    onclick="saveTbPlatoonCommand(3)">close</button>
+            <button id="tb-platoon-no-order" type="button"
+                    onclick="saveTbPlatoonCommand(1)">no order</button>
             <button id="tb-platoon-focus" type="button"
-                    onclick="saveTbPlatoonCommand(2)">ouvrir</button>
+                    onclick="saveTbPlatoonCommand(2)">focus</button>
         </div>
     </div>
 </div>
