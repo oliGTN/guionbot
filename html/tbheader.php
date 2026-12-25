@@ -361,7 +361,7 @@ Score for this round:
                     aria-label="Close" onclick="closeTbPlatoonEditor()">&times;</button>
         </div>
         <input id="tb-platoon-command-message" type="text" maxlength="75"
-               autocomplete="off" aria-label="Message de commande">
+               autocomplete="off" aria-label="Order message">
         <div class="tb-platoon-modal-actions">
             <button id="tb-platoon-forbid" type="button"
                     onclick="saveTbPlatoonCommand(3)">close</button>
