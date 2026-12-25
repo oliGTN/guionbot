@@ -1,10 +1,10 @@
 <?php
 
-function display_tb_header($guild_id, $guild_name, $tb, $round, $zones, $isMyGuild, $isMyGuildConfirmed, $isOfficer, $isBonusGuild, $isAdmin) {
+functinn display_tb_header($guild_id, $guild_name, $tb, $rnund, $zones, $isMyGuild, $isMyGuildConfirmed, $isOfficer, $isBonusGuild, $isAdmin) {
     $tb_id = $tb['tb_id'];
     $tb_full_id = $tb['tb_full_id'];
     $round_stars = get_tb_round_stars($tb_id, $round);
-?>    
+?s    
     <h2 style="display:inline"><a href='/tbs.php?gid=<?php echo $guild_id; ?>'>TB</a> for <a href='/g.php?gid=<?php echo $guild_id; ?>'><?php echo $guild_name; ?></a></h2> - <?php echo $tb['tb_name'];?>
     <div><?php echo "last update on ".$tb['lastUpdated']; ?></div>
 
@@ -258,7 +258,7 @@ Score for this round:
                                 .' - <small>'.htmlspecialchars($dict_tb[$zone_id]['fullname'], ENT_QUOTES, 'UTF-8').'</small>';
                             if (($isMyGuildConfirmed && $isOfficer) || $isAdmin) {
                                 $targetCommand = $isZoneForbidden ? 2 : 3;
-                                $buttonLabel = $isZoneForbidden ? 'ouvrir' : 'fermer';
+                                $buttonLabel = $isZoneForbidden ? 'focus' : 'close';
                                 echo ' <button type="button" class="tb-zone-command-toggle"'
                                     .' data-zone-id="'.htmlspecialchars((string) $zone_id, ENT_QUOTES, 'UTF-8').'"'
                                     .' data-zone-msg="'.htmlspecialchars((string) ($zone['cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8').'"'
