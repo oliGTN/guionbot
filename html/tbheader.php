@@ -490,7 +490,7 @@ async function toggleTbZoneCommand(button) {
         }
 
         const isNowForbidden = Number(targetCommand) === 3;
-        button.textContent = isNowForbidden ? 'ouvrir' : 'fermer';
+        button.textContent = isNowForbidden ? 'focus' : 'close';
         button.dataset.command = isNowForbidden ? '2' : '3';
 
         const heading = button.closest('.zone-heading');
