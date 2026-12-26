@@ -466,6 +466,10 @@ async function saveTbPlatoonCommand(command) {
                 } else if (Number(command) !== 3 && existingMark) existingMark.remove();
             }
         } else {
+            const zoneCard = button.closest('.col');
+            const zoneMessage = zoneCard ? zoneCard.querySelector('.zone-command-message') : null;
+            if (zoneMessage) zoneMessage.textContent = message;
+
             const heading = button.closest('.zone-heading');
             const title = heading ? heading.querySelector('h4') : null;
             if (title) {
