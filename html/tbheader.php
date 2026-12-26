@@ -275,9 +275,13 @@ Score for this round:
                                     .' data-zone-id="'.htmlspecialchars((string) $zone_id, ENT_QUOTES, 'UTF-8').'"'
                                     .' data-zone-msg="'.htmlspecialchars((string) ($zone['cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8').'"'
                                     .' data-current-command="'.htmlspecialchars((string) ($zone['cmdCmd'] ?? '1'), ENT_QUOTES, 'UTF-8').'"'
-                                    .' onclick="openTbPlatoonEditor(this)">set order</button>';
+                                    .' onclick="openTbPlatoonEditor(this)">set orders</button>';
                             }
                         ?></h4>
+                    </div>
+                    <div class="platoon-command-line">
+                        <b>Zone</b>
+                        <p class="zone-command-message"><?php echo htmlspecialchars((string) ($zone['cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></p>
                     </div>
                     <div class="card zone">
                         <div class="card-content">
