@@ -133,6 +133,19 @@ function display_tb_header($guild_id, $guild_name, $tb, $round, $zones, $isMyGui
         cursor: pointer;
     }
 
+    .tb-platoon-modal-actions button.is-current-order {
+        background: #5b7fbd;
+        color: #fff;
+        border: 2px solid #294d87;
+        font-weight: bold;
+        box-shadow: 0 0 0 2px rgba(41, 77, 135, 0.2);
+    }
+
+    .tb-zone-edit {
+        font-size: 0.75em;
+        margin-left: 8px;
+    }
+
     @media only screen and (max-width: 600px) {
         .zone-heading {
             min-height: 0;
@@ -257,14 +270,12 @@ Score for this round:
                             echo htmlspecialchars($zone['zone_name'], ENT_QUOTES, 'UTF-8')
                                 .' - <small>'.htmlspecialchars($dict_tb[$zone_id]['fullname'], ENT_QUOTES, 'UTF-8').'</small>';
                             if (($isMyGuildConfirmed && $isOfficer) || $isAdmin) {
-                                $targetCommand = $isZoneForbidden ? 2 : 3;
-                                $buttonLabel = $isZoneForbidden ? 'focus' : 'close';
-                                echo ' <button type="button" class="tb-zone-command-toggle"'
+                                echo ' <button type="button" class="tb-platoon-edit tb-zone-edit"'
+                                    .' data-order-type="zone"'
                                     .' data-zone-id="'.htmlspecialchars((string) $zone_id, ENT_QUOTES, 'UTF-8').'"'
                                     .' data-zone-msg="'.htmlspecialchars((string) ($zone['cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8').'"'
-                                    .' data-command="'.$targetCommand.'"'
-                                    .' style="font-size:0.75em;margin-left:8px;padding:4px 8px;cursor:pointer;"'
-                                    .' onclick="toggleTbZoneCommand(this)">'.$buttonLabel.'</button>';
+                                    .' data-current-command="'.htmlspecialchars((string) ($zone['cmdCmd'] ?? '1'), ENT_QUOTES, 'UTF-8').'"'
+                                    .' onclick="openTbPlatoonEditor(this)">set order</button>';
                             }
                         ?></h4>
                     </div>
@@ -322,8 +333,10 @@ Score for this round:
                                     <?php if ($isMyGuildConfirmed && $isOfficer): ?>
                                         <button type="button"
                                                 class="tb-platoon-edit"
+                                                data-order-type="platoon"
                                                 data-zone-id="<?php echo htmlspecialchars((string) $zone_id, ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-zone-msg="<?php echo htmlspecialchars((string) ($zone['recon_cmdMsg'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-current-command="<?php echo htmlspecialchars((string) ($zone['recon_cmdCmd'] ?? '1'), ENT_QUOTES, 'UTF-8'); ?>"
                                                 onclick="openTbPlatoonEditor(this)">set orders</button>
                                     <?php endif; ?>
                                 </div>
@@ -356,18 +369,18 @@ Score for this round:
      onclick="if (event.target === this) closeTbPlatoonEditor()">
     <div class="tb-platoon-modal">
         <div class="tb-platoon-modal-header">
-            <h5 id="tb-platoon-modal-title">Set platoon orders</h5>
+            <h5 id="tb-platoon-modal-title">Set orders</h5>
             <button type="button" class="tb-platoon-modal-close"
                     aria-label="Close" onclick="closeTbPlatoonEditor()">&times;</button>
         </div>
         <input id="tb-platoon-command-message" type="text" maxlength="75"
                autocomplete="off" aria-label="Order message">
         <div class="tb-platoon-modal-actions">
-            <button id="tb-platoon-forbid" type="button"
+            <button id="tb-platoon-forbid" data-command="3" type="button"
                     onclick="saveTbPlatoonCommand(3)">close</button>
-            <button id="tb-platoon-no-order" type="button"
+            <button id="tb-platoon-no-order" data-command="1" type="button"
                     onclick="saveTbPlatoonCommand(1)">no order</button>
-            <button id="tb-platoon-focus" type="button"
+            <button id="tb-platoon-focus" data-command="2" type="button"
                     onclick="saveTbPlatoonCommand(2)">focus</button>
         </div>
     </div>
@@ -378,7 +391,15 @@ let tbPlatoonEditorButton = null;
 
 function openTbPlatoonEditor(button) {
     tbPlatoonEditorButton = button;
+    const isZoneOrder = button.dataset.orderType === 'zone';
+    document.getElementById('tb-platoon-modal-title').textContent =
+        isZoneOrder ? 'Set zone orders' : 'Set platoon orders';
     document.getElementById('tb-platoon-command-message').value = button.dataset.zoneMsg || '';
+    const currentCommand = String(button.dataset.currentCommand || '1');
+    document.querySelectorAll('.tb-platoon-modal-actions button').forEach(action => {
+        action.classList.toggle('is-current-order', action.dataset.command === currentCommand);
+        action.setAttribute('aria-pressed', action.dataset.command === currentCommand ? 'true' : 'false');
+    });
     document.getElementById('tb-platoon-modal-backdrop').classList.add('is-open');
     document.getElementById('tb-platoon-command-message').focus();
 }
@@ -410,7 +431,9 @@ async function saveTbPlatoonCommand(command) {
                 guild_id: <?php echo json_encode((string) $guild_id); ?>,
                 tb_id: <?php echo json_encode((string) $tb_full_id); ?>,
                 list_orders: [{
-                    zone_id: button.dataset.zoneId + '_recon01',
+                    zone_id: button.dataset.orderType === 'platoon'
+                        ? button.dataset.zoneId + '_recon01'
+                        : button.dataset.zoneId,
                     zone_msg: message,
                     zone_cmd: String(command)
                 }]
@@ -419,29 +442,38 @@ async function saveTbPlatoonCommand(command) {
 
         const data = await response.json();
         if (!response.ok || Number(data.err_code) !== 0) {
-            throw new Error(data.err_txt || 'Unable to update platoon command');
+            throw new Error(data.err_txt || 'Unable to update order');
         }
 
         button.dataset.zoneMsg = message;
-        const zoneCard = button.closest('.zone');
-        const messageElement = zoneCard ? zoneCard.querySelector('.from-game-status') : null;
-        if (messageElement) {
-            messageElement.textContent = message;
-        }
-
-        const platoonLabel = button.parentElement.querySelector('b');
-        if (platoonLabel) {
-            const existingMark = platoonLabel.querySelector('.tb-platoon-forbidden-mark');
-            if (Number(command) === 3 && !existingMark) {
-                const mark = document.createElement('span');
-                mark.className = 'tb-platoon-forbidden-mark';
-                mark.textContent = '🚫 ';
-                platoonLabel.insertBefore(mark, platoonLabel.firstChild);
-            } else if (Number(command) !== 3 && existingMark) {
-                existingMark.remove();
+        button.dataset.currentCommand = String(command);
+        if (button.dataset.orderType === 'platoon') {
+            const zoneCard = button.closest('.zone');
+            const messageElement = zoneCard ? zoneCard.querySelector('.from-game-status') : null;
+            if (messageElement) messageElement.textContent = message;
+            const platoonLabel = button.parentElement.querySelector('b');
+            if (platoonLabel) {
+                const existingMark = platoonLabel.querySelector('.tb-platoon-forbidden-mark');
+                if (Number(command) === 3 && !existingMark) {
+                    const mark = document.createElement('span');
+                    mark.className = 'tb-platoon-forbidden-mark';
+                    mark.textContent = '🚫 ';
+                    platoonLabel.insertBefore(mark, platoonLabel.firstChild);
+                } else if (Number(command) !== 3 && existingMark) existingMark.remove();
+            }
+        } else {
+            const heading = button.closest('.zone-heading');
+            const title = heading ? heading.querySelector('h4') : null;
+            if (title) {
+                const existingMark = title.querySelector('.tb-forbidden-mark');
+                if (Number(command) === 3 && !existingMark) {
+                    const mark = document.createElement('span');
+                    mark.className = 'tb-forbidden-mark';
+                    mark.textContent = '🚫 ';
+                    title.insertBefore(mark, title.firstChild);
+                } else if (Number(command) !== 3 && existingMark) existingMark.remove();
             }
         }
-
         closeTbPlatoonEditor();
     } catch (error) {
         window.alert('ERROR: ' + error.message);
@@ -456,62 +488,6 @@ document.addEventListener('keydown', function(event) {
     }
 });
 
-async function toggleTbZoneCommand(button) {
-    if (button.disabled) {
-        return;
-    }
-
-    const targetCommand = button.dataset.command;
-    const zoneId = button.dataset.zoneId;
-    const zoneMessage = button.dataset.zoneMsg || '';
-    button.disabled = true;
-
-    try {
-        const response = await fetch('/tbzmsg.php', {
-            method: 'POST',
-            headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                guild_id: <?php echo json_encode((string) $guild_id); ?>,
-                tb_id: <?php echo json_encode((string) $tb_full_id); ?>,
-                list_orders: [{
-                    zone_id: zoneId,
-                    zone_msg: zoneMessage,
-                    zone_cmd: String(targetCommand)
-                }]
-            })
-        });
-
-        const data = await response.json();
-        if (!response.ok || Number(data.err_code) !== 0) {
-            throw new Error(data.err_txt || 'Unable to update zone command');
-        }
-
-        const isNowForbidden = Number(targetCommand) === 3;
-        button.textContent = isNowForbidden ? 'focus' : 'close';
-        button.dataset.command = isNowForbidden ? '2' : '3';
-
-        const heading = button.closest('.zone-heading');
-        const title = heading ? heading.querySelector('h4') : null;
-        if (title) {
-            const existingMark = title.querySelector('.tb-forbidden-mark');
-            if (isNowForbidden && !existingMark) {
-                const mark = document.createElement('span');
-                mark.className = 'tb-forbidden-mark';
-                mark.textContent = '🚫 ';
-                title.insertBefore(mark, title.firstChild);
-            } else if (!isNowForbidden && existingMark) {
-                existingMark.remove();
-            }
-        }
-    } catch (error) {
-        window.alert('ERROR: ' + error.message);
-    } finally {
-        button.disabled = false;
-    }
-}
 </script>
 
 <?php
