@@ -4366,12 +4366,13 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
     return ret_dict
 
 async def get_tw_active_players(guild_id, force_update, allyCode=None):
-    ec, et, dict_guild, guild_proto = await get_guild_data_from_id(
+    guild_result = await get_guild_data_from_id(
         guild_id, force_update, allyCode=allyCode, category="TW_COMMAND",
         output_format="protobuf", return_proto=True
     )
-    if ec != 0:
-        return 1, et, None
+    if guild_result[0] != 0:
+        return 1, guild_result[1], None
+    _ec, _et, dict_guild, guild_proto = guild_result
 
     # Keep the legacy guild snapshot in the returned rpc field, while reading
     # all TW/member fields from protobuf to avoid dict-based processing.
