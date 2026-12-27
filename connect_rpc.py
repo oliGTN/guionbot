@@ -1549,7 +1549,7 @@ async def join_tw(guild_id):
         return 1, "Ce serveur discord n'a pas de warbot", None
 
     err_code, err_txt, dict_guild = await get_guild_data_from_id(
-        guild_id, -1, category="TW_COMMAND"
+        guild_id, -1, category="TW_COMMAND", output_format="protobuf"
     )
     if err_code != 0:
         golog.log("ERR", err_txt)
@@ -1816,7 +1816,9 @@ async def get_actual_tb_platoons_from_dict(dict_guild):
                    "open_territories": list_open_territories}
 
 ##################################################
-async def get_guildLog_messages(guild_id, onlyLatest, force_update, allyCode=None, dict_guild=None, dict_events=None):
+async def get_guildLog_messages(
+        guild_id, onlyLatest, force_update, allyCode=None, dict_guild=None,
+        dict_events=None, guild_output_format="json", event_output_format="json"):
 
     calling_func = inspect.stack()[1][3]
     golog.log(
@@ -1859,7 +1861,8 @@ async def get_guildLog_messages(guild_id, onlyLatest, force_update, allyCode=Non
 
     if dict_guild==None:
         err_code, err_txt, dict_guild = await get_guild_data_from_id(
-            guild_id, force_update, allyCode=allyCode, category="EVENT_SYNC"
+            guild_id, force_update, allyCode=allyCode, category="EVENT_SYNC",
+            output_format=guild_output_format
         )
         if err_code != 0:
             golog.log("ERR", err_txt)
@@ -1881,7 +1884,10 @@ async def get_guildLog_messages(guild_id, onlyLatest, force_update, allyCode=Non
     golog.log("INFO", "onlyLatest="+str(onlyLatest))
     # Get data from RPC
     if dict_events==None:
-        err_code, err_txt, dict_events = await get_event_data(dict_guild, eventTypes, force_update, allyCode=allyCode)
+        err_code, err_txt, dict_events = await get_event_data(
+            dict_guild, eventTypes, force_update, allyCode=allyCode,
+            output_format=event_output_format
+        )
         if err_code != 0:
             golog.log("ERR", err_txt)
             return 1, err_txt, None
@@ -3934,11 +3940,11 @@ async def get_tb_guild_scores(guild_id, dict_phase, dict_strike_zones, list_open
 async def get_tw_opponent_leader(guild_id, allyCode=None):
     if allyCode == None:
         ec, et, dict_guild = await get_guild_data_from_id(
-            guild_id, -1, category="TW_COMMAND"
+            guild_id, -1, category="TW_COMMAND", output_format="protobuf"
         )
     else:
         ec, et, dict_guild = await get_guild_data_from_id(
-            guild_id, 1, allyCode, category="TW_COMMAND"
+            guild_id, 1, allyCode, category="TW_COMMAND", output_format="protobuf"
         )
 
     if ec!=0:
@@ -3958,7 +3964,7 @@ async def get_tw_opponent_leader(guild_id, allyCode=None):
         return 1, "Adversaire de GT pas encore connu", None
 
     ec, et, dict_guild = await get_extguild_data_from_id(
-        opp_guild_id, False, category="CACHE_REFRESH"
+        opp_guild_id, False, category="CACHE_REFRESH", output_format="protobuf"
     )
     if ec != 0:
         return ec, et, None
@@ -3967,9 +3973,12 @@ async def get_tw_opponent_leader(guild_id, allyCode=None):
         if member["memberLevel"] == 4:
             leader_id = member["playerId"]
 
-    ec, et, dict_player = await get_extplayer_data(leader_id)
+    ec, et, player_proto = await get_extplayer_data(
+        leader_id, output_format="protobuf"
+    )
     if ec != 0:
         return ec, et, None
+    dict_player = MessageToDict(player_proto)
 
     leader_ac = dict_player["allyCode"]
 
@@ -4325,7 +4334,8 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
 
 async def get_tw_active_players(guild_id, force_update, allyCode=None):
     ec, et, dict_guild = await get_guild_data_from_id(
-        guild_id, force_update, allyCode=allyCode, category="TW_COMMAND"
+        guild_id, force_update, allyCode=allyCode, category="TW_COMMAND",
+        output_format="protobuf"
     )
     if ec!=0:
         return 1, et, None
@@ -4576,17 +4586,21 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
     golog.log("INFO", "stage=guild_data_start")
 
     player_result, guild_result = await asyncio.gather(
-        get_extplayer_data(txt_allyCode, "ROSTER"),
+        get_extplayer_data(
+            txt_allyCode, "ROSTER", output_format="protobuf"
+        ),
         get_guild_data_from_ac(
-            txt_allyCode, False, category="TW_COMMAND", persist=False
+            txt_allyCode, False, category="TW_COMMAND", persist=False,
+            output_format="protobuf"
         )
     )
 
-    player_err_code, player_err_txt, dict_player = player_result
+    player_err_code, player_err_txt, player_proto = player_result
     golog.log("INFO", "stage=player_data_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - player_start, time.perf_counter() - timing_start))
     if player_err_code != 0:
         golog.log("ERR", player_err_txt)
         return (1, "Erreur en se connectant au compte " + txt_allyCode, 0, None)
+    dict_player = MessageToDict(player_proto)
 
     guild_err_code, guild_err_txt, dict_guild = guild_result
     golog.log("INFO", "stage=guild_data_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - guild_start, time.perf_counter() - timing_start))
