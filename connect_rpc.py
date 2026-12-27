@@ -5035,7 +5035,8 @@ async def get_tw_participation(
         # Keep the helper backward-compatible for any future caller that does
         # not provide a guild snapshot.
         err_code, err_txt, rpc_data = await get_guild_rpc_data(
-            guild_id, ["TW"], force_update, allyCode=allyCode
+            guild_id, ["TW"], force_update, allyCode=allyCode,
+            guild_output_format="protobuf", event_output_format="protobuf"
         )
         if err_code != 0:
             golog.log("ERR", err_txt)
