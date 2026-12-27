@@ -6062,10 +6062,11 @@ async def set_tb_targets(guild_id, tb_phase_target):
     return err_code, err_txt
 
 async def get_tw_summary(guild_id, allyCode=None, dict_guild=None, dict_events=None):
-    err_code, err_txt, ret = await connect_rpc.get_guildLog_messages(guild_id, False, 1,
-                                                                     allyCode=allyCode,
-                                                                     dict_guild=dict_guild,
-                                                                     dict_events=dict_events)
+    err_code, err_txt, ret = await connect_rpc.get_guildLog_messages(
+        guild_id, False, 1, allyCode=allyCode,
+        dict_guild=dict_guild, dict_events=dict_events,
+        guild_output_format="protobuf", event_output_format="protobuf"
+    )
 
     if err_code!=0:
         return 1, err_txt, None
