@@ -1335,7 +1335,8 @@ async def get_extguild_data_from_ac(
     return ec, et, dict_guild
 
 async def get_extguild_data_from_id(
-        guild_id, use_cache_data, category="FULL", output_format="json"):
+        guild_id, use_cache_data, category="FULL", output_format="json",
+        return_proto=False):
     url = "http://localhost:8000/extguild"
     params = {
         "guild_id": guild_id,
@@ -1348,11 +1349,15 @@ async def get_extguild_data_from_id(
             async with session.post(url, data=req_data) as resp:
                 golog.log("DBG", "getextguild status="+str(resp.status))
                 if resp.status==200:
+                    guild_proto = None
                     if output_format == "protobuf" and resp.headers.get(
-                            "Content-Type", "").startswith("application/x-protobuf"):
+                            "Content-Type", "").split(";")[0].strip() == "application/x-protobuf":
                         guild_response = Rpc.GetGuildResponse()
                         guild_response.ParseFromString(await resp.read())
-                        guild_json = MessageToDict(guild_response)
+                        if not guild_response.HasField("guild"):
+                            return 1, "Aucune info de guilde disponible", None
+                        guild_proto = guild_response.guild
+                        guild_json = None
                     else:
                         guild_json = await resp.json()
                 else:
@@ -1365,14 +1370,22 @@ async def get_extguild_data_from_id(
     except aiohttp.client_exceptions.ClientConnectorError as e:
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer", None
 
-    if "err_code" in guild_json:
-        return 1, guild_json["err_txt"], None
+    if guild_proto is not None:
+        dict_guild = MessageToDict(
+            guild_proto,
+            preserving_proto_field_name=True
+        )
+    else:
+        if "err_code" in guild_json:
+            return 1, guild_json["err_txt"], None
+        dict_guild = guild_json["guild"]
 
-    dict_guild = guild_json["guild"]
-
-    #Update data in DB
+    # Keep the existing database update and dictionary return contract. TW
+    # callers that need typed access can additionally request the parsed proto.
     await update_mysql.update_extguild(dict_guild)
 
+    if return_proto:
+        return 0, "", dict_guild, guild_proto
     return 0, "", dict_guild
 
 async def get_extplayer_data(ac_or_id, category="FULL", output_format="json"):
@@ -3939,50 +3952,70 @@ async def get_tb_guild_scores(guild_id, dict_phase, dict_strike_zones, list_open
 ########################################
 async def get_tw_opponent_leader(guild_id, allyCode=None):
     if allyCode == None:
-        ec, et, dict_guild = await get_guild_data_from_id(
-            guild_id, -1, category="TW_COMMAND", output_format="protobuf"
+        guild_result = await get_guild_data_from_id(
+            guild_id, -1, category="TW_COMMAND", output_format="protobuf",
+            return_proto=True
         )
     else:
-        ec, et, dict_guild = await get_guild_data_from_id(
-            guild_id, 1, allyCode, category="TW_COMMAND", output_format="protobuf"
+        guild_result = await get_guild_data_from_id(
+            guild_id, 1, allyCode, category="TW_COMMAND",
+            output_format="protobuf", return_proto=True
         )
 
-    if ec!=0:
-        return 1, et, None
+    if guild_result[0] != 0:
+        return 1, guild_result[1], None
+    _ec, _et, dict_guild, guild_proto = guild_result
 
-    tw_ongoing=False
+    # Keep the legacy dictionary for the helper's persistence/API contract,
+    # but use the typed status for all TW-specific decisions.
+    tw_ongoing = False
     opp_guild_id = None
-    if "territoryWarStatus" in dict_guild:
-        for battleStatus in dict_guild["territoryWarStatus"]:
+    if guild_proto is not None:
+        for battle_status in guild_proto.territoryWarStatus:
             tw_ongoing = True
-            if "awayGuild" in battleStatus:
-                opp_guild_id = battleStatus["awayGuild"]["profile"]["id"]
+            if battle_status.HasField("awayGuild"):
+                opp_guild_id = battle_status.awayGuild.profile.id
+    else:
+        for battle_status in dict_guild.get("territoryWarStatus", []):
+            tw_ongoing = True
+            if "awayGuild" in battle_status:
+                opp_guild_id = battle_status["awayGuild"]["profile"]["id"]
 
     if not tw_ongoing:
         return 1, "Pas de GT en cours", None
-    if opp_guild_id == None:
+    if opp_guild_id is None:
         return 1, "Adversaire de GT pas encore connu", None
 
-    ec, et, dict_guild = await get_extguild_data_from_id(
-        opp_guild_id, False, category="CACHE_REFRESH", output_format="protobuf"
+    opponent_result = await get_extguild_data_from_id(
+        opp_guild_id, False, category="CACHE_REFRESH",
+        output_format="protobuf", return_proto=True
     )
-    if ec != 0:
-        return ec, et, None
+    if opponent_result[0] != 0:
+        return opponent_result[0], opponent_result[1], None
+    _ec, _et, opponent_dict, opponent_proto = opponent_result
 
-    for member in dict_guild["member"]:
-        if member["memberLevel"] == 4:
-            leader_id = member["playerId"]
+    leader_id = None
+    if opponent_proto is not None:
+        for member in opponent_proto.member:
+            if member.memberLevel == 4:
+                leader_id = member.playerId
+                break
+    else:
+        for member in opponent_dict["member"]:
+            if member["memberLevel"] == 4:
+                leader_id = member["playerId"]
+                break
+
+    if leader_id is None:
+        return 1, "Impossible de trouver le chef de la guilde adverse", None
 
     ec, et, player_proto = await get_extplayer_data(
         leader_id, output_format="protobuf"
     )
     if ec != 0:
         return ec, et, None
-    dict_player = MessageToDict(player_proto)
 
-    leader_ac = dict_player["allyCode"]
-
-    return 0, "", str(leader_ac)
+    return 0, "", str(player_proto.allyCode)
 
 ########################################
 # get_tw_status
@@ -4333,48 +4366,84 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
     return ret_dict
 
 async def get_tw_active_players(guild_id, force_update, allyCode=None):
-    ec, et, dict_guild = await get_guild_data_from_id(
+    ec, et, dict_guild, guild_proto = await get_guild_data_from_id(
         guild_id, force_update, allyCode=allyCode, category="TW_COMMAND",
-        output_format="protobuf"
+        output_format="protobuf", return_proto=True
     )
-    if ec!=0:
+    if ec != 0:
         return 1, et, None
 
-    if not "territoryWarStatus" in dict_guild:
-        return 0, "", {"active": [], "inactive": [], "round": None, "roundEndTs": None,
-                       "rpc": {"guild": dict_guild}}
+    # Keep the legacy guild snapshot in the returned rpc field, while reading
+    # all TW/member fields from protobuf to avoid dict-based processing.
+    if guild_proto is not None:
+        if not guild_proto.territoryWarStatus:
+            return 0, "", {
+                "active": [], "inactive": [], "round": None,
+                "roundEndTs": None, "rpc": {"guild": dict_guild}
+            }
 
-    dict_members={}
-    list_active_players = []
-    for member in dict_guild["member"]:
-        dict_members[member["playerId"]] = member["playerName"]
-    for member in dict_guild["territoryWarStatus"][0]["optedInMember"]:
-        if member["memberId"] in dict_members:
-            list_active_players.append(dict_members[member["memberId"]])
+        dict_members = {
+            member.playerId: member.playerName
+            for member in guild_proto.member
+        }
+        list_active_players = []
+        battle_status = guild_proto.territoryWarStatus[0]
+        for member in battle_status.optedInMember:
+            if member.memberId in dict_members:
+                list_active_players.append(dict_members[member.memberId])
 
-    list_inactive_players = []
-    for member in dict_guild["member"]:
-        if not member["playerName"] in list_active_players:
-            list_inactive_players.append(member["playerName"])
+        list_inactive_players = [
+            member.playerName for member in guild_proto.member
+            if member.playerName not in list_active_players
+        ]
 
-    # the TW is considered on-going during
-    # - registration phase (round=-1, awayGuild is not defined)
-    # - defense phase (round=0, awayGuild is defined)
-    # - attack phase (round=1)
-    # - analyse phase (round=2)
-    battleStatus = dict_guild["territoryWarStatus"][0]
-    if "awayGuild" in battleStatus:
-        tw_round = battleStatus["currentRound"]
-        tw_roundEndTs = int(battleStatus["currentRoundEndTime"])
+        # Registration has no awayGuild yet; its start time is encoded in
+        # instanceId. Other phases expose currentRound/currentRoundEndTime.
+        if battle_status.HasField("awayGuild"):
+            tw_round = battle_status.currentRound
+            tw_round_end_ts = int(battle_status.currentRoundEndTime)
+        else:
+            tw_round = -1
+            attack_start_ts = int(battle_status.instanceId.split(":")[1][1:])
+            tw_round_end_ts = attack_start_ts - 24 * 3600 * 1000
     else:
-        tw_round = -1
+        # JSON fallback for an RPC server that did not return protobuf.
+        tw_status = dict_guild.get("territoryWarStatus", [])
+        if not tw_status:
+            return 0, "", {
+                "active": [], "inactive": [], "round": None,
+                "roundEndTs": None, "rpc": {"guild": dict_guild}
+            }
 
-        #Registration time is 1 day before attack time
-        attack_start_ts = int(battleStatus["instanceId"].split(":")[1][1:])
-        tw_roundEndTs = attack_start_ts - 24*3600*1000
+        dict_members = {
+            member["playerId"]: member["playerName"]
+            for member in dict_guild.get("member", [])
+        }
+        battle_status = tw_status[0]
+        list_active_players = [
+            dict_members[member["memberId"]]
+            for member in battle_status.get("optedInMember", [])
+            if member["memberId"] in dict_members
+        ]
+        list_inactive_players = [
+            member["playerName"] for member in dict_guild.get("member", [])
+            if member["playerName"] not in list_active_players
+        ]
+        if "awayGuild" in battle_status:
+            tw_round = battle_status["currentRound"]
+            tw_round_end_ts = int(battle_status["currentRoundEndTime"])
+        else:
+            tw_round = -1
+            attack_start_ts = int(battle_status["instanceId"].split(":")[1][1:])
+            tw_round_end_ts = attack_start_ts - 24 * 3600 * 1000
 
-    return 0, "", {"active": list_active_players, "inactive": list_inactive_players,
-            "round": tw_round, "roundEndTs": tw_roundEndTs, "rpc": {"guild": dict_guild}}
+    return 0, "", {
+        "active": list_active_players,
+        "inactive": list_inactive_players,
+        "round": tw_round,
+        "roundEndTs": tw_round_end_ts,
+        "rpc": {"guild": dict_guild}
+    }
 
 async def deploy_tb(txt_allyCode, zone_id, requested_defIds):
 
