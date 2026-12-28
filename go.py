@@ -215,7 +215,18 @@ async def refresh_cache():
 # return: err_code, err_text, dict_player
 ##################################
 async def load_player(ac_or_id, force_update, no_db, load_roster=True,
-                      output_format="json"):
+                      output_format="json", profile=False):
+    profile_started = time.perf_counter()
+    profile_last = profile_started
+    profile_timings = {}
+
+    def profile_mark(stage):
+        nonlocal profile_last
+        if profile:
+            now = time.perf_counter()
+            profile_timings[stage] = now - profile_last
+            profile_last = now
+
     golog.log("DBG", "START: "+ ac_or_id)
 
     #get playerId from allyCode:
@@ -258,6 +269,7 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
             prev_dict_player = None
             prev_dict_player_list = None
 
+    profile_mark("db_cache")
 
     if ((not recent_player and force_update!=-1) or force_update==1 or prev_dict_player==None):
         golog.log("DBG", 'Requesting RPC data for player ' + ac_or_id + '...')
@@ -279,6 +291,7 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
             golog.log("ERR", 'Cannot get player data for '+ac_or_id)
             return 1, 'ERR: cannot get player data for '+ac_or_id, None
 
+        profile_mark("rpc_and_decode")
         golog.log("DBG", "after getplayer")
 
         #Add mandatory elements to compute stats
@@ -328,6 +341,7 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
 
             dict_player = dict_player_list
 
+        profile_mark("roster_processing_and_stats")
         playerId = dict_player["playerId"]
         player_name = dict_player["name"]
 
@@ -352,6 +366,7 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
 
             # update DB
             ec, et = await update_mysql.update_player(delta_dict_player)
+            profile_mark("cache_and_db_persistence")
             if ec == 0:
                 golog.log("DBG", "success updating "+dict_player['name']+" in DB")
             else:
@@ -362,6 +377,20 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
         player_name = dict_player["name"]
         golog.log('DBG', player_name + ' loaded from existing XML OK')
     
+    if profile:
+        profile_elapsed = time.perf_counter() - profile_started
+        profile_detail = ", ".join(
+            stage+"="+format(duration, ".3f")+"s"
+            for stage, duration in profile_timings.items()
+        )
+        golog.log(
+            "INFO",
+            "GDP_PROFILE player="+str(ac_or_id)
+            +" total="+format(profile_elapsed, ".3f")+"s"
+            +" path="+("rpc" if "rpc_and_decode" in profile_timings else "cache")
+            +" stages=["+profile_detail+"]"
+        )
+
     golog.log('DBG', "END")
     return 0, "", dict_player
 
