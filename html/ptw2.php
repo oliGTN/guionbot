@@ -1770,7 +1770,6 @@ if (zoneSelect) {
                         : (blockedIds.size > 0
                             ? 'Cannot add this team because none of its characters are available.'
                             : ''));
-                const addButton = teamRow.querySelector('.tw-import-add');
                 const editButton = teamRow.querySelector('.tw-import-edit');
                 if (addButton) {
                     addButton.disabled = addDisabled;
@@ -1781,6 +1780,7 @@ if (zoneSelect) {
                     editButton.title = 'Open this historical team in the creator; unavailable units will be omitted.';
                 }
             });
+        updateImportTargetZoneLabels();
         });
     }
 
