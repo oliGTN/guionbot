@@ -1588,7 +1588,6 @@ foreach ($squad['cells'] as $unit) {
                                                             <span id="tw-unit-result-count" class="ptw2-result-count"></span>
                                                         </div>
                                                         <label class="ptw2-search-wrap" for="tw-unit-search">
-                                                            <icon-placeholder></icon-placeholder>
                                                             <input type="search" id="tw-unit-search" class="tw-unit-search" placeholder="Search characters or ships…" autocomplete="off">
                                                         </label>
                                                         <div id="tw-unit-results" class="tw-unit-results"></div>
@@ -1925,6 +1924,14 @@ if (zoneSelect) {
             wrapper.appendChild(remove);
             selectedUnitsContainer.appendChild(wrapper);
         });
+        const unitLimit = fleetZone() ? 8 : 5;
+        const selectedCount = document.getElementById('tw-selected-count');
+        if (selectedCount) selectedCount.textContent = selectedUnits.length + ' / ' + unitLimit + ' units';
+        if (createTeamButton) {
+            createTeamButton.textContent = 'Add team to ' + zoneSelect.value;
+            createTeamButton.disabled = selectedUnits.length === 0;
+        }
+
         if (selectedDatacronContainer) {
             selectedDatacronContainer.innerHTML = '';
             const datacronId = datacronIdInput ? datacronIdInput.value : '';
@@ -2010,6 +2017,9 @@ if (zoneSelect) {
                 });
                 unitResults.appendChild(button);
             });
+        const resultCount = document.getElementById('tw-unit-result-count');
+        if (resultCount) resultCount.textContent = unitResults.children.length + ' available';
+
     }
 
     function updateDatacrons() {
