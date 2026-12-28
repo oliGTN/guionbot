@@ -95,7 +95,8 @@ $query .= " JOIN tw_squad_cells ON tw_squad_cells.squad_id=tw_squads.id";
 $query .= " JOIN tw_zones ON tw_zones.tw_id=tw_squads.tw_id AND tw_zones.side=tw_squads.side AND tw_zones.zone_name=tw_squads.zone_name";
 $query .= " LEFT JOIN datacrons ON datacrons.id=tw_squads.datacron_id";
 $query .= " WHERE tw_squads.tw_id=".$tw_id;
-$query .= " AND (tw_zones.side='home' OR zoneState='ZONEOPEN')";
+$query .= " AND (tw_zones.side='home' OR zoneState='ZONEOPEN'";
+$query .= " OR (".(int) ($tw['currentRound'] ?? 0)." > 1 AND zoneState='ZONECOMPLETE'))";
 $query .= " ORDER BY is_beaten, fights DESC, player_name, cellIndex";
 //error_log("query = ".$query);
 if ($isMyGuildConfirmed|$isBonusGuild|$isAdmin) {
