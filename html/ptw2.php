@@ -462,7 +462,7 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
         $unitInfo = $dict_units[$shortId] ?? [];
         $isShip = (int) ($unitInfo['combatType'] ?? 1) === 2;
         $unitName = $unitInfo['name'] ?? $shortId;
-        $portraitName = isset($unitInfo['name']) ? $unitInfo['name'] . 'XX' : $shortId;
+        $portraitName = $unitName;
 
         ob_start();
         display_portrait(
@@ -1405,7 +1405,9 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 .ptw2-unit-section .tw-unit-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:.5rem;max-height:390px;padding:.2rem;border:0;border-radius:0}
 .ptw2-unit-section .tw-unit-result{width:100%;height:124px;min-width:0;border-radius:9px;background:rgba(127,140,160,.055);transition:border-color .15s,background .15s}
 .ptw2-unit-section .tw-unit-result:hover{border-color:var(--ptw2-accent);background:rgba(85,120,216,.1)}
-.ptw2-unit-section .tw-unit-result .tw-portrait-slot{height:92px}
+.ptw2-unit-section .tw-unit-result .tw-portrait-slot{height:110px;align-items:flex-start}
+.ptw2-unit-section .tw-unit-result .portrait-container{width:72px;flex:0 0 72px}
+.ptw2-unit-section .tw-unit-result .portrait-name{left:0;width:100%;font-size:10px;line-height:1.1;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
 .ptw2-datacron-filter{display:flex;align-items:center;gap:.4rem;font-size:.7rem;white-space:nowrap}
 .ptw2-datacron-filter select{width:auto;min-width:65px;margin:0;padding:.35rem .5rem}
 .ptw2-datacron-section .tw-datacron-list{max-height:230px;border:0;padding:.2rem;gap:.55rem}
@@ -1414,7 +1416,7 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 .ptw2-datacron-section .tw-datacron-card:hover{border-color:var(--ptw2-accent)}
 .ptw2-composition-panel .tw-selected-unit button{top:-.25rem;right:-.25rem}
 @media(max-width:850px){.ptw2-composition-layout{grid-template-columns:1fr}.ptw2-composition-panel{position:static}.ptw2-composition-panel .tw-selected-team{flex-direction:row;align-items:flex-start;width:max-content;min-width:100%}.ptw2-composition-panel .tw-selected-units{display:flex;flex-wrap:nowrap;width:max-content;min-width:120px}.ptw2-composition-panel .tw-portrait-slot,.ptw2-composition-panel .tw-selected-unit{width:100px;height:95px;flex:0 0 100px}.ptw2-composition-panel .tw-selected-datacron{width:95px;flex:0 0 95px}}
-@media(max-width:480px){.ptw2-team-builder{padding:.65rem!important}.ptw2-composition-panel,.ptw2-unit-section,.ptw2-datacron-section{padding:.7rem}.ptw2-unit-section .tw-unit-results{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}.ptw2-unit-section .tw-unit-result{height:116px}.ptw2-picker-heading{align-items:flex-start}.ptw2-datacron-filter{font-size:.65rem}}
+@media(max-width:480px){.ptw2-team-builder{padding:.65rem!important}.ptw2-composition-panel,.ptw2-unit-section,.ptw2-datacron-section{padding:.7rem}.ptw2-unit-section .tw-unit-results{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}.ptw2-unit-section .tw-unit-result{height:132px}.ptw2-unit-section .tw-unit-result .tw-portrait-slot{height:116px}.ptw2-picker-heading{align-items:flex-start}.ptw2-datacron-filter{font-size:.65rem}}
 
 </style>
 
