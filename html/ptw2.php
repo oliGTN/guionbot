@@ -1493,12 +1493,32 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
     gap: .4rem;
     margin-left: auto;
 }
-.ptw2-current-teams .tw-import-actions {
-    align-self: center;
-    margin-left: 1.25rem;
+/* Historical import cards live outside .ptw2-current-teams.
+   Keep the action stack after the complete portrait strip in the same
+   horizontal scroll row, with enough separation to avoid covering units. */
+#tw-import-teams .tw-team-slider > .tw-import-team-row {
+    align-items: center;
+    gap: 1.5rem;
+    padding-right: 1rem;
+}
+#tw-import-teams .tw-team-slider > .tw-import-team-row > .tw-team-portraits {
+    flex: 0 0 auto;
+    width: max-content !important;
+    min-width: max-content;
+    max-width: none !important;
+    overflow: visible;
+}
+#tw-import-teams .tw-import-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: .35rem;
+    margin: 0;
     transform: translateY(-.35rem);
 }
-.ptw2-current-teams .tw-import-actions button[hidden] {
+#tw-import-teams .tw-import-actions button[hidden] {
     display: none !important;
 }
 .ptw2-current-teams .tw-team-actions button,
