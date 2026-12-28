@@ -1396,8 +1396,8 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
                 include 'twheader.php';
                 ?>
 
-<?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
                 <main class="ptw2-workspace">
+<?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
                     <header class="ptw2-intro">
                         <div>
                             <div class="ptw2-eyebrow">TERRITORY WAR · TEAM PLANNER</div>
@@ -1409,6 +1409,7 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
                             <span>Pre-deployment planning</span>
                         </div>
                     </header>
+<?php endif; ?>
 
                     <section class="ptw2-section ptw2-deployment-section" aria-labelledby="ptw2-deployment-title">
                         <div class="ptw2-section-heading">
@@ -1598,7 +1599,6 @@ foreach (array_keys($player_datacron_sets) as $set_id):
                     </section>
 <?php endif; ?>
                 </main>
-<?php endif; ?>
 
             </div>
 <?php endif; ?>
