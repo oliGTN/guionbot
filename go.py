@@ -402,7 +402,8 @@ async def load_guild(txt_allyCode, load_players, cmd_request,
                      load_rosters=True,
                      force_update=False,
                      max_parallel_player_loads=3,
-                     player_output_format="json"):
+                     player_output_format="json",
+                     profile_player_loads=False):
     # Get DB stored guild for the player
     query = "SELECT id FROM guilds "
     query+= "JOIN players ON players.guildName = guilds.name "
@@ -430,14 +431,16 @@ async def load_guild(txt_allyCode, load_players, cmd_request,
                                     load_rosters=load_rosters,
                                     force_update=force_update,
                                     max_parallel_player_loads=max_parallel_player_loads,
-                                    player_output_format=player_output_format)
+                                    player_output_format=player_output_format,
+                                    profile_player_loads=profile_player_loads)
 
 async def load_guild_from_id(guild_id, load_players, cmd_request,
                              ctx_interaction=None,
                              load_rosters=True,
                              force_update=False,
                              max_parallel_player_loads=3,
-                             player_output_format="json"):
+                             player_output_format="json",
+                             profile_player_loads=False):
     #Get RPC guild data
     golog.log('DBG', 'Requesting RPC data for guild ' + guild_id)
     ec, et, dict_guild = await connect_rpc.get_extguild_data_from_id(
@@ -636,7 +639,8 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                             e, t, d = await load_player(
                                 str(playerId), 0, False,
                                 load_roster=load_rosters,
-                                output_format=player_output_format
+                                output_format=player_output_format,
+                                profile=profile_player_loads
                             )
                             golog.log("DBG", "after load_player...")
 
@@ -659,6 +663,8 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                         i_player = 0
                         prev_display_time = 0
                         progress_lock = asyncio.Lock()
+                        player_durations = []
+                        guild_load_started = time.perf_counter()
 
                         async def load_next_player():
                             nonlocal next_player_index, i_player, prev_display_time
@@ -672,11 +678,16 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                                     player_number = i_player
 
                                 golog.log("INFO", guild_name+" player #"+str(player_number))
+                                player_started = time.perf_counter()
                                 e, t, d = await load_player(
                                     str(playerId), 0, False,
                                     load_roster=load_rosters,
-                                    output_format=player_output_format
+                                    output_format=player_output_format,
+                                    profile=profile_player_loads
                                 )
+                                player_elapsed = time.perf_counter() - player_started
+                                async with progress_lock:
+                                    player_durations.append(player_elapsed)
                                 golog.log("DBG", "after load_player...")
 
                                 # Keep progress updates serialized and rate-limited.
@@ -700,6 +711,24 @@ async def load_guild_from_id(guild_id, load_players, cmd_request,
                         for result in results:
                             if isinstance(result, BaseException):
                                 raise result
+
+                        if profile_player_loads:
+                            total_elapsed = time.perf_counter() - guild_load_started
+                            sorted_durations = sorted(player_durations)
+                            count = len(sorted_durations)
+                            average = sum(sorted_durations) / count if count else 0
+                            p95_index = min(count - 1, int(count * 0.95)) if count else 0
+                            p95 = sorted_durations[p95_index] if count else 0
+                            golog.log(
+                                "INFO",
+                                "GDP_PROFILE guild="+guild_name
+                                +" players="+str(count)
+                                +" workers="+str(min(max_parallel_player_loads, total_players))
+                                +" elapsed="+format(total_elapsed, ".3f")+"s"
+                                +" player_avg="+format(average, ".3f")+"s"
+                                +" player_p95="+format(p95, ".3f")+"s"
+                                +" player_max="+format(max(sorted_durations) if count else 0, ".3f")+"s"
+                            )
                 else:
                     golog.log("INFO", "Guild "+guild_name+" was refreshed by another process while waiting; skipping duplicate player load.")
 
