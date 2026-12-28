@@ -1493,6 +1493,14 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
     gap: .4rem;
     margin-left: auto;
 }
+.ptw2-current-teams .tw-import-actions {
+    align-self: center;
+    margin-left: 1.25rem;
+    transform: translateY(-.35rem);
+}
+.ptw2-current-teams .tw-import-actions button[hidden] {
+    display: none !important;
+}
 .ptw2-current-teams .tw-team-actions button,
 .ptw2-current-teams .tw-import-actions button {
     white-space: nowrap;
@@ -2597,8 +2605,24 @@ if (zoneSelect) {
 
     function updateImportTargetZoneLabels() {
         if (!historyTeamsContainer) return;
-        historyTeamsContainer.querySelectorAll('.tw-import-target-zone').forEach((label) => {
-            label.textContent = zoneSelect.value;
+        historyTeamsContainer.querySelectorAll('.tw-import-team-row').forEach((teamRow) => {
+            const selectedButton = teamRow.querySelector('.tw-import-add-selected');
+            const previousButton = teamRow.querySelector('.tw-import-add-previous');
+            if (selectedButton) {
+                const label = selectedButton.querySelector('.tw-import-target-zone');
+                if (label) label.textContent = zoneSelect.value;
+            }
+            if (selectedButton && previousButton) {
+                let imported = {};
+                try {
+                    imported = JSON.parse(selectedButton.dataset.team || '{}');
+                } catch (e) {
+                    imported = {};
+                }
+                // The two actions are identical when the selected planning
+                // zone is already the zone used in the previous TW.
+                previousButton.hidden = String(imported.zone || '') === String(zoneSelect.value || '');
+            }
         });
     }
 
