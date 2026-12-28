@@ -67,8 +67,20 @@ async def gdp(ctx_interaction, allyCode):
     
     await command_ok(ctx_interaction, resp_msg, "chargement des joueurs en cours", images=[image], intermediate=True)
 
-    # Now load all players from the guild
-    await go.load_guild(allyCode, True, True, ctx_interaction=[ctx_interaction, resp_msg])
+    # Now load all players from the guild. Enable detailed timings for this
+    # command only so normal guild refreshes do not produce profiling logs.
+    gdp_load_started = time.perf_counter()
+    golog.log("INFO", "GDP_PROFILE command started allyCode="+str(allyCode))
+    await go.load_guild(
+        allyCode, True, True,
+        ctx_interaction=[ctx_interaction, resp_msg],
+        profile_player_loads=True
+    )
+    golog.log(
+        "INFO",
+        "GDP_PROFILE command finished allyCode="+str(allyCode)
+        +" elapsed="+format(time.perf_counter()-gdp_load_started, ".3f")+"s"
+    )
 
     #Icône de confirmation de fin de commande dans le message d'origine
     await command_intermediate_to_ok(ctx_interaction, resp_msg, new_txt="chargement des joueurs OK")
