@@ -1416,11 +1416,14 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
                                 <h3 id="ptw2-deployment-title">Deployment overview</h3>
                                 <p>Your current TW squads and the teams prepared in this workspace.</p>
                             </div>
+<?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
                             <button type="button" class="tw-push-proposed ptw2-push" id="tw-push-proposed" style="display:none" disabled>
                                 <span aria-hidden="true">↑</span> Push teams to game
                             </button>
+<?php endif; ?>
                         </div>
 
+<?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
                         <div class="ptw2-zone-toolbar">
                             <div class="ptw2-zone-picker">
                                 <label for="tw-zone-select">Planning zone</label>
@@ -1435,6 +1438,7 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
                                 <div id="tw-zone-command-creator" class="tw-zone-command-creator">Select a zone to view its order.</div>
                             </div>
                         </div>
+<?php endif; ?>
 
                         <div class="ptw2-current-teams">
                             <div class="ptw2-subheading">
@@ -1482,6 +1486,7 @@ foreach ($squad['cells'] as $unit) {
                         </div>
                     </section>
 
+<?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
                     <section class="ptw2-section ptw2-builder-section" aria-labelledby="ptw2-builder-title">
                         <div class="ptw2-section-heading">
                             <div>
@@ -1590,6 +1595,7 @@ foreach (array_keys($player_datacron_sets) as $set_id):
                             </div>
                         </div>
                     </section>
+<?php endif; ?>
                 </main>
 
             </div>
