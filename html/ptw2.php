@@ -1463,6 +1463,26 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 .ptw2-current-teams .tw-team.proposed .tw-team-portraits {
     background: transparent;
 }
+/* Proposed teams use only the outer .tw-team-slider as their scrollport.
+   Keep portraits at their natural width and leave a little breathing room
+   before the action buttons, so there is no nested portrait scrollbar. */
+.ptw2-current-teams .tw-team.proposed .tw-proposed-team-row {
+    width: max-content;
+    min-width: max-content;
+    gap: 1.25rem;
+    padding-right: .5rem;
+}
+.ptw2-current-teams .tw-team.proposed .tw-proposed-team-row > .tw-team-portraits {
+    flex: 0 0 auto;
+    width: max-content;
+    min-width: max-content;
+    max-width: none;
+    overflow: visible;
+}
+.ptw2-current-teams .tw-team.proposed .tw-team-actions {
+    flex: 0 0 auto;
+    margin-left: 0;
+}
 .ptw2-current-teams .tw-team-actions,
 .ptw2-current-teams .tw-import-actions {
     display: flex;
