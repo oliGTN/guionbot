@@ -1417,6 +1417,77 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 @media(max-width:480px){.ptw2-team-builder{padding:.65rem!important}.ptw2-composition-panel,.ptw2-unit-section,.ptw2-datacron-section{padding:.7rem}.ptw2-unit-section .tw-unit-results{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}.ptw2-unit-section .tw-unit-result{height:116px}.ptw2-picker-heading{align-items:flex-start}.ptw2-datacron-filter{font-size:.65rem}}
 
 </style>
+
+<style>
+/* Team state styling: deployed, ready-to-push and ready-to-import. */
+.ptw2-current-teams .tw-zone > .tw-team:not(.proposed) {
+    background: #fff;
+    color: #222;
+    border: 1px solid rgba(0,0,0,.12);
+    border-radius: 9px;
+    padding: .65rem;
+}
+.ptw2-current-teams .tw-zone > .tw-team.proposed {
+    background: #fff4cc;
+    color: #29251a;
+    border: 1px solid #e8d48a;
+    border-radius: 9px;
+    padding: .65rem;
+}
+.ptw2-current-teams .tw-team-proposed-header {
+    margin: 0 0 .45rem;
+    font-size: .72rem;
+    font-weight: 750;
+    color: #725b13;
+}
+.ptw2-current-teams .tw-proposed-team-row,
+.ptw2-current-teams .tw-import-team-row {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    min-width: 0;
+}
+.ptw2-current-teams .tw-proposed-team-row > .tw-team-portraits,
+.ptw2-current-teams .tw-import-team-row > .tw-team-portraits {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+}
+.ptw2-current-teams .tw-team-actions,
+.ptw2-current-teams .tw-import-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin-left: auto;
+}
+.ptw2-current-teams .tw-team-actions button,
+.ptw2-current-teams .tw-import-actions button {
+    white-space: nowrap;
+}
+.ptw2-current-teams .tw-import-team-row {
+    padding: .65rem;
+    border: 1px solid var(--ptw2-border);
+    border-radius: 9px;
+    background: var(--bs-card-bg, var(--bs-body-bg, #fff));
+    color: var(--bs-body-color, inherit);
+}
+@media (max-width: 760px) {
+    .ptw2-current-teams .tw-proposed-team-row,
+    .ptw2-current-teams .tw-import-team-row {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .ptw2-current-teams .tw-team-actions,
+    .ptw2-current-teams .tw-import-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+</style>
+
 </head>
 <body>
 <div class="site-container">
