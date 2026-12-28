@@ -550,8 +550,8 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
                             <?php endif; ?>
                         </div>
                         <div class="tw-import-actions">
-                            <button type="button" class="tw-add-team tw-import-add" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add</button>
-                            <button type="button" class="tw-add-team tw-import-add tw-import-add-in-zone" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <?php echo htmlspecialchars($importTeam['zone'], ENT_QUOTES, 'UTF-8'); ?></button>
+                            <button type="button" class="tw-add-team tw-import-add" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <span class="tw-import-target-zone">B1</span></button>
+                            <button type="button" class="tw-add-team tw-import-edit" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Edit</button>
                         </div>
                     </div>
                     </div>
@@ -1425,23 +1425,6 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 <?php endif; ?>
                         </div>
 
-<?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
-                        <div class="ptw2-zone-toolbar">
-                            <div class="ptw2-zone-picker">
-                                <label for="tw-zone-select">Planning zone</label>
-                                <select id="tw-zone-select">
-<?php foreach ($tw_zones as $zone): ?>
-                                    <option value="<?php echo htmlspecialchars($zone, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($zone, ENT_QUOTES, 'UTF-8'); ?> · <?php echo $zone_team_counts[$zone]; ?> teams</option>
-<?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="ptw2-zone-command">
-                                <span>Zone order</span>
-                                <div id="tw-zone-command-creator" class="tw-zone-command-creator">Select a zone to view its order.</div>
-                            </div>
-                        </div>
-<?php endif; ?>
-
                         <div class="ptw2-current-teams">
                             <div class="ptw2-subheading">
                                 <h4>Teams already in the game</h4>
@@ -1495,6 +1478,21 @@ foreach ($squad['cells'] as $unit) {
                                 <span class="ptw2-step">02</span>
                                 <h3 id="ptw2-builder-title">Prepare your teams</h3>
                                 <p>Create a squad from your roster or import one from a previous TW.</p>
+                            </div>
+                        </div>
+
+                        <div class="ptw2-zone-toolbar">
+                            <div class="ptw2-zone-picker">
+                                <label for="tw-zone-select">Planning zone</label>
+                                <select id="tw-zone-select">
+<?php foreach ($tw_zones as $zone): ?>
+                                    <option value="<?php echo htmlspecialchars($zone, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($zone, ENT_QUOTES, 'UTF-8'); ?> · <?php echo $zone_team_counts[$zone]; ?> teams</option>
+<?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="ptw2-zone-command">
+                                <span>Zone order</span>
+                                <div id="tw-zone-command-creator" class="tw-zone-command-creator">Select a zone to view its order.</div>
                             </div>
                         </div>
 
@@ -1772,10 +1770,16 @@ if (zoneSelect) {
                         : (blockedIds.size > 0
                             ? 'Cannot add this team because none of its characters are available.'
                             : ''));
-                addButtons.forEach((button) => {
-                    button.disabled = addDisabled;
-                    button.title = addTitle;
-                });
+                const addButton = teamRow.querySelector('.tw-import-add');
+                const editButton = teamRow.querySelector('.tw-import-edit');
+                if (addButton) {
+                    addButton.disabled = addDisabled;
+                    addButton.title = addTitle;
+                }
+                if (editButton) {
+                    editButton.disabled = false;
+                    editButton.title = 'Open this historical team in the creator; unavailable units will be omitted.';
+                }
             });
         });
     }
@@ -2315,22 +2319,15 @@ if (zoneSelect) {
 
     if (historyTeamsContainer) {
         historyTeamsContainer.addEventListener('click', (event) => {
-            const button = event.target.closest('.tw-import-add');
+            const button = event.target.closest('.tw-import-add, .tw-import-edit');
             if (!button || !historyTeamsContainer.contains(button)) return;
-            // Remove the persistent keyboard/mouse focus highlight after
-            // choosing the historical zone-specific import action.
-            if (button.classList.contains('tw-import-add-in-zone')) {
-                button.blur();
-            }
+            button.blur();
             let imported;
             try { imported = JSON.parse(button.dataset.team || '{}'); } catch (e) { return; }
             if (!Array.isArray(imported.units) || imported.units.length === 0) return;
-            const targetZone = button.classList.contains('tw-import-add-in-zone')
-                ? imported.zone
-                : zoneSelect.value;
 
-            // The current edit-zone selection is intentionally not treated
-            // as deployed: editing a proposed team releases its units.
+            const isEdit = button.classList.contains('tw-import-edit');
+            const targetZone = zoneSelect.value;
             const unavailableIds = new Set();
             proposedTeams.forEach((team) => (team.units || []).forEach((unitId) => unavailableIds.add(unitId)));
             const missingIds = imported.units.filter((unitId) =>
@@ -2341,17 +2338,42 @@ if (zoneSelect) {
                 twUnits.some((unit) => unit.id === unitId) && !unavailableIds.has(unitId)
             );
 
-            if (missingIds.length > 0 || conflictingIds.length > 0) {
-                // Open a partial import in the creator so the user can add
-                // replacement characters before creating the proposed team.
-                if (availableIds.length === 0) return;
-                zoneSelect.value = targetZone || zoneSelect.value;
+            if (isEdit) {
+                // Editing always opens the historical team in the creator.
+                // Unavailable units are omitted so the user can replace them.
                 selectedUnits = availableIds;
                 const datacronStillAvailable = imported.datacronId
                     && twDatacrons[imported.datacronId]
                     && !proposedTeams.some((team) => String(team.datacronId || '') === String(imported.datacronId));
                 datacronIdInput.value = datacronStillAvailable ? imported.datacronId : '';
-                selectedDatacronHtml = datacronStillAvailable ? (imported.datacronHtml || twDatacrons[imported.datacronId]) : '';
+                selectedDatacronHtml = datacronStillAvailable
+                    ? (imported.datacronHtml || twDatacrons[imported.datacronId])
+                    : '';
+                if (datacronList) {
+                    datacronList.querySelectorAll('.tw-datacron-card').forEach((card) => {
+                        card.classList.toggle('selected', card.dataset.datacronId === datacronIdInput.value);
+                    });
+                }
+                updateCreator();
+                renderSelected();
+                renderResults();
+                updateDatacrons();
+                refreshImportTeamAvailability();
+                document.getElementById('tw-create-tab-button').click();
+                return;
+            }
+
+            // Add imports the team directly into the selected planning zone.
+            if (missingIds.length > 0 || conflictingIds.length > 0) {
+                if (availableIds.length === 0) return;
+                selectedUnits = availableIds;
+                const datacronStillAvailable = imported.datacronId
+                    && twDatacrons[imported.datacronId]
+                    && !proposedTeams.some((team) => String(team.datacronId || '') === String(imported.datacronId));
+                datacronIdInput.value = datacronStillAvailable ? imported.datacronId : '';
+                selectedDatacronHtml = datacronStillAvailable
+                    ? (imported.datacronHtml || twDatacrons[imported.datacronId])
+                    : '';
                 if (datacronList) {
                     datacronList.querySelectorAll('.tw-datacron-card').forEach((card) => {
                         card.classList.toggle('selected', card.dataset.datacronId === datacronIdInput.value);
@@ -2368,7 +2390,7 @@ if (zoneSelect) {
 
             proposedTeams.push({
                 id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random(),
-                zone: targetZone || zoneSelect.value,
+                zone: targetZone,
                 units: imported.units,
                 unitData: imported.unitData || [],
                 datacronId: imported.datacronId || '',
@@ -2385,11 +2407,20 @@ if (zoneSelect) {
     createTeamButton.addEventListener('click', createProposedTeam);
     pushProposedButton.addEventListener('click', pushProposedTeams);
 
+    function updateImportTargetZoneLabels() {
+        if (!historyTeamsContainer) return;
+        historyTeamsContainer.querySelectorAll('.tw-import-target-zone').forEach((label) => {
+            label.textContent = zoneSelect.value;
+        });
+    }
+
     zoneSelect.addEventListener('change', () => {
         const currentFleetStatus = fleetZone();
         updateCreator(previousFleetStatus);
         previousFleetStatus = currentFleetStatus;
+        updateImportTargetZoneLabels();
     });
+    updateImportTargetZoneLabels();
     unitSearch.addEventListener('input', renderResults);
     updateCreator();
     updateZoneCounts();
