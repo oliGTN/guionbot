@@ -1342,7 +1342,7 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 .ptw2-subheading h4{margin:0;font-size:.95rem}
 .ptw2-subheading span{font-size:.72rem;opacity:.62}
 .ptw2-current-teams .tw-zone-teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:.75rem}
-.ptw2-current-teams .tw-zone{margin:0;min-width:0}
+.ptw2-current-teams .tw-zone{margin:0;min-width:0;overflow:visible}
 .ptw2-current-teams .tw-team{margin:.45rem 0}
 .ptw2-builder-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:1rem;align-items:start}
 .ptw2-workflow-nav{display:flex;flex-direction:column;gap:.5rem;position:sticky;top:1rem}
@@ -1449,7 +1449,6 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
     min-width: 100%;
     align-items: center;
     gap: .75rem;
-    min-width: 0;
 }
 .ptw2-current-teams .tw-proposed-team-row > .tw-team-portraits,
 .ptw2-current-teams .tw-import-team-row > .tw-team-portraits {
@@ -1457,12 +1456,12 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
     min-width: 0;
     overflow-x: auto;
 }
-/* Paint the full scrollable portrait strip, not just its visible scrollport. */
-.ptw2-current-teams .tw-team-slider > .tw-team-portraits {
-    background: #fff;
-}
-.ptw2-current-teams .tw-team.proposed .tw-proposed-team-row {
-    background: #fff4cc;
+/* The proposed team's outer card supplies the single yellow frame.
+   Keep the inner scrolling row transparent so it does not create a second frame. */
+.ptw2-current-teams .tw-team.proposed .tw-team-slider,
+.ptw2-current-teams .tw-team.proposed .tw-proposed-team-row,
+.ptw2-current-teams .tw-team.proposed .tw-team-portraits {
+    background: transparent;
 }
 .ptw2-current-teams .tw-team-actions,
 .ptw2-current-teams .tw-import-actions {
@@ -2214,6 +2213,8 @@ if (zoneSelect) {
             header.appendChild(label);
             teamElement.appendChild(header);
 
+            const teamSlider = document.createElement('div');
+            teamSlider.className = 'tw-team-slider';
             const teamRow = document.createElement('div');
             teamRow.className = 'tw-proposed-team-row';
             const portraits = document.createElement('div');
@@ -2263,7 +2264,8 @@ if (zoneSelect) {
             actions.appendChild(edit);
 
             teamRow.appendChild(actions);
-            teamElement.appendChild(teamRow);
+            teamSlider.appendChild(teamRow);
+            teamElement.appendChild(teamSlider);
             zoneCard.appendChild(teamElement);
             team.element = teamElement;
         });
