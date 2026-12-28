@@ -1975,8 +1975,13 @@ if (zoneSelect) {
                         : (addTitle || 'Add this team to the currently selected planning zone.');
                 });
                 if (editButton) {
-                    editButton.disabled = false;
-                    editButton.title = 'Open this historical team in the creator; unavailable units will be omitted.';
+                    // Keep Edit in the same enabled/disabled state as the
+                    // Add actions so an unavailable historical team cannot
+                    // be opened from this row either.
+                    editButton.disabled = addDisabled;
+                    editButton.title = addDisabled
+                        ? addTitle
+                        : 'Open this historical team in the creator; unavailable units will be omitted.';
                 }
             });
         updateImportTargetZoneLabels();
