@@ -1374,6 +1374,48 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 .ptw2-workspace .tw-tab-panel[hidden]{display:none!important}
 @media(max-width:760px){.ptw2-intro{align-items:flex-start;flex-direction:column;padding:1.1rem}.ptw2-intro h2{font-size:1.3rem}.ptw2-section{padding:.85rem}.ptw2-section-heading{align-items:flex-start;flex-direction:column}.ptw2-zone-toolbar{grid-template-columns:1fr}.ptw2-builder-layout{grid-template-columns:1fr}.ptw2-workflow-nav{position:static;display:grid;grid-template-columns:1fr 1fr}.ptw2-workflow-nav .tw-tab{grid-template-columns:28px minmax(0,1fr);padding:.65rem}.ptw2-nav-icon{width:27px;height:27px}.ptw2-nav-chevron{display:none}.ptw2-workflow-note{grid-column:1/-1}.ptw2-current-teams .tw-zone-teams{grid-template-columns:1fr}}
 @media(max-width:420px){.ptw2-workflow-nav{grid-template-columns:1fr}.ptw2-workflow-note{grid-column:auto}.ptw2-workflow-nav .tw-tab{grid-template-columns:32px minmax(0,1fr) 12px}.ptw2-nav-chevron{display:block}}
+
+/* Team builder refresh: persistent composition, focused roster and datacron pickers. */
+.ptw2-team-builder{padding:1rem!important}
+.ptw2-composition-layout{display:grid;grid-template-columns:minmax(230px,285px) minmax(0,1fr);gap:1.15rem;align-items:start}
+.ptw2-composition-panel{position:sticky;top:1rem;min-width:0;padding:1rem;border:1px solid var(--ptw2-border);border-radius:13px;background:rgba(85,120,216,.055)}
+.ptw2-composition-heading,.ptw2-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.75rem}
+.ptw2-composition-heading>div,.ptw2-picker-heading>div{display:flex;flex-direction:column;gap:.2rem}
+.ptw2-composition-heading b,.ptw2-picker-heading b{font-size:.92rem}
+.ptw2-composition-heading span,.ptw2-picker-heading span{font-size:.72rem;opacity:.68}
+.ptw2-live-indicator{font-size:.58rem!important;letter-spacing:.08em;font-weight:800;color:#27865b;white-space:nowrap}
+.ptw2-composition-panel .tw-team-slider{overflow-x:auto!important;padding-bottom:.25rem}
+.ptw2-composition-panel .tw-selected-team{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;max-width:none;gap:.5rem}
+.ptw2-composition-panel .tw-selected-units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;gap:.45rem;padding:.5rem;border:1px dashed var(--ptw2-border);background:rgba(127,140,160,.06)}
+.ptw2-composition-panel .tw-portrait-slot{width:100%;height:90px;min-width:0;flex:initial}
+.ptw2-composition-panel .tw-selected-unit{width:100%;height:90px;min-width:0;flex:initial}
+.ptw2-composition-panel .tw-selected-unit .portrait-container{transform:scale(.88);transform-origin:top center}
+.ptw2-composition-panel .tw-selected-unit.tw-fleet-reinforcement{transform:none;margin:0}
+.ptw2-composition-panel .tw-selected-datacron{width:100%;height:auto;min-height:0;flex:initial;margin:0;display:flex;justify-content:center}
+.ptw2-composition-panel .tw-selected-datacron-item{width:95px;height:95px}
+.ptw2-composition-panel .ptw2-creator-hint{margin:.65rem 0;font-size:.73rem;line-height:1.4}
+.ptw2-create-action{display:block;width:100%;margin:.65rem 0 0!important;padding:.7rem 1rem!important;border-radius:9px!important;font-weight:750}
+.ptw2-create-action:disabled{opacity:.42;cursor:not-allowed}
+.ptw2-selection-workspace{min-width:0;display:grid;gap:1rem}
+.ptw2-unit-section,.ptw2-datacron-section{min-width:0;padding:1rem;border:1px solid var(--ptw2-border);border-radius:13px}
+.ptw2-picker-heading{margin-bottom:.65rem}
+.ptw2-result-count{white-space:nowrap}
+.ptw2-search-wrap{display:block;margin-bottom:.65rem}
+.ptw2-search-wrap input{width:100%;max-width:none;margin:0;padding:.7rem .8rem;border:1px solid var(--ptw2-border);border-radius:9px;background:var(--bs-body-bg,white);color:inherit;box-sizing:border-box}
+.ptw2-unit-section .tw-unit-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:.5rem;max-height:390px;padding:.2rem;border:0;border-radius:0}
+.ptw2-unit-section .tw-unit-result{width:100%;height:124px;min-width:0;border-radius:9px;background:rgba(127,140,160,.055);transition:border-color .15s,background .15s}
+.ptw2-unit-section .tw-unit-result:hover{border-color:var(--ptw2-accent);background:rgba(85,120,216,.1)}
+.ptw2-unit-section .tw-unit-result .tw-portrait-slot{height:92px}
+.ptw2-datacron-filter{display:flex;align-items:center;gap:.4rem;font-size:.7rem;white-space:nowrap}
+.ptw2-datacron-filter select{width:auto;min-width:65px;margin:0;padding:.35rem .5rem}
+.ptw2-datacron-section .tw-datacron-list{max-height:230px;border:0;padding:.2rem;gap:.55rem}
+.ptw2-datacron-section .tw-datacron-card{border:2px solid var(--ptw2-border);border-radius:9px;background:rgba(127,140,160,.045);transition:border-color .15s,background .15s}
+.ptw2-datacron-section .tw-datacron-card.selected{border-color:var(--ptw2-accent);background:rgba(85,120,216,.12)}
+.ptw2-datacron-section .tw-datacron-card:hover{border-color:var(--ptw2-accent)}
+.ptw2-composition-panel .tw-selected-unit button{top:-.25rem;right:-.25rem}
+@media(max-width:850px){.ptw2-composition-layout{grid-template-columns:1fr}.ptw2-composition-panel{position:static}.ptw2-composition-panel .tw-selected-team{flex-direction:row;align-items:flex-start;width:max-content;min-width:100%}.ptw2-composition-panel .tw-selected-units{display:flex;flex-wrap:nowrap;width:max-content;min-width:120px}.ptw2-composition-panel .tw-portrait-slot,.ptw2-composition-panel .tw-selected-unit{width:100px;height:95px;flex:0 0 100px}.ptw2-composition-panel .tw-selected-datacron{width:95px;flex:0 0 95px}}
+@media(max-width:480px){.ptw2-team-builder{padding:.65rem!important}.ptw2-composition-panel,.ptw2-unit-section,.ptw2-datacron-section{padding:.7rem}.ptw2-unit-section .tw-unit-results{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}.ptw2-unit-section .tw-unit-result{height:116px}.ptw2-picker-heading{align-items:flex-start}.ptw2-datacron-filter{font-size:.65rem}}
+
 </style>
 </head>
 <body>
@@ -1521,31 +1563,43 @@ foreach ($squad['cells'] as $unit) {
                                         <h4>Build a team</h4>
                                         <p>Select the units for the chosen zone. Fleet zones support a capital ship, line-up and reinforcements.</p>
                                     </div>
-                                    <div class="card tw-team-creator" id="create-team">
+                                    <div class="card tw-team-creator ptw2-team-builder" id="create-team">
                                         <div id="tw-team-form">
-                                            <div class="tw-unit-picker">
-                                                <div>
-                                                    <b>Selected units</b>
+                                            <div class="ptw2-composition-layout">
+                                                <aside class="ptw2-composition-panel">
+                                                    <div class="ptw2-composition-heading">
+                                                        <div><b>Team composition</b><span id="tw-selected-count">0 / 5 units</span></div>
+                                                        <span class="ptw2-live-indicator">LIVE PREVIEW</span>
+                                                    </div>
                                                     <div class="tw-team-slider">
                                                         <div id="tw-selected-team" class="tw-selected-team">
                                                             <div id="tw-selected-units" class="tw-selected-units"></div>
                                                             <div id="tw-selected-datacron" class="tw-selected-datacron"></div>
-                                                            <button type="button" id="tw-create-team" class="tw-add-team">Add team to plan</button>
                                                         </div>
                                                     </div>
-                                                </div>
-                                                <div>
-                                                    <label for="tw-unit-search"><b>Find a character or ship</b></label>
-                                                    <input type="search" id="tw-unit-search" class="tw-unit-search" placeholder="Search your roster..." autocomplete="off">
-                                                    <div id="tw-unit-results" class="tw-unit-results"></div>
-                                                </div>
-                                            </div>
+                                                    <div id="tw-creator-limit" class="ptw2-creator-hint"></div>
+                                                    <button type="button" id="tw-create-team" class="tw-add-team ptw2-create-action" disabled>Add team to B1</button>
+                                                </aside>
 
-                                            <div id="tw-datacron-selector">
-                                                <div class="ptw2-subheading"><b>Datacron</b><span>Optional · unavailable for fleet teams</span></div>
-                                                <label for="tw-datacron-set"><b>Filter by set</b></label>
-                                                <select id="tw-datacron-set">
-                                                    <option value="">All sets</option>
+                                                <div class="ptw2-selection-workspace">
+                                                    <section class="ptw2-unit-section">
+                                                        <div class="ptw2-picker-heading">
+                                                            <div><b>Choose units</b><span>Search your roster and select the members of this team.</span></div>
+                                                            <span id="tw-unit-result-count" class="ptw2-result-count"></span>
+                                                        </div>
+                                                        <label class="ptw2-search-wrap" for="tw-unit-search">
+                                                            <icon-placeholder></icon-placeholder>
+                                                            <input type="search" id="tw-unit-search" class="tw-unit-search" placeholder="Search characters or ships…" autocomplete="off">
+                                                        </label>
+                                                        <div id="tw-unit-results" class="tw-unit-results"></div>
+                                                    </section>
+
+                                                    <section id="tw-datacron-selector" class="ptw2-datacron-section">
+                                                        <div class="ptw2-picker-heading">
+                                                            <div><b>Choose a datacron</b><span>Optional · one datacron per squad</span></div>
+                                                            <label class="ptw2-datacron-filter" for="tw-datacron-set">Set
+                                                                <select id="tw-datacron-set">
+                                                                    <option value="">All</option>
 <?php
 $player_datacron_sets = [];
 foreach ($player_datacrons as $datacron) {
@@ -1554,22 +1608,25 @@ foreach ($player_datacrons as $datacron) {
 ksort($player_datacron_sets, SORT_NUMERIC);
 foreach (array_keys($player_datacron_sets) as $set_id):
 ?>
-                                                    <option value="<?php echo htmlspecialchars($set_id, ENT_QUOTES, 'UTF-8'); ?>">Set <?php echo htmlspecialchars($set_id, ENT_QUOTES, 'UTF-8'); ?></option>
+                                                                    <option value="<?php echo htmlspecialchars($set_id, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($set_id, ENT_QUOTES, 'UTF-8'); ?></option>
 <?php endforeach; ?>
-                                                </select>
-                                                <div id="tw-datacron-list" class="tw-datacron-list">
+                                                                </select>
+                                                            </label>
+                                                        </div>
+                                                        <div id="tw-datacron-list" class="tw-datacron-list">
 <?php foreach ($player_datacrons as $datacron): ?>
-                                                    <button type="button" class="tw-datacron-card"
-                                                        data-set-id="<?php echo htmlspecialchars((string) $datacron['setId'], ENT_QUOTES, 'UTF-8'); ?>"
-                                                        data-datacron-id="<?php echo htmlspecialchars((string) $datacron['id'], ENT_QUOTES, 'UTF-8'); ?>"
-                                                        title="Set <?php echo htmlspecialchars((string) $datacron['setId'], ENT_QUOTES, 'UTF-8'); ?>">
-                                                        <?php echo $player_datacron_html[(string) $datacron['id']] ?? ''; ?>
-                                                    </button>
+                                                            <button type="button" class="tw-datacron-card"
+                                                                data-set-id="<?php echo htmlspecialchars((string) $datacron['setId'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                                data-datacron-id="<?php echo htmlspecialchars((string) $datacron['id'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                                title="Set <?php echo htmlspecialchars((string) $datacron['setId'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                                <?php echo $player_datacron_html[(string) $datacron['id']] ?? ''; ?>
+                                                            </button>
 <?php endforeach; ?>
+                                                        </div>
+                                                        <input type="hidden" id="tw-datacron-id" value="">
+                                                    </section>
                                                 </div>
-                                                <input type="hidden" id="tw-datacron-id" value="">
                                             </div>
-                                            <div id="tw-creator-limit" class="ptw2-creator-hint"></div>
                                         </div>
                                     </div>
                                 </section>
