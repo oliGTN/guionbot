@@ -550,7 +550,8 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
                             <?php endif; ?>
                         </div>
                         <div class="tw-import-actions">
-                            <button type="button" class="tw-add-team tw-import-add" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <span class="tw-import-target-zone">B1</span></button>
+                            <button type="button" class="tw-add-team tw-import-add tw-import-add-selected" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <span class="tw-import-target-zone">B1</span></button>
+                            <button type="button" class="tw-add-team tw-import-add tw-import-add-previous" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <?php echo htmlspecialchars($importZone, ENT_QUOTES, 'UTF-8'); ?></button>
                             <button type="button" class="tw-add-team tw-import-edit" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Edit</button>
                         </div>
                     </div>
@@ -1721,7 +1722,7 @@ if (zoneSelect) {
                 if (imported.datacronId && !twPlayerDatacronIds.has(String(imported.datacronId))) {
                     imported.datacronId = '';
                     imported.datacronHtml = '';
-                    addButton.dataset.team = JSON.stringify(imported);
+                    addButtons.forEach((button) => { button.dataset.team = JSON.stringify(imported); });
                     const staleDatacron = teamRow.querySelector('.tw-import-datacron');
                     if (staleDatacron) staleDatacron.remove();
                 }
@@ -1771,10 +1772,12 @@ if (zoneSelect) {
                             ? 'Cannot add this team because none of its characters are available.'
                             : ''));
                 const editButton = teamRow.querySelector('.tw-import-edit');
-                if (addButton) {
-                    addButton.disabled = addDisabled;
-                    addButton.title = addTitle;
-                }
+                addButtons.forEach((button) => {
+                    button.disabled = addDisabled;
+                    button.title = button.classList.contains('tw-import-add-previous')
+                        ? (addTitle || 'Add this team to the same zone used in the previous TW (' + imported.zone + ').')
+                        : (addTitle || 'Add this team to the currently selected planning zone.');
+                });
                 if (editButton) {
                     editButton.disabled = false;
                     editButton.title = 'Open this historical team in the creator; unavailable units will be omitted.';
@@ -2327,7 +2330,9 @@ if (zoneSelect) {
             if (!Array.isArray(imported.units) || imported.units.length === 0) return;
 
             const isEdit = button.classList.contains('tw-import-edit');
-            const targetZone = zoneSelect.value;
+            const targetZone = button.classList.contains('tw-import-add-previous')
+                ? imported.zone
+                : zoneSelect.value;
             const unavailableIds = new Set();
             proposedTeams.forEach((team) => (team.units || []).forEach((unitId) => unavailableIds.add(unitId)));
             const missingIds = imported.units.filter((unitId) =>
@@ -2363,7 +2368,8 @@ if (zoneSelect) {
                 return;
             }
 
-            // Add imports the team directly into the selected planning zone.
+            // Add imports the team directly into either the selected zone
+            // or the zone where it was deployed in the previous TW.
             if (missingIds.length > 0 || conflictingIds.length > 0) {
                 if (availableIds.length === 0) return;
                 selectedUnits = availableIds;
