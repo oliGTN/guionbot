@@ -6753,8 +6753,40 @@ class ServerCog(commands.Cog, name="Commandes liées au serveur discord et à so
             guild_id = bot_infos["guild_id"]
             connected_allyCode = bot_infos["allyCode"]
 
-            # Launch the actual command
-            ec, et, ret_data = await connect_rpc.get_guildLog_messages(guild_id, False, 1, allyCode=connected_allyCode)
+            # Fetch guild and event data through the native protobuf RPC
+            # transport. get_guildLog_messages currently retains its legacy
+            # dictionary adapter for rendering the historical log messages.
+            golog.log(
+                "INFO",
+                "GO_LOGS_RPC_START guild=%s allyCode=%s guild_format=protobuf event_format=protobuf"
+                % (guild_id, connected_allyCode),
+                identifier=guild_id
+            )
+            ec, et, ret_data = await connect_rpc.get_guildLog_messages(
+                guild_id,
+                False,
+                1,
+                allyCode=connected_allyCode,
+                guild_output_format="protobuf",
+                event_output_format="protobuf"
+            )
+            if ec == 0 and ret_data is not None:
+                golog.log(
+                    "INFO",
+                    "GO_LOGS_RESULT chat=%s tw=%s tb=%s"
+                    % (
+                        len(ret_data["CHAT"][1]),
+                        len(ret_data["TW"][1]),
+                        len(ret_data["TB"][1])
+                    ),
+                    identifier=guild_id
+                )
+            else:
+                golog.log(
+                    "WAR",
+                    "GO_LOGS_RPC_ERROR code=%s error=%s" % (ec, et),
+                    identifier=guild_id
+                )
             if ec != 0:
                 await ctx.send(et)
                 await ctx.message.add_reaction(emojis.redcross)
