@@ -2007,26 +2007,52 @@ async def get_guildLog_messages(
             return 1, err_txt, None
 
     if not onlyLatest:
-        # CHAT history is retained in per-day JSON files. Read every guild
-        # chat file, not only files touched by this incremental RPC response.
+        # CHAT history is stored in daily files whose suffix is the UTC
+        # day-start timestamp in milliseconds. Read newest days first and stop
+        # as soon as 100 historical events have been collected.
         def read_chat_history_files():
-            merged = {}
+            selected = []
             events_dir = "EVENTS"
             if not os.path.isdir(events_dir):
-                return merged
+                return {}
+
             prefix = guild_id + "_GUILD_CHAT:"
             suffix = "_events.json"
+            filenames = []
             for filename in os.listdir(events_dir):
                 if not filename.startswith(prefix) or not filename.endswith(suffix):
                     continue
+                day_token = filename[len(prefix):-len(suffix)]
+                try:
+                    day_ts = int(day_token)
+                except (TypeError, ValueError):
+                    continue
+                filenames.append((day_ts, filename))
+
+            for _, filename in sorted(filenames, reverse=True):
                 try:
                     with open(os.path.join(events_dir, filename), "r") as event_file:
                         file_events = json_load(event_file)
-                    if isinstance(file_events, dict):
-                        merged.update(file_events)
+                    if not isinstance(file_events, dict):
+                        continue
+                    selected.extend(
+                        (int(event.get("timestamp", 0)), event_id, event)
+                        for event_id, event in file_events.items()
+                        if isinstance(event, dict)
+                    )
+                    selected.sort(key=lambda item: item[0], reverse=True)
+                    if len(selected) > 100:
+                        selected = selected[:100]
+                    if len(selected) >= 100:
+                        break
                 except Exception as error:
-                    golog.log("WAR", "GO_LOGS_CHAT_FILE_ERROR file=%s error=%s" % (filename, error), identifier=guild_id)
-            return merged
+                    golog.log(
+                        "WAR",
+                        "GO_LOGS_CHAT_FILE_ERROR file=%s error=%s" % (filename, error),
+                        identifier=guild_id
+                    )
+
+            return {event_id: event for _, event_id, event in selected}
 
         chat_history = await asyncio.to_thread(read_chat_history_files)
         for event_group_id, events in dict_events.items():
@@ -2035,6 +2061,16 @@ async def get_guildLog_messages(
         for event_group_id in list(dict_events):
             if event_group_id.startswith("GUILD_CHAT"):
                 del dict_events[event_group_id]
+
+        # RPC CHAT events are live candidates too. Keep only the newest 100
+        # across the file history and the current RPC response.
+        chat_history = dict(
+            sorted(
+                chat_history.items(),
+                key=lambda item: int(item[1].get("timestamp", 0)),
+                reverse=True
+            )[:100]
+        )
         if chat_history:
             dict_events["GUILD_CHAT:HISTORY"] = chat_history
 
@@ -2069,9 +2105,35 @@ async def get_guildLog_messages(
     golog.log("INFO", len(list_chat_events), identifier=guild_id)
     golog.log("INFO", len(list_tw_logs), identifier=guild_id)
     golog.log("INFO", len(list_tb_logs), identifier=guild_id)
-    list_all_logs = list_chat_events+list_tw_logs+list_tb_logs
-    if len(list_all_logs)>0:
-        list_all_logs = sorted(list_all_logs, key=lambda x:x[0])
+    list_all_logs = list_chat_events + list_tw_logs + list_tb_logs
+    if len(list_all_logs) > 0:
+        # Apply the global limit after combining live RPC, CHAT files and SQL.
+        # Deduplicate across sources, select the newest 100, then restore
+        # chronological order for display.
+        list_all_logs = list({
+            (int(item[0]), item[1]): item for item in list_all_logs
+        }.values())
+        list_all_logs = sorted(
+            list_all_logs,
+            key=lambda item: int(item[0]),
+            reverse=True
+        )[:100]
+        list_all_logs.sort(key=lambda item: int(item[0]))
+
+        # Keep each category aligned with the same global 100-event selection.
+        selected_keys = {(int(item[0]), item[1]) for item in list_all_logs}
+        list_chat_events = [
+            item for item in list_chat_events
+            if (int(item[0]), item[1]) in selected_keys
+        ]
+        list_tw_logs = [
+            item for item in list_tw_logs
+            if (int(item[0]), item[1]) in selected_keys
+        ]
+        list_tb_logs = [
+            item for item in list_tb_logs
+            if (int(item[0]), item[1]) in selected_keys
+        ]
 
         max_ts = list_all_logs[-1][0]
 
