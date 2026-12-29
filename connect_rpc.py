@@ -1830,7 +1830,7 @@ async def get_actual_tb_platoons_from_dict(dict_guild):
                    "open_territories": list_open_territories}
 
 ##################################################
-async def get_logs_from_database(guild_id):
+async def get_logs_from_database(guild_id, text_filter=""):
     """
     Load historical TW and TB log events from their normalized SQL tables.
 
@@ -1842,6 +1842,31 @@ async def get_logs_from_database(guild_id):
     dict_units = godata.get("unitsList_dict.json")
     dict_tw = godata.dict_tw
     dict_tb = godata.get("tb_definition.json")
+
+    # Apply the text predicate in SQL, before ORDER BY/LIMIT. Include the
+    # stored identifiers and player names used by the TW/TB formatter.
+    tw_params = [guild_id]
+    tb_params = [guild_id]
+    tw_filter_sql = ""
+    tb_filter_sql = ""
+    if text_filter:
+        pattern = "%" + text_filter.lower() + "%"
+        tw_filter_sql = """
+          AND LOWER(CONCAT_WS(' ',
+              e.event_type, e.zone_id, e.author_id, author.name,
+              e.squad_player_id, opponent.name, e.squad_leader,
+              e.squad_size, e.squad_dead, e.squad_tm,
+              e.scoreDelta, e.scoreTotal
+          )) LIKE %s
+        """
+        tb_filter_sql = """
+          AND LOWER(CONCAT_WS(' ',
+              e.event_type, e.zone_id, e.author_id, p.name,
+              e.param0, e.param2, e.param3
+          )) LIKE %s
+        """
+        tw_params.append(pattern)
+        tb_params.append(pattern)
 
     tw_query = """
         SELECT UNIX_TIMESTAMP(e.timestamp) * 1000,
@@ -1856,6 +1881,7 @@ async def get_logs_from_database(guild_id):
         LEFT JOIN players AS author ON author.playerId=e.author_id
         LEFT JOIN players AS opponent ON opponent.playerId=e.squad_player_id
         WHERE h.guild_id=%s
+    """ + tw_filter_sql + """
         ORDER BY e.timestamp DESC, e.id DESC
         LIMIT 100
     """
@@ -1868,13 +1894,14 @@ async def get_logs_from_database(guild_id):
         INNER JOIN tb_history AS h ON h.id=e.tb_id
         LEFT JOIN players AS p ON p.playerId=e.author_id
         WHERE h.guild_id=%s
+    """ + tb_filter_sql + """
         ORDER BY e.timestamp DESC, e.id DESC
         LIMIT 100
     """
 
     tw_rows, tb_rows = await asyncio.gather(
-        connect_mysql.get_table_async(tw_query, (guild_id,)),
-        connect_mysql.get_table_async(tb_query, (guild_id,))
+        connect_mysql.get_table_async(tw_query, tuple(tw_params)),
+        connect_mysql.get_table_async(tb_query, tuple(tb_params))
     )
 
     list_tw_logs = []
@@ -1926,7 +1953,8 @@ async def get_logs_from_database(guild_id):
 
 async def get_guildLog_messages(
         guild_id, onlyLatest, force_update, allyCode=None, dict_guild=None,
-        dict_events=None, guild_output_format="json", event_output_format="json"):
+        dict_events=None, guild_output_format="json", event_output_format="json",
+        text_filter=""):
 
     calling_func = inspect.stack()[1][3]
     golog.log(
@@ -2039,6 +2067,10 @@ async def get_guildLog_messages(
                         (int(event.get("timestamp", 0)), event_id, event)
                         for event_id, event in file_events.items()
                         if isinstance(event, dict)
+                        and (
+                            not text_filter
+                            or text_filter.lower() in json.dumps(event, ensure_ascii=False).lower()
+                        )
                     )
                     selected.sort(key=lambda item: item[0], reverse=True)
                     if len(selected) > 100:
@@ -2086,7 +2118,7 @@ async def get_guildLog_messages(
 
         # TW/TB history is read from the normalized SQL event tables. This is
         # independent of active event status and of channels currently in guild data.
-        db_tw_logs, db_tb_logs = await get_logs_from_database(guild_id)
+        db_tw_logs, db_tb_logs = await get_logs_from_database(guild_id, text_filter)
         list_tw_logs.extend(db_tw_logs)
         list_tb_logs.extend(db_tb_logs)
 
@@ -2095,6 +2127,15 @@ async def get_guildLog_messages(
         list_tw_logs = list({(item[0], item[1]): item for item in list_tw_logs}.values())
         list_tb_logs = list({(item[0], item[1]): item for item in list_tb_logs}.values())
         list_chat_events = list({(item[0], item[1]): item for item in list_chat_events}.values())
+
+        # Final exact-text check against the rendered log line. Source-side
+        # predicates above ensure each source can retrieve its newest 100
+        # candidates matching the searchable stored fields.
+        if text_filter:
+            needle = text_filter.lower()
+            list_chat_events = [item for item in list_chat_events if needle in item[1].lower()]
+            list_tw_logs = [item for item in list_tw_logs if needle in item[1].lower()]
+            list_tb_logs = [item for item in list_tb_logs if needle in item[1].lower()]
     else:
         # Preserve the incremental Discord-log workflow used by background
         # TW/TB notifications. Historical file/SQL loading is for go.logs.
