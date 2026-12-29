@@ -2006,58 +2006,60 @@ async def get_guildLog_messages(
             golog.log("ERR", err_txt)
             return 1, err_txt, None
 
-    # CHAT history is retained in per-day JSON files. Read every guild
-    # chat file, not only files touched by this incremental RPC response.
-    def read_chat_history_files():
-        merged = {}
-        events_dir = "EVENTS"
-        if not os.path.isdir(events_dir):
+    if not onlyLatest:
+        # CHAT history is retained in per-day JSON files. Read every guild
+        # chat file, not only files touched by this incremental RPC response.
+        def read_chat_history_files():
+            merged = {}
+            events_dir = "EVENTS"
+            if not os.path.isdir(events_dir):
+                return merged
+            prefix = guild_id + "_GUILD_CHAT:"
+            suffix = "_events.json"
+            for filename in os.listdir(events_dir):
+                if not filename.startswith(prefix) or not filename.endswith(suffix):
+                    continue
+                try:
+                    with open(os.path.join(events_dir, filename), "r") as event_file:
+                        file_events = json_load(event_file)
+                    if isinstance(file_events, dict):
+                        merged.update(file_events)
+                except Exception as error:
+                    golog.log("WAR", "GO_LOGS_CHAT_FILE_ERROR file=%s error=%s" % (filename, error), identifier=guild_id)
             return merged
-        prefix = guild_id + "_GUILD_CHAT:"
-        suffix = "_events.json"
-        for filename in os.listdir(events_dir):
-            if not filename.startswith(prefix) or not filename.endswith(suffix):
-                continue
-            try:
-                with open(os.path.join(events_dir, filename), "r") as event_file:
-                    file_events = json_load(event_file)
-                if isinstance(file_events, dict):
-                    merged.update(file_events)
-            except Exception as error:
-                golog.log("WAR", "GO_LOGS_CHAT_FILE_ERROR file=%s error=%s" % (filename, error), identifier=guild_id)
-        return merged
 
-    chat_history = await asyncio.to_thread(read_chat_history_files)
-    for event_group_id, events in dict_events.items():
-        if event_group_id.startswith("GUILD_CHAT"):
-            chat_history.update(events)
-    for event_group_id in list(dict_events):
-        if event_group_id.startswith("GUILD_CHAT"):
-            del dict_events[event_group_id]
-    if chat_history:
-        dict_events["GUILD_CHAT:HISTORY"] = chat_history
+        chat_history = await asyncio.to_thread(read_chat_history_files)
+        for event_group_id, events in dict_events.items():
+            if event_group_id.startswith("GUILD_CHAT"):
+                chat_history.update(events)
+        for event_group_id in list(dict_events):
+            if event_group_id.startswith("GUILD_CHAT"):
+                del dict_events[event_group_id]
+        if chat_history:
+            dict_events["GUILD_CHAT:HISTORY"] = chat_history
 
-    event_group_count = len(dict_events)
-    event_count = sum(len(events) for events in dict_events.values())
-    golog.log(
-        "INFO",
-        "GO_LOGS_EVENT_STORE groups=%s events=%s chatLatest_ts=%s"
-        % (event_group_count, event_count, chatLatest_ts),
-        identifier=guild_id
-    )
-    list_chat_events, list_tw_logs, list_tb_logs = await get_logs_from_events(dict_events, guild_id, chatLatest_ts)
+        event_group_count = len(dict_events)
+        event_count = sum(len(events) for events in dict_events.values())
+        golog.log(
+            "INFO",
+            "GO_LOGS_EVENT_STORE groups=%s events=%s chatLatest_ts=%s"
+            % (event_group_count, event_count, chatLatest_ts),
+            identifier=guild_id
+        )
+        list_chat_events, list_tw_logs, list_tb_logs = await get_logs_from_events(dict_events, guild_id, chatLatest_ts)
 
-    # TW/TB history is read from the normalized SQL event tables. This is
-    # independent of active event status and of channels currently in guild data.
-    db_tw_logs, db_tb_logs = await get_logs_from_database(guild_id)
-    list_tw_logs.extend(db_tw_logs)
-    list_tb_logs.extend(db_tb_logs)
+        # TW/TB history is read from the normalized SQL event tables. This is
+        # independent of active event status and of channels currently in guild data.
+        db_tw_logs, db_tb_logs = await get_logs_from_database(guild_id)
+        list_tw_logs.extend(db_tw_logs)
+        list_tb_logs.extend(db_tb_logs)
 
-    # Live RPC events may already have been persisted to SQL. Deduplicate the
-    # combined live + historical results before the command applies its 100 cap.
-    list_tw_logs = list({(item[0], item[1]): item for item in list_tw_logs}.values())
-    list_tb_logs = list({(item[0], item[1]): item for item in list_tb_logs}.values())
-    list_chat_events = list({(item[0], item[1]): item for item in list_chat_events}.values())
+        # Live RPC events may already have been persisted to SQL. Deduplicate the
+        # combined live + historical results before the command applies its 100 cap.
+        list_tw_logs = list({(item[0], item[1]): item for item in list_tw_logs}.values())
+        list_tb_logs = list({(item[0], item[1]): item for item in list_tb_logs}.values())
+        list_chat_events = list({(item[0], item[1]): item for item in list_chat_events}.values())
+
 
     golog.log("INFO", len(list_chat_events), identifier=guild_id)
     golog.log("INFO", len(list_tw_logs), identifier=guild_id)
