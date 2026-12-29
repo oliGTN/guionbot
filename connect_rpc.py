@@ -1883,6 +1883,35 @@ async def get_logs_from_database(guild_id, text_filter=""):
         if tb_types:
             tb_type_sql = " OR e.event_type IN (" + ",".join(["%s"] * len(tb_types)) + ")"
             tb_params.extend(tb_types)
+
+        # The rendered output uses display names rather than stored IDs for
+        # zones and TW squad leaders. Include matching IDs in the SQL source
+        # predicate so searching by a displayed name still retrieves 100 rows.
+        matching_tw_zones = [
+            zone_id for zone_id, zone_name in dict_tw.items()
+            if text_filter.lower() in str(zone_name).lower()
+        ]
+        matching_tb_zones = [
+            zone_id for zone_id, zone_data in dict_tb.items()
+            if text_filter.lower() in str(zone_data.get("name", "")).lower()
+        ]
+        matching_leaders = [
+            unit_id for unit_id, unit_data in dict_units.items()
+            if text_filter.lower() in str(unit_data.get("name", "")).lower()
+        ]
+        if matching_tw_zones:
+            tw_filter_sql_extra = " OR e.zone_id IN (" + ",".join(["%s"] * len(matching_tw_zones)) + ")"
+            tw_params.extend(matching_tw_zones)
+        else:
+            tw_filter_sql_extra = ""
+        if matching_leaders:
+            tw_filter_sql_extra += " OR e.squad_leader IN (" + ",".join(["%s"] * len(matching_leaders)) + ")"
+            tw_params.extend(matching_leaders)
+        if matching_tb_zones:
+            tb_filter_sql_extra = " OR e.zone_id IN (" + ",".join(["%s"] * len(matching_tb_zones)) + ")"
+            tb_params.extend(matching_tb_zones)
+        else:
+            tb_filter_sql_extra = ""
         tw_filter_sql = """
           AND (
             LOWER(CONCAT_WS(' ',
@@ -1891,14 +1920,14 @@ async def get_logs_from_database(guild_id, text_filter=""):
                 e.squad_size, e.squad_dead, e.squad_tm,
                 e.scoreDelta, e.scoreTotal
             )) LIKE %s
-        """ + tw_type_sql + ")"
+        """ + tw_type_sql + tw_filter_sql_extra + ")"
         tb_filter_sql = """
           AND (
             LOWER(CONCAT_WS(' ',
                 e.event_type, e.zone_id, e.author_id, p.name,
                 e.param0, e.param2, e.param3
             )) LIKE %s
-        """ + tb_type_sql + ")"
+        """ + tb_type_sql + tb_filter_sql_extra + ")"
         tw_params.insert(1, pattern)
         tb_params.insert(1, pattern)
 
@@ -2113,7 +2142,7 @@ async def get_guildLog_messages(
                             raw_event = json.dumps(event, ensure_ascii=False).lower()
                             matches_raw = text_filter.lower() in raw_event
                             matches_template = any(
-                                activity_key.lower() in raw_event
+                                ('"key": "' + activity_key.lower() + '"') in raw_event
                                 for activity_key in matching_activity_keys
                             )
                             if not (matches_raw or matches_template):
