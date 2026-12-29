@@ -2139,7 +2139,7 @@ async def get_guildLog_messages(
                         if not isinstance(event, dict):
                             continue
                         if text_filter:
-                            raw_event = json.dumps(event, ensure_ascii=False).lower()
+                            raw_event = json_dumps(event, ensure_ascii=False).lower()
                             matches_raw = text_filter.lower() in raw_event
                             matches_template = any(
                                 ('"key": "' + activity_key.lower() + '"') in raw_event
