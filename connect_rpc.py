@@ -2059,7 +2059,12 @@ async def get_guildLog_messages(
         list_tw_logs = list({(item[0], item[1]): item for item in list_tw_logs}.values())
         list_tb_logs = list({(item[0], item[1]): item for item in list_tb_logs}.values())
         list_chat_events = list({(item[0], item[1]): item for item in list_chat_events}.values())
-
+    else:
+        # Preserve the incremental Discord-log workflow used by background
+        # TW/TB notifications. Historical file/SQL loading is for go.logs.
+        list_chat_events, list_tw_logs, list_tb_logs = await get_logs_from_events(
+            dict_events, guild_id, chatLatest_ts
+        )
 
     golog.log("INFO", len(list_chat_events), identifier=guild_id)
     golog.log("INFO", len(list_tw_logs), identifier=guild_id)
