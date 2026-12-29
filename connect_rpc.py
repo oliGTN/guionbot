@@ -452,7 +452,7 @@ async def send_ea_otc(txt_allyCode, otc):
 async def get_guild_data_from_ac(
         txt_allyCode, use_cache_data, retryAuth=1,
         category="FULL", persist=True,
-        output_format="json", return_proto=False):
+        output_format="json", return_proto=False, return_dict=True):
     # RPC REQUEST for guild
     url = "http://localhost:8000/guild"
     params = {"allyCode": txt_allyCode, "use_cache_data":use_cache_data,
@@ -513,9 +513,10 @@ async def get_guild_data_from_ac(
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer", None
 
     if guild_proto is not None:
-        dict_guild = MessageToDict(
-            guild_proto,
-            preserving_proto_field_name=True
+        # Native protobuf callers can skip the compatibility dictionary entirely.
+        dict_guild = (
+            MessageToDict(guild_proto, preserving_proto_field_name=True)
+            if return_dict else None
         )
     else:
         if isinstance(guild_json, dict) and "err_code" in guild_json:
@@ -4661,7 +4662,7 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
         ),
         get_guild_data_from_ac(
             txt_allyCode, False, category="TW_COMMAND", persist=False,
-            output_format="protobuf"
+            output_format="protobuf", return_proto=True, return_dict=False
         )
     )
 
@@ -4670,37 +4671,46 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
     if player_err_code != 0:
         golog.log("ERR", player_err_txt)
         return (1, "Erreur en se connectant au compte " + txt_allyCode, 0, None)
-    dict_player = MessageToDict(player_proto)
 
-    guild_err_code, guild_err_txt, dict_guild = guild_result
+    guild_err_code, guild_err_txt, _unused_guild_dict, guild_proto = guild_result
     golog.log("INFO", "stage=guild_data_complete seconds=%.3f total_seconds=%.3f" % (time.perf_counter() - guild_start, time.perf_counter() - timing_start))
     if guild_err_code != 0:
         golog.log("ERR", guild_err_txt)
         return (1, "Erreur en récupérant les infos guilde de " + txt_allyCode, 0, None)
+    if guild_proto is None:
+        golog.log("ERR", "TW_COMMAND guild RPC did not return a protobuf payload")
+        return (1, "Erreur en récupérant les infos guilde de " + txt_allyCode, 0, None)
 
-    player_name = dict_player["name"]
+    # Keep both RPC payloads typed throughout the deployment preflight.
+    player_name = player_proto.name
 
-    dict_roster = {}
-    for unit in dict_player["rosterUnit"]:
-        defId = unit["definitionId"].split(":")[0]
-        dict_roster[defId] = unit
-    if not dict_guild.get("territoryWarStatus"):
+    roster_by_def_id = {}
+    for unit in player_proto.rosterUnit:
+        def_id = unit.definitionId.split(":")[0]
+        roster_by_def_id[def_id] = unit
+
+    if not guild_proto.territoryWarStatus:
         return (1, "Pas de GT en cours", 0, None)
 
-    tw = dict_guild["territoryWarStatus"][0]
-    tw_id = tw["instanceId"]
-    if "playerStatus" not in tw:
+    tw = guild_proto.territoryWarStatus[0]
+    tw_id = tw.instanceId
+    if not tw.HasField("playerStatus"):
         return (1, "ERR: " + player_name + " n'a pas rejoint la GT", 0, None)
 
-    dict_zone_states = {}
-    for zone in tw.get("homeGuild", {}).get("conflictStatus", []):
-        zone_status = zone.get("zoneStatus", {})
-        if "commandState" in zone_status:
-            dict_zone_states[zone_status["zoneId"]] = zone_status["commandState"]
+    zone_command_states = {}
+    if tw.HasField("homeGuild"):
+        for zone in tw.homeGuild.conflictStatus:
+            if not zone.HasField("zoneStatus"):
+                continue
+            zone_status = zone.zoneStatus
+            if zone_status.HasField("commandState"):
+                zone_command_states[zone_status.zoneId] = (
+                    Rpc.TerritoryZoneCommandState.Name(zone_status.commandState)
+                )
 
     used_unit_ids = {
-        unit["unitId"] for unit in tw.get("playerStatus", {}).get("unitStatus", [])
-        if "unitId" in unit
+        unit.unitId for unit in tw.playerStatus.unitStatus
+        if unit.HasField("unitId")
     }
     prepared_teams = []
     batch_unit_ids = set()
@@ -4722,15 +4732,15 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
         list_unit_ids = []
         team_combatType = None
         for defId in team_def_ids:
-            if defId not in dict_roster or defId not in dict_unitsList:
+            if defId not in roster_by_def_id or defId not in dict_unitsList:
                 return (1, "ERR: unité inconnue ou absente du roster: " + str(defId), 0, None)
-            roster_unit = dict_roster[defId]
-            unit_id = roster_unit["id"]
+            roster_unit = roster_by_def_id[defId]
+            unit_id = roster_unit.id
             if unit_id in used_unit_ids or unit_id in batch_unit_ids:
                 return (1, "ERR: " + player_name + " a déjà déployé ou sélectionné " + defId, 0, None)
             list_unit_ids.append(defId + ":" + str(unit_id) + ":" +
-                                 str(roster_unit["currentLevel"]) + ":" +
-                                 str(roster_unit["currentTier"]))
+                                 str(roster_unit.currentLevel) + ":" +
+                                 str(roster_unit.currentTier))
             batch_unit_ids.add(unit_id)
 
             unit_combatType = dict_unitsList[defId]["combatType"]
@@ -4768,7 +4778,7 @@ async def deploy_tw(guild_id, txt_allyCode, teams, progress_callback=None,
             "allyCode": txt_allyCode,
             "tw_id": tw_id,
             "zone_id": team_zone_id,
-            "cmd_state": dict_zone_states.get(team_zone_id),
+            "cmd_state": zone_command_states.get(team_zone_id),
             "list_units": team["list_unit_ids"],
             "fleet_mode": team["team_combatType"] == 2,
         }
