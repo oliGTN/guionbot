@@ -1830,6 +1830,100 @@ async def get_actual_tb_platoons_from_dict(dict_guild):
                    "open_territories": list_open_territories}
 
 ##################################################
+async def get_logs_from_database(guild_id):
+    """
+    Load historical TW and TB log events from their normalized SQL tables.
+
+    The event collector stores TW/TB activity in these tables, so historical
+    log display does not depend on the currently active game status or RPC
+    channel availability. Only the latest 100 rows per event family are
+    needed because go.logs displays at most 100 combined entries.
+    """
+    dict_units = godata.get("unitsList_dict.json")
+    dict_tw = godata.dict_tw
+    dict_tb = godata.get("tb_definition.json")
+
+    tw_query = """
+        SELECT UNIX_TIMESTAMP(e.timestamp) * 1000,
+               e.event_type, e.zone_id, e.author_id,
+               COALESCE(author.name, e.author_id),
+               e.squad_id, e.squad_player_id,
+               COALESCE(opponent.name, e.squad_player_id),
+               e.squad_leader, e.squad_size, e.squad_dead,
+               e.squad_tm, e.scoreDelta, e.scoreTotal
+        FROM tw_events AS e
+        INNER JOIN tw_history AS h ON h.id=e.tw_id
+        LEFT JOIN players AS author ON author.playerId=e.author_id
+        LEFT JOIN players AS opponent ON opponent.playerId=e.squad_player_id
+        WHERE h.guild_id=%s
+        ORDER BY e.timestamp DESC, e.id DESC
+        LIMIT 100
+    """
+    tb_query = """
+        SELECT UNIX_TIMESTAMP(e.timestamp) * 1000,
+               e.event_type, e.zone_id, e.author_id,
+               COALESCE(p.name, e.author_id),
+               e.param0, e.param2, e.param3
+        FROM tb_events AS e
+        INNER JOIN tb_history AS h ON h.id=e.tb_id
+        LEFT JOIN players AS p ON p.playerId=e.author_id
+        WHERE h.guild_id=%s
+        ORDER BY e.timestamp DESC, e.id DESC
+        LIMIT 100
+    """
+
+    tw_rows, tb_rows = await asyncio.gather(
+        connect_mysql.get_table_async(tw_query, (guild_id,)),
+        connect_mysql.get_table_async(tb_query, (guild_id,))
+    )
+
+    list_tw_logs = []
+    for row in tw_rows or []:
+        (event_ts, event_type, zone_id, author_id, author,
+         squad_id, squad_player_id, opponent, leader_id, squad_size,
+         squad_dead, squad_tm, score_delta, score_total) = row
+        zone_name = dict_tw.get(zone_id, zone_id)
+        leader = dict_units.get(str(leader_id).split(":")[0], {}).get("name", leader_id)
+        if event_type == "DEPLOY":
+            activity_txt = "DEFENSE@" + zone_name + ": " + str(author) + " a posé une team " + str(leader)
+        elif event_type == "SQUADAVAILABLE":
+            activity_txt = "DEFAITE@" + zone_name + " : " + str(author) + " a perdu contre " + str(leader) + "@" + str(opponent)
+            activity_txt += " (" + str(squad_dead or 0) + " morts)"
+            if squad_dead == 0 and squad_tm:
+                activity_txt = "💥" + activity_txt + " >>> TM !!!"
+            else:
+                activity_txt = "❌" + activity_txt
+        elif event_type == "SQUADDEFEATED":
+            activity_txt = "✅VICTOIRE@" + zone_name + ": " + str(author) + " a gagné contre " + str(leader) + "@" + str(opponent)
+        elif event_type == "SQUADLOCKED":
+            activity_txt = "👉DEBUT@" + zone_name + "   : " + str(author) + " commence un combat contre " + str(leader) + "@" + str(opponent)
+        elif event_type == "SCORE":
+            activity_txt = "Score en " + zone_name + " : " + str(score_total) + " (+" + str(score_delta or 0) + ")"
+            if int(score_delta or 0) > 100:
+                activity_txt += " > zone terminée 👍"
+        else:
+            continue
+        list_tw_logs.append([int(event_ts), activity_txt])
+
+    list_tb_logs = []
+    for row in tb_rows or []:
+        event_ts, event_type, zone_id, author_id, author, param0, param2, param3 = row
+        zone_name = dict_tb.get(zone_id, {}).get("name", zone_id)
+        if event_type == "CONFLICT_CONTRIBUTION":
+            activity_txt = "COMBAT: " + str(author) + " " + str(param2) + "/" + str(param3) + " en " + zone_name
+        elif event_type == "COVERT_COMPLETE":
+            activity_txt = "SPECIAL: " + str(author) + " victoire en " + zone_name
+        elif event_type == "CONFLICT_DEPLOY":
+            activity_txt = "DEPLOIEMENT: " + str(author) + " déploie " + str(param0) + " en " + zone_name
+        elif event_type == "RECON_CONTRIBUTION":
+            activity_txt = "PELOTONS: " + str(author) + " termine un peloton en " + zone_name + " (" + str(param2) + "/" + str(param3) + " remplis)"
+        else:
+            continue
+        list_tb_logs.append([int(event_ts), activity_txt])
+
+    return list_tw_logs, list_tb_logs
+
+
 async def get_guildLog_messages(
         guild_id, onlyLatest, force_update, allyCode=None, dict_guild=None,
         dict_events=None, guild_output_format="json", event_output_format="json"):
@@ -1912,6 +2006,37 @@ async def get_guildLog_messages(
             golog.log("ERR", err_txt)
             return 1, err_txt, None
 
+    # CHAT history is retained in per-day JSON files. Read every guild
+    # chat file, not only files touched by this incremental RPC response.
+    def read_chat_history_files():
+        merged = {}
+        events_dir = "EVENTS"
+        if not os.path.isdir(events_dir):
+            return merged
+        prefix = guild_id + "_GUILD_CHAT:"
+        suffix = "_events.json"
+        for filename in os.listdir(events_dir):
+            if not filename.startswith(prefix) or not filename.endswith(suffix):
+                continue
+            try:
+                with open(os.path.join(events_dir, filename), "r") as event_file:
+                    file_events = json_load(event_file)
+                if isinstance(file_events, dict):
+                    merged.update(file_events)
+            except Exception as error:
+                golog.log("WAR", "GO_LOGS_CHAT_FILE_ERROR file=%s error=%s" % (filename, error), identifier=guild_id)
+        return merged
+
+    chat_history = await asyncio.to_thread(read_chat_history_files)
+    for event_group_id, events in dict_events.items():
+        if event_group_id.startswith("GUILD_CHAT"):
+            chat_history.update(events)
+    for event_group_id in list(dict_events):
+        if event_group_id.startswith("GUILD_CHAT"):
+            del dict_events[event_group_id]
+    if chat_history:
+        dict_events["GUILD_CHAT:HISTORY"] = chat_history
+
     event_group_count = len(dict_events)
     event_count = sum(len(events) for events in dict_events.values())
     golog.log(
@@ -1921,6 +2046,18 @@ async def get_guildLog_messages(
         identifier=guild_id
     )
     list_chat_events, list_tw_logs, list_tb_logs = await get_logs_from_events(dict_events, guild_id, chatLatest_ts)
+
+    # TW/TB history is read from the normalized SQL event tables. This is
+    # independent of active event status and of channels currently in guild data.
+    db_tw_logs, db_tb_logs = await get_logs_from_database(guild_id)
+    list_tw_logs.extend(db_tw_logs)
+    list_tb_logs.extend(db_tb_logs)
+
+    # Live RPC events may already have been persisted to SQL. Deduplicate the
+    # combined live + historical results before the command applies its 100 cap.
+    list_tw_logs = list({(item[0], item[1]): item for item in list_tw_logs}.values())
+    list_tb_logs = list({(item[0], item[1]): item for item in list_tb_logs}.values())
+    list_chat_events = list({(item[0], item[1]): item for item in list_chat_events}.values())
 
     golog.log("INFO", len(list_chat_events), identifier=guild_id)
     golog.log("INFO", len(list_tw_logs), identifier=guild_id)
