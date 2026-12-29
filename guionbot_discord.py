@@ -6768,7 +6768,8 @@ class ServerCog(commands.Cog, name="Commandes liées au serveur discord et à so
                 1,
                 allyCode=connected_allyCode,
                 guild_output_format="protobuf",
-                event_output_format="protobuf"
+                event_output_format="protobuf",
+                text_filter=text_grep
             )
             if ec == 0 and ret_data is not None:
                 golog.log(
