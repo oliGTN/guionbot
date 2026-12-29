@@ -1851,22 +1851,56 @@ async def get_logs_from_database(guild_id, text_filter=""):
     tb_filter_sql = ""
     if text_filter:
         pattern = "%" + text_filter.lower() + "%"
+        tw_static_types = {
+            "defense@": ("DEPLOY",),
+            "a posé une team": ("DEPLOY",),
+            "defaite@": ("SQUADAVAILABLE",),
+            "a perdu contre": ("SQUADAVAILABLE",),
+            "victoire@": ("SQUADDEFEATED",),
+            "a gagné contre": ("SQUADDEFEATED",),
+            "debut@": ("SQUADLOCKED",),
+            "commence un combat": ("SQUADLOCKED",),
+            "score en": ("SCORE",),
+        }
+        tb_static_types = {
+            "combat:": ("CONFLICT_CONTRIBUTION",),
+            "special:": ("COVERT_COMPLETE",),
+            "victoire en": ("COVERT_COMPLETE",),
+            "deploiement:": ("CONFLICT_DEPLOY",),
+            "déploie": ("CONFLICT_DEPLOY",),
+            "pelotons:": ("RECON_CONTRIBUTION",),
+            "termine un peloton": ("RECON_CONTRIBUTION",),
+        }
+        tw_types = sorted({event_type for label, types in tw_static_types.items()
+                           if label in text_filter.lower() for event_type in types})
+        tb_types = sorted({event_type for label, types in tb_static_types.items()
+                           if label in text_filter.lower() for event_type in types})
+        tw_type_sql = ""
+        tb_type_sql = ""
+        if tw_types:
+            tw_type_sql = " OR e.event_type IN (" + ",".join(["%s"] * len(tw_types)) + ")"
+            tw_params.extend(tw_types)
+        if tb_types:
+            tb_type_sql = " OR e.event_type IN (" + ",".join(["%s"] * len(tb_types)) + ")"
+            tb_params.extend(tb_types)
         tw_filter_sql = """
-          AND LOWER(CONCAT_WS(' ',
-              e.event_type, e.zone_id, e.author_id, author.name,
-              e.squad_player_id, opponent.name, e.squad_leader,
-              e.squad_size, e.squad_dead, e.squad_tm,
-              e.scoreDelta, e.scoreTotal
-          )) LIKE %s
-        """
+          AND (
+            LOWER(CONCAT_WS(' ',
+                e.event_type, e.zone_id, e.author_id, author.name,
+                e.squad_player_id, opponent.name, e.squad_leader,
+                e.squad_size, e.squad_dead, e.squad_tm,
+                e.scoreDelta, e.scoreTotal
+            )) LIKE %s
+        """ + tw_type_sql + ")"
         tb_filter_sql = """
-          AND LOWER(CONCAT_WS(' ',
-              e.event_type, e.zone_id, e.author_id, p.name,
-              e.param0, e.param2, e.param3
-          )) LIKE %s
-        """
-        tw_params.append(pattern)
-        tb_params.append(pattern)
+          AND (
+            LOWER(CONCAT_WS(' ',
+                e.event_type, e.zone_id, e.author_id, p.name,
+                e.param0, e.param2, e.param3
+            )) LIKE %s
+        """ + tb_type_sql + ")"
+        tw_params.insert(1, pattern)
+        tb_params.insert(1, pattern)
 
     tw_query = """
         SELECT UNIX_TIMESTAMP(e.timestamp) * 1000,
@@ -2043,6 +2077,15 @@ async def get_guildLog_messages(
             events_dir = "EVENTS"
             if not os.path.isdir(events_dir):
                 return {}
+            # Activity text is rendered from FRE_FR templates, which are not
+            # present in the raw event payload. Resolve matching template keys
+            # so those historical events are not skipped before formatting.
+            matching_activity_keys = set()
+            if text_filter:
+                translations = godata.get("FRE_FR.json")
+                for activity_key, template in translations.items():
+                    if text_filter.lower() in str(template).lower():
+                        matching_activity_keys.add(activity_key)
 
             prefix = guild_id + "_GUILD_CHAT:"
             suffix = "_events.json"
@@ -2063,15 +2106,19 @@ async def get_guildLog_messages(
                         file_events = json_load(event_file)
                     if not isinstance(file_events, dict):
                         continue
-                    selected.extend(
-                        (int(event.get("timestamp", 0)), event_id, event)
-                        for event_id, event in file_events.items()
-                        if isinstance(event, dict)
-                        and (
-                            not text_filter
-                            or text_filter.lower() in json.dumps(event, ensure_ascii=False).lower()
-                        )
-                    )
+                    for event_id, event in file_events.items():
+                        if not isinstance(event, dict):
+                            continue
+                        if text_filter:
+                            raw_event = json.dumps(event, ensure_ascii=False).lower()
+                            matches_raw = text_filter.lower() in raw_event
+                            matches_template = any(
+                                activity_key.lower() in raw_event
+                                for activity_key in matching_activity_keys
+                            )
+                            if not (matches_raw or matches_template):
+                                continue
+                        selected.append((int(event.get("timestamp", 0)), event_id, event))
                     selected.sort(key=lambda item: item[0], reverse=True)
                     if len(selected) > 100:
                         selected = selected[:100]
