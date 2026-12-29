@@ -1896,6 +1896,12 @@ async def get_guildLog_messages(
         eventTypes = ["CHAT", "TW", "TB"]
 
     golog.log("INFO", "onlyLatest="+str(onlyLatest))
+    golog.log(
+        "INFO",
+        "GO_LOGS_EVENT_TYPES requested=%s channels={CHAT:%s,TW:%s,TB:%s}"
+        % (eventTypes, chatChan_id, twlogChan_id, tblogChan_id),
+        identifier=guild_id
+    )
     # Get data from RPC
     if dict_events==None:
         err_code, err_txt, dict_events = await get_event_data(
@@ -1906,6 +1912,14 @@ async def get_guildLog_messages(
             golog.log("ERR", err_txt)
             return 1, err_txt, None
 
+    event_group_count = len(dict_events)
+    event_count = sum(len(events) for events in dict_events.values())
+    golog.log(
+        "INFO",
+        "GO_LOGS_EVENT_STORE groups=%s events=%s chatLatest_ts=%s"
+        % (event_group_count, event_count, chatLatest_ts),
+        identifier=guild_id
+    )
     list_chat_events, list_tw_logs, list_tb_logs = await get_logs_from_events(dict_events, guild_id, chatLatest_ts)
 
     golog.log("INFO", len(list_chat_events), identifier=guild_id)
