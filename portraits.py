@@ -451,7 +451,8 @@ def get_image_from_unit(character, crew_units, game_mode, dict_unitsList=None):
 # dict_player: roster of the player
 # tw_territory: 'T1', 'T2', 'F1', ...
 #################################################
-def get_image_from_defIds(list_character_ids, dict_player, tw_territory, omicron_mode):
+def get_image_from_defIds(list_character_ids, dict_player, tw_territory, omicron_mode,
+                         datacron_id=None):
     dict_unitsList = data.get("unitsList_dict.json")
 
     player_name = dict_player["name"]
@@ -473,11 +474,29 @@ def get_image_from_defIds(list_character_ids, dict_player, tw_territory, omicron
 
         list_units.append({"unit": unit, "crew": crew_units})
 
-    return get_image_from_units(list_units, player_name, 
-                                tw_territory=tw_territory, 
-                                omicron_mode=omicron_mode)
+    # Player datacrons are normalized to a dictionary keyed by their opaque ID.
+    # Resolve the requested ID here so callers only need to provide the ID.
+    datacron = None
+    if datacron_id:
+        player_datacrons = dict_player.get("datacron", {})
+        if isinstance(player_datacrons, dict):
+            datacron = player_datacrons.get(datacron_id)
+        elif isinstance(player_datacrons, list):
+            datacron = next(
+                (item for item in player_datacrons
+                 if isinstance(item, dict) and item.get("id") == datacron_id),
+                None
+            )
 
-def get_image_from_units(list_characters, player_name, tw_territory="", omicron_mode="", team_gp=None):
+    return get_image_from_units(
+        list_units, player_name,
+        tw_territory=tw_territory,
+        omicron_mode=omicron_mode,
+        datacron=datacron
+    )
+
+def get_image_from_units(list_characters, player_name, tw_territory="", omicron_mode="",
+                         team_gp=None, datacron=None):
     list_portrait_images = []
     dict_unitsList = data.get("unitsList_dict.json")
 
@@ -531,6 +550,11 @@ def get_image_from_units(list_characters, player_name, tw_territory="", omicron_
     name_draw.text((10,5), complete_player_name, (255, 255, 255), font=font24)
 
     team_img = add_vertical(name_img, image_all_portraits)
+
+    # Compose the datacron into the complete team image at the far right.
+    datacron_img = get_datacron_image(datacron)
+    if datacron_img is not None:
+        team_img = add_horizontal(team_img, datacron_img)
 
     return team_img
 
