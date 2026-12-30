@@ -2422,7 +2422,8 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
                                 leader_id = cells[0].get("unitDefId", "").split(":")[0]
                                 leader = dict_unitsList.get(leader_id, {}).get("name") or "UNKNOWN_LEADER"
                                 leader_opponent = leader + "@" + opponent
-                                dict_squad_labels[squad_id] = leader_opponent
+                                if squad_id:
+                                    dict_squad_labels[squad_id] = leader_opponent
 
                                 count_dead = sum(
                                     1 for cell in cells
