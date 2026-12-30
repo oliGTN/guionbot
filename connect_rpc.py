@@ -1971,9 +1971,11 @@ async def get_logs_from_database(guild_id, text_filter=""):
     # The caller merges these labels with live RPC labels before rendering either source.
     dict_squad_labels = {}
     for row in tw_rows or []:
-        if row[2] == "SQUADLOCKED" and row[6] and row[9]:
-            leader_name = dict_units.get(str(row[9]).split(":")[0], {}).get("name", row[9])
-            dict_squad_labels[row[6]] = str(leader_name) + "@" + str(row[8] or "UNKNOWN_PLAYER")
+        # Only our guild's authors attack the away zone; do not let labels
+        # from opponent-authored events overwrite the matching attack labels.
+        if row[2] == "SQUADLOCKED" and row[6] == guild_id and row[7] and row[10]:
+            leader_name = dict_units.get(str(row[10]).split(":")[0], {}).get("name", row[10])
+            dict_squad_labels[row[7]] = str(leader_name) + "@" + str(row[9] or "UNKNOWN_PLAYER")
 
     list_tw_logs = []
     for row in tw_rows or []:
