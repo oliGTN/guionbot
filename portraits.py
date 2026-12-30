@@ -117,7 +117,11 @@ def get_datacron_image(datacron):
                     normalized = normalized.split("/", 1)[1]
                 icon_path = os.path.join("IMAGES", "DATACRONS", normalized)
 
-            if not os.path.splitext(icon_path)[1]:
+            # Texture identifiers commonly contain dots (for example,
+            # tex.charui_yodadsv). Only treat a recognized image suffix as
+            # an existing extension; splitext() mistakes the texture prefix
+            # for a filename extension.
+            if not icon_path.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif")):
                 icon_path += ".png"
 
             if not os.path.exists(icon_path):
