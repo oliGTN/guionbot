@@ -4339,10 +4339,13 @@ async def get_tw_def_attack(guild_id, force_update, with_attacks=False, allyCode
                             dict_guild=None):
     dict_unitsList = godata.get("unitsList_dict.json")
 
-    # When a guild snapshot is supplied, this caller only needs TW status.
-    # An empty events dict prevents get_tw_status from fetching unrelated
-    # TW events / Coliseum data through get_guild_rpc_data.
-    dict_events = {} if dict_guild is not None else None
+    # A supplied guild snapshot avoids refetching guild data. However,
+    # attack detection requires TW channel events, so leave dict_events unset
+    # when with_attacks=True to make get_tw_status retrieve them.
+    # For defense-only calls, an empty dict avoids an unnecessary event fetch.
+    dict_events = (
+        None if with_attacks or dict_guild is None else {}
+    )
     rpc_data = await connect_rpc.get_tw_status(guild_id, force_update,
                                                with_attacks=with_attacks,
                                                allyCode=allyCode,
