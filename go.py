@@ -6081,9 +6081,13 @@ def filter_tw_best_teams(tw_teams):
                                 unit["skill"] = tw_unit["skill"]
                             list_units.append({"unit": unit, "crew": []})
 
-                        team_img = portraits.get_image_from_units(list_units, player_name, 
-                                                                  team_gp=team_gp,
-                                                                  omicron_mode="TW")
+                        team_img = portraits.get_image_from_units(
+                            list_units, player_name,
+                            team_gp=team_gp, omicron_mode="TW"
+                        )
+                        datacron_img = portraits.get_datacron_image(t.get("datacron"))
+                        if datacron_img is not None:
+                            team_img = portraits.add_vertical(team_img, datacron_img)
                         list_team_img.append(team_img)
 
                 best_teams[unit_type_txt][beaten_txt] = {"fights": max_fights,
