@@ -4885,15 +4885,32 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
         for guild_data in (ret_dict["homeGuild"], ret_dict["awayGuild"]):
             for team in guild_data["list_defenses"]:
                 datacron = datacrons_by_id.get(team.get("datacron_id"))
-                if datacron:
-                    # The PHP renderer uses the highest populated level's target rule.
-                    for level in (9, 6, 3):
-                        value = str(datacron.get("level_" + str(level)) or "")
-                        if ":" in value:
-                            target_rule = value.split(":", 1)[1].strip().lower()
-                            datacron["scopeIcon"] = datacron_icons.get(target_rule)
-                            break
-                    team["datacron"] = datacron
+                if not datacron:
+                    continue
+
+                # Prefer the highest populated level for which PHP's targetRule
+                # -> scopeIcon dictionary actually contains an icon.
+                selected_level = None
+                selected_rule = None
+                for level in (9, 6, 3):
+                    value = str(datacron.get("level_" + str(level)) or "")
+                    if ":" not in value:
+                        continue
+                    target_rule = value.split(":", 1)[1].strip().lower()
+                    scope_icon = datacron_icons.get(target_rule)
+                    if scope_icon:
+                        datacron["scopeIcon"] = scope_icon
+                        selected_level = level
+                        selected_rule = target_rule
+                        break
+
+                golog.log(
+                    "INFO",
+                    "TW_DATACRON_ICON id=%s selected_level=%s target_rule=%s scope_icon=%s"
+                    % (datacron.get("id"), selected_level, selected_rule,
+                       datacron.get("scopeIcon"))
+                )
+                team["datacron"] = datacron
 
     golog.log("INFO", "TW_STATUS_TIMING stage=complete seconds=%.3f" % (time.perf_counter() - timing_start))
     return ret_dict
