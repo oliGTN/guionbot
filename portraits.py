@@ -91,30 +91,30 @@ def get_datacron_image(datacron):
     except OSError:
         return None
 
-    # PHP selects the scopeIcon associated with the highest populated level.
-    # Character scope icons live in CHARACTERS; faction/alignment icons live
-    # in DATACRONS. The database value may already include its IMAGES path.
+    # PHP resolves scopeIcon from datacron_icons and loads relative texture
+    # names from IMAGES/DATACRONS (including tex.charui_* character icons).
     icon_name = str(datacron.get("scopeIcon") or "").strip()
+    icon = None
+    icon_path = None
     if icon_name:
-        icon_path = None
         if icon_name.lower().startswith(("http://", "https://")):
             try:
                 response = requests.get(icon_name, timeout=15)
                 response.raise_for_status()
                 with Image.open(io.BytesIO(response.content)) as source:
                     icon = source.convert("RGBA")
-            except (requests.RequestException, OSError):
-                icon = None
+            except (requests.RequestException, OSError) as exc:
+                golog.log("WAR", "TW_DATACRON_ICON_LOAD_FAILED value=%s error=%s" % (icon_name, exc))
         else:
             normalized = icon_name.replace("\\", "/").lstrip("/")
-            # Match portrait.php: character scope icons are stored under
-            # IMAGES/CHARACTERS; all other relative scope icons are datacron
-            # textures under IMAGES/DATACRONS.
             if normalized.upper().startswith("IMAGES/"):
                 icon_path = normalized
-            elif normalized.upper().startswith("CHARACTERS/"):
-                icon_path = os.path.join("IMAGES", normalized)
             else:
+                # Match html/portrait.php exactly: all relative scopeIcon
+                # values, including tex.charui_* character textures, live in
+                # IMAGES/DATACRONS.
+                if normalized.upper().startswith("DATACRONS/"):
+                    normalized = normalized.split("/", 1)[1]
                 icon_path = os.path.join("IMAGES", "DATACRONS", normalized)
 
             if not os.path.splitext(icon_path)[1]:
@@ -127,20 +127,25 @@ def get_datacron_image(datacron):
                 try:
                     download_texture(texture, folder, texture)
                 except (OSError, requests.RequestException) as exc:
-                    golog.log("WAR", "cannot download datacron scope icon %s: %s" % (icon_name, exc))
+                    golog.log("WAR", "TW_DATACRON_ICON_DOWNLOAD_FAILED value=%s path=%s error=%s"
+                              % (icon_name, icon_path, exc))
 
             try:
                 with Image.open(icon_path) as source:
                     icon = source.convert("RGBA")
             except (OSError, TypeError) as exc:
-                golog.log("WAR", "cannot load datacron scope icon %s from %s: %s" % (icon_name, icon_path, exc))
-                icon = None
+                golog.log("WAR", "TW_DATACRON_ICON_OPEN_FAILED value=%s path=%s exists=%s error=%s"
+                          % (icon_name, icon_path, os.path.exists(icon_path), exc))
 
         if icon is not None:
-            # Match the PHP layout: the scope icon sits near the top centre.
             icon_size = int(size * 0.25)
             icon = icon.resize((icon_size, icon_size), Image.LANCZOS)
             image.alpha_composite(icon, ((size - icon_size) // 2, int(size * 0.04)))
+            golog.log("INFO", "TW_DATACRON_ICON_RENDERED id=%s value=%s path=%s size=%s"
+                      % (datacron.get("id"), icon_name, icon_path, icon.size))
+    else:
+        golog.log("WAR", "TW_DATACRON_ICON_MISSING id=%s levels=%s"
+                  % (datacron.get("id"), [(level["level"], level["target_rule"]) for level in levels]))
 
     draw = ImageDraw.Draw(image)
     dot_radius = 5
