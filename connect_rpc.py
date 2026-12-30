@@ -2281,7 +2281,29 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
     list_chat_events = []
     list_tw_logs = []
     list_tb_logs = []
-    dict_squads={}
+    dict_squads = {}
+    # Build a label index before rendering logs. RPC event groups are not
+    # guaranteed to be chronological, and a SQUADAVAILABLE event may omit the
+    # squad payload while its matching SQUADLOCKED/SQUADDEFEATED event has it.
+    dict_squad_labels = {}
+    for label_group_id, label_events in dict_events.items():
+        if not label_group_id.startswith("TERRITORY_WAR_EVENT"):
+            continue
+        for label_event in label_events.values():
+            try:
+                label_activity = label_event["data"][0]["activity"]
+                label_war_squad = label_activity.get("warSquad", {})
+                label_squad_id = label_war_squad.get("squadId")
+                label_cells = label_war_squad.get("squad", {}).get("cell", [])
+                if label_squad_id and label_cells:
+                    label_unit_id = label_cells[0].get("unitDefId", "").split(":")[0]
+                    label_unit = dict_unitsList.get(label_unit_id, {})
+                    label_leader = label_unit.get("name") or "UNKNOWN_LEADER"
+                    label_player = label_war_squad.get("playerName") or "UNKNOWN_PLAYER"
+                    dict_squad_labels[label_squad_id] = label_leader + "@" + label_player
+            except (KeyError, IndexError, TypeError, AttributeError):
+                continue
+
     event_phase = ""
     phases_work = list(phases)
     for event_group_id in dict_events:
@@ -2392,38 +2414,47 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
                     if activity["zoneData"]["guildId"] == guild_id:
                         if "warSquad" in activity:
                             squad_id = activity["warSquad"]["squadId"]
-                            if "squad" in activity["warSquad"]:
-                                opponent=activity["warSquad"]["playerName"]
-                                leader_id = activity["warSquad"]["squad"]["cell"][0]["unitDefId"].split(":")[0]
-                                leader = dict_unitsList[leader_id]["name"]
-                                leader_opponent = leader+"@"+opponent
+                            war_squad = activity["warSquad"]
+                            leader_opponent = dict_squad_labels.get(squad_id, "UNKNOWN_LEADER@UNKNOWN_PLAYER")
+                            if war_squad.get("squad", {}).get("cell"):
+                                cells = war_squad["squad"]["cell"]
+                                opponent = war_squad.get("playerName") or "UNKNOWN_PLAYER"
+                                leader_id = cells[0].get("unitDefId", "").split(":")[0]
+                                leader = dict_unitsList.get(leader_id, {}).get("name") or "UNKNOWN_LEADER"
+                                leader_opponent = leader + "@" + opponent
+                                dict_squad_labels[squad_id] = leader_opponent
 
-                                count_dead=0
-                                squad_size = len(activity["warSquad"]["squad"]["cell"])
-                                for cell in activity["warSquad"]["squad"]["cell"]:
-                                    if cell["unitState"]["healthPercent"] == "0":
-                                        count_dead+=1
-
-                                if not squad_id in dict_squads:
-                                    dict_squads[squad_id]={}
+                                count_dead = sum(
+                                    1 for cell in cells
+                                    if cell.get("unitState", {}).get("healthPercent") == "0"
+                                )
+                                if squad_id not in dict_squads:
+                                    dict_squads[squad_id] = {}
                                     delta_dead = 0
+                                    squad_size = len(cells)
                                 else:
-                                    delta_dead = count_dead - dict_squads[squad_id]["dead"]
-                                    if delta_dead<0:
-                                        # for som reason, sometimes the dead are not shwon and the squad is reduced
-                                        # but it comes back afterwards
-                                        # So , fix temporary wrong numbers
-                                        count_dead = dict_squads[squad_id]["dead"]
-                                        squad_size = squad_size - delta_dead
-
-                                dict_squads[squad_id]["leader"] = leader_opponent
-                                dict_squads[squad_id]["size"] = squad_size
-                                dict_squads[squad_id]["dead"] = count_dead
-                            else:
-                                if squad_id in dict_squads:
-                                    leader_opponent=dict_squads[squad_id]["leader"]
-                                else:
-                                    leader_opponent="UNKNOWN_LEADER"
+                                    delta_dead = count_dead - dict_squads[squad_id].get("dead", 0)
+                                    if delta_dead < 0:
+                                        # Some snapshots temporarily report fewer dead units.
+                                        count_dead = dict_squads[squad_id].get("dead", count_dead)
+                                        squad_size = len(cells) - delta_dead
+                                    else:
+                                        squad_size = len(cells)
+                                dict_squads[squad_id].update({
+                                    "leader": leader_opponent,
+                                    "size": squad_size,
+                                    "dead": count_dead
+                                })
+                            elif squad_id in dict_squads and dict_squads[squad_id].get("leader"):
+                                leader_opponent = dict_squads[squad_id]["leader"]
+                            if leader_opponent == "UNKNOWN_LEADER@UNKNOWN_PLAYER":
+                                golog.log(
+                                    "WAR",
+                                    "TW_LOG_UNRESOLVED_SQUAD squad_id=%s status=%s author=%s fields=%s"
+                                    % (squad_id, war_squad.get("squadStatus"), author,
+                                       sorted(war_squad.keys())),
+                                    identifier=guild_id
+                                )
 
                             if activity["warSquad"]["squadStatus"]=="SQUADAVAILABLE":
                                 activity_txt = "DEFAITE@"+zone_name+" : "+author+" a perdu contre "+leader_opponent
