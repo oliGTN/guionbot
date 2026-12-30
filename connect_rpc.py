@@ -1934,7 +1934,7 @@ async def get_logs_from_database(guild_id, text_filter=""):
     tw_query = """
         SELECT e.id, UNIX_TIMESTAMP(e.timestamp) * 1000,
                e.event_type, e.zone_id, e.author_id,
-               COALESCE(author.name, e.author_id),
+               COALESCE(author.name, e.author_id), author.guildId,
                e.squad_id, e.squad_player_id,
                COALESCE(opponent.name, e.squad_player_id),
                e.squad_leader, e.squad_size, e.squad_dead,
@@ -1977,9 +1977,18 @@ async def get_logs_from_database(guild_id, text_filter=""):
 
     list_tw_logs = []
     for row in tw_rows or []:
-        (event_id, event_ts, event_type, zone_id, author_id, author,
+        (event_id, event_ts, event_type, zone_id, author_id, author, author_guild_id,
          squad_id, squad_player_id, opponent, leader_id, squad_size,
          squad_dead, squad_tm, score_delta, score_total) = row
+        # twz.php maps the event author's guild to the opposite zone side:
+        # our-guild authors act in the away zone; opponent authors act in home.
+        if not author_guild_id:
+            continue
+        if event_type == "DEPLOY":
+            if author_guild_id == guild_id:
+                continue
+        elif author_guild_id != guild_id:
+            continue
         zone_name = dict_tw.get(zone_id, zone_id)
         leader = dict_units.get(str(leader_id).split(":")[0], {}).get("name", leader_id)
         squad_label = dict_squad_labels.get(squad_id)
@@ -2308,6 +2317,26 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
     # squad payload while its matching SQUADLOCKED/SQUADDEFEATED event has it.
     dict_squad_labels = dict(external_squad_labels or {})
     dict_squad_label_sources = {}
+
+    # Resolve live TW event authors to guilds. This mirrors twz.php, which
+    # classifies SQUAD events using players_author.guildId rather than zoneData.guildId.
+    tw_author_ids = set()
+    for author_group_id, author_events in dict_events.items():
+        if not author_group_id.startswith("TERRITORY_WAR_EVENT"):
+            continue
+        for author_event in author_events.values():
+            author_id = author_event.get("authorId")
+            if author_id:
+                tw_author_ids.add(author_id)
+    dict_tw_author_guilds = {}
+    if tw_author_ids:
+        author_placeholders = ",".join(["%s"] * len(tw_author_ids))
+        author_rows = await connect_mysql.get_table_async(
+            "SELECT playerId, guildId FROM players WHERE playerId IN (" + author_placeholders + ")",
+            tuple(tw_author_ids)
+        )
+        for author_row in author_rows or []:
+            dict_tw_author_guilds[author_row[0]] = author_row[1]
     for label_group_id, label_events in dict_events.items():
         if not label_group_id.startswith("TERRITORY_WAR_EVENT"):
             continue
@@ -2315,10 +2344,10 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
             try:
                 label_activity = label_event["data"][0]["activity"]
                 label_zone_data = label_activity.get("zoneData", {})
-                # Squad combat events are attack events: their zone belongs
-                # to the opponent, so index only the away-guild zone.
-                label_zone_guild_id = label_zone_data.get("guildId")
-                if not label_zone_guild_id or label_zone_guild_id == guild_id:
+                # twz.php classifies the event side from the attacker's guild:
+                # our-guild authors correspond to events in the away zone.
+                label_author_guild_id = dict_tw_author_guilds.get(label_event.get("authorId"))
+                if label_author_guild_id != guild_id:
                     continue
                 label_war_squad = label_activity.get("warSquad", {})
                 label_squad_id = label_war_squad.get("squadId")
@@ -2444,15 +2473,17 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                 data=event["data"][0]
                 activity=data["activity"]
                 zone_data = activity.get("zoneData", {})
-                # The RPC TW feed contains events for both guilds.
-                # Defense deployments belong to our own zone; squad combat
-                # and score events belong to the opponent's zone (our attacks).
+                # Match twz.php: the author's guild determines the zone side.
+                # Opponent authors deploy in our home zone; our authors attack
+                # the opponent's away zone. Do not infer the side from zoneData.guildId.
                 is_defense_event = "DEPLOY" in zone_data["activityLogMessage"]["key"]
-                zone_guild_id = zone_data.get("guildId")
+                author_guild_id = dict_tw_author_guilds.get(event.get("authorId"))
+                if not author_guild_id:
+                    continue
                 if is_defense_event:
-                    if zone_guild_id != guild_id:
+                    if author_guild_id == guild_id:
                         continue
-                elif zone_guild_id == guild_id or not zone_guild_id:
+                elif author_guild_id != guild_id:
                     continue
                 zone_id=zone_data["zoneId"]
                 zone_name = dict_tw[zone_id]
