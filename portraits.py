@@ -73,11 +73,12 @@ def extract_datacron_levels(datacron):
 
 
 def get_datacron_image(datacron):
-    """Render the level 3/6/9 datacron badge using the same assets as the PHP UI."""
+    """Render a datacron badge, including the scope icon used by the PHP renderer."""
     levels = extract_datacron_levels(datacron)
     if not levels or not datacron.get("setId"):
         return None
 
+    size = PORTRAIT_SIZE
     set_id = int(datacron["setId"])
     suffix = {1: "a", 2: "b", 3: "c", 0: "d"}[set_id % 4]
     background_path = os.path.join("IMAGES", "DATACRONS", "tex.datacron_" + suffix + ".png")
@@ -86,43 +87,69 @@ def get_datacron_image(datacron):
 
     try:
         with Image.open(background_path) as source:
-            image = source.convert("RGBA").resize((128, 128))
+            image = source.convert("RGBA").resize((size, size))
     except OSError:
         return None
 
-    draw = ImageDraw.Draw(image)
-    # The PHP display uses the highest populated level's target-rule icon.
-    icon_name = datacron.get("scopeIcon")
+    # PHP selects the scopeIcon associated with the highest populated level.
+    # Character scope icons live in CHARACTERS; faction/alignment icons live
+    # in DATACRONS. The database value may already include its IMAGES path.
+    icon_name = str(datacron.get("scopeIcon") or "").strip()
     if icon_name:
-        icon_name = str(icon_name).strip()
-        if icon_name.startswith("IMAGES/"):
-            icon_path = icon_name
+        icon_path = None
+        if icon_name.lower().startswith(("http://", "https://")):
+            try:
+                response = requests.get(icon_name, timeout=15)
+                response.raise_for_status()
+                with Image.open(io.BytesIO(response.content)) as source:
+                    icon = source.convert("RGBA")
+            except (requests.RequestException, OSError):
+                icon = None
         else:
-            icon_path = os.path.join("IMAGES", "DATACRONS", icon_name)
-            if not os.path.splitext(icon_path)[1]:
-                icon_path += ".png"
-            if not os.path.exists(icon_path):
-                texture = os.path.splitext(os.path.basename(icon_name))[0]
-                download_texture(texture, "IMAGES/DATACRONS", os.path.splitext(os.path.basename(icon_path))[0])
-        try:
-            with Image.open(icon_path) as source:
-                icon = source.convert("RGBA").resize((64, 64))
-            image.alpha_composite(icon, (32, 24))
-        except (OSError, ValueError):
-            pass
+            normalized = icon_name.replace("\\\\", "/")
+            if normalized.startswith("IMAGES/"):
+                icon_path = normalized
+            elif normalized.startswith("CHARACTERS/"):
+                icon_path = os.path.join("IMAGES", normalized)
+            else:
+                icon_path = os.path.join("IMAGES", "DATACRONS", normalized)
 
-    # Three level markers correspond to levels 3, 6 and 9.
+            if icon_path and not os.path.splitext(icon_path)[1]:
+                icon_path += ".png"
+
+            if icon_path and not os.path.exists(icon_path):
+                folder = os.path.dirname(icon_path)
+                os.makedirs(folder, exist_ok=True)
+                texture = os.path.splitext(os.path.basename(icon_path))[0]
+                try:
+                    download_texture(texture, folder, os.path.splitext(os.path.basename(icon_path))[0])
+                except (OSError, requests.RequestException) as exc:
+                    golog.log("WAR", "cannot download datacron scope icon %s: %s" % (icon_name, exc))
+
+            try:
+                with Image.open(icon_path) as source:
+                    icon = source.convert("RGBA")
+            except (OSError, TypeError):
+                icon = None
+
+        if icon is not None:
+            # Match the PHP layout: the scope icon sits near the top centre.
+            icon_size = int(size * 0.25)
+            icon = icon.resize((icon_size, icon_size), Image.Resampling.LANCZOS)
+            image.alpha_composite(icon, ((size - icon_size) // 2, int(size * 0.04)))
+
+    draw = ImageDraw.Draw(image)
     dot_radius = 5
     dot_gap = 11
     total_width = len(levels) * (dot_radius * 2) + max(0, len(levels) - 1) * dot_gap
-    start_x = (128 - total_width) // 2 + dot_radius
+    start_x = (size - total_width) // 2 + dot_radius
     for index, _level in enumerate(levels):
         x = start_x + index * (dot_radius * 2 + dot_gap)
-        draw.ellipse((x - dot_radius, 105 - dot_radius, x + dot_radius, 105 + dot_radius),
+        y = int(size * 0.88)
+        draw.ellipse((x - dot_radius, y - dot_radius, x + dot_radius, y + dot_radius),
                      fill=(255, 255, 255, 255), outline=(40, 40, 40, 255), width=1)
 
     return image
-
 
 def get_image_from_id(character_id, dict_unitsList=None):
     character_img_name = 'IMAGES'+os.path.sep+'CHARACTERS'+os.path.sep+character_id+'.png'
@@ -551,10 +578,23 @@ def get_image_from_units(list_characters, player_name, tw_territory="", omicron_
 
     team_img = add_vertical(name_img, image_all_portraits)
 
-    # Compose the datacron into the complete team image at the far right.
+    # Append the datacron beside the unit portraits, below the player-name
+    # separator. Then redraw the separator across the full combined width.
     datacron_img = get_datacron_image(datacron)
     if datacron_img is not None:
-        team_img = add_horizontal(team_img, datacron_img)
+        team_width, team_height = team_img.size
+        combined = Image.new(
+            "RGBA",
+            (team_width + datacron_img.width, max(team_height, NAME_HEIGHT + datacron_img.height)),
+            (0, 0, 0, 255)
+        )
+        combined.paste(team_img, (0, 0))
+        combined.paste(datacron_img, (team_width, NAME_HEIGHT), datacron_img)
+        ImageDraw.Draw(combined).line(
+            [(0, NAME_HEIGHT), (combined.width - 1, NAME_HEIGHT)],
+            fill="white", width=1
+        )
+        team_img = combined
 
     return team_img
 
