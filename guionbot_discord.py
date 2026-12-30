@@ -8422,7 +8422,6 @@ async def send_tw_best_report(channel, ret, export_mode=False, home_guild_name=N
                         else:
                             txt = "No notable " + guild_label + " " + unit_type_label + " defenses remained undefeated."
                     else:
-                        team_word = "team" if team_count == 1 else "teams"
                         txt = (
                             "**" + guild_label + "'s best " + unit_type_label + " defenses** were "
                             + state_label + " after " + str(fights)
