@@ -1974,13 +1974,14 @@ async def get_logs_from_database(guild_id, text_filter=""):
     # preceding SQUADLOCKED event for the same squad in the same TW history.
     available_rows = [
         row for row in (tw_rows or [])
-        if row[2] == "SQUADAVAILABLE" and row[7]
-        and (row[8] is None or row[9] is None)
+        if row[2] == "SQUADAVAILABLE" and row[6]
+        and (row[7] is None or row[9] is None)
     ]
     fallback_labels = {}
     if available_rows:
         fallback_query = """
-            SELECT available.id, locked.squad_player_id, locked.squad_leader
+            SELECT available.id, locked.squad_player_id, locked.squad_leader,
+                   COALESCE(locked_opponent.name, locked.squad_player_id)
             FROM tw_events AS available
             INNER JOIN tw_events AS locked
                 ON locked.id = (
@@ -1996,13 +1997,15 @@ async def get_logs_from_database(guild_id, text_filter=""):
                     ORDER BY previous.timestamp DESC, previous.id DESC
                     LIMIT 1
                 )
+            LEFT JOIN players AS locked_opponent
+                ON locked_opponent.playerId = locked.squad_player_id
             WHERE available.id IN (%s)
         """ % ",".join(["%s"] * len(available_rows))
         fallback_rows = await connect_mysql.get_table_async(
             fallback_query, tuple(row[0] for row in available_rows)
         )
         fallback_labels = {
-            row[0]: (row[1], row[2]) for row in (fallback_rows or [])
+            row[0]: (row[1], row[2], row[3]) for row in (fallback_rows or [])
         }
 
     list_tw_logs = []
@@ -2019,11 +2022,7 @@ async def get_logs_from_database(guild_id, text_filter=""):
         if missing_available_payload:
             fallback = fallback_labels.get(event_id)
             if fallback:
-                squad_player_id, leader_id = fallback
-                opponent_row = await connect_mysql.get_value_async(
-                    "SELECT name FROM players WHERE playerId=%s", (squad_player_id,)
-                ) if squad_player_id else None
-                opponent = opponent_row or squad_player_id
+                squad_player_id, leader_id, opponent = fallback
                 leader = dict_units.get(str(leader_id).split(":")[0], {}).get("name", leader_id)
         if event_type == "DEPLOY":
             activity_txt = "DEFENSE@" + zone_name + ": " + str(author) + " a posé une team " + str(leader)
