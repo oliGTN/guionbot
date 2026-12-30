@@ -51,6 +51,79 @@ def download_texture(texture, path, localname=None):
         f.write(r.content)
         f.close()
 
+def extract_datacron_levels(datacron):
+    """Extract populated level, ability ID and target rule from a DB datacron record."""
+    levels = []
+    if not isinstance(datacron, dict):
+        return levels
+
+    for level in (3, 6, 9):
+        value = str(datacron.get("level_" + str(level)) or "").strip()
+        if not value:
+            continue
+        parts = value.split(":", 1)
+        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+            continue
+        levels.append({
+            "level": level,
+            "ability_id": parts[0].strip(),
+            "target_rule": parts[1].strip(),
+        })
+    return levels
+
+
+def get_datacron_image(datacron):
+    """Render the level 3/6/9 datacron badge using the same assets as the PHP UI."""
+    levels = extract_datacron_levels(datacron)
+    if not levels or not datacron.get("setId"):
+        return None
+
+    set_id = int(datacron["setId"])
+    suffix = {1: "a", 2: "b", 3: "c", 0: "d"}[set_id % 4]
+    background_path = os.path.join("IMAGES", "DATACRONS", "tex.datacron_" + suffix + ".png")
+    if not os.path.exists(background_path):
+        download_texture("tex.datacron_" + suffix, "IMAGES/DATACRONS")
+
+    try:
+        with Image.open(background_path) as source:
+            image = source.convert("RGBA").resize((128, 128))
+    except OSError:
+        return None
+
+    draw = ImageDraw.Draw(image)
+    # The PHP display uses the highest populated level's target-rule icon.
+    icon_name = datacron.get("scopeIcon")
+    if icon_name:
+        icon_name = str(icon_name).strip()
+        if icon_name.startswith("IMAGES/"):
+            icon_path = icon_name
+        else:
+            icon_path = os.path.join("IMAGES", "DATACRONS", icon_name)
+            if not os.path.splitext(icon_path)[1]:
+                icon_path += ".png"
+            if not os.path.exists(icon_path):
+                texture = os.path.splitext(os.path.basename(icon_name))[0]
+                download_texture(texture, "IMAGES/DATACRONS", os.path.splitext(os.path.basename(icon_path))[0])
+        try:
+            with Image.open(icon_path) as source:
+                icon = source.convert("RGBA").resize((64, 64))
+            image.alpha_composite(icon, (32, 24))
+        except (OSError, ValueError):
+            pass
+
+    # Three level markers correspond to levels 3, 6 and 9.
+    dot_radius = 5
+    dot_gap = 11
+    total_width = len(levels) * (dot_radius * 2) + max(0, len(levels) - 1) * dot_gap
+    start_x = (128 - total_width) // 2 + dot_radius
+    for index, _level in enumerate(levels):
+        x = start_x + index * (dot_radius * 2 + dot_gap)
+        draw.ellipse((x - dot_radius, 105 - dot_radius, x + dot_radius, 105 + dot_radius),
+                     fill=(255, 255, 255, 255), outline=(40, 40, 40, 255), width=1)
+
+    return image
+
+
 def get_image_from_id(character_id, dict_unitsList=None):
     character_img_name = 'IMAGES'+os.path.sep+'CHARACTERS'+os.path.sep+character_id+'.png'
     if not os.path.exists(character_img_name):
