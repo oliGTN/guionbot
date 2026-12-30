@@ -4853,6 +4853,34 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
                  "tw_summary": tw_summary, \
                  "rpc": {"guild": dict_guild, "events": dict_events}}
 
+    # Resolve datacron IDs in one batch. The SWGOH ID is opaque; levels and
+    # set information are stored in the datacrons table.
+    datacron_ids = sorted({
+        team["datacron_id"]
+        for guild_data in (ret_dict["homeGuild"], ret_dict["awayGuild"])
+        for team in guild_data["list_defenses"]
+        if team.get("datacron_id")
+    })
+    if datacron_ids:
+        placeholders = ",".join(["%s"] * len(datacron_ids))
+        datacron_rows = await connect_mysql.get_table_async(
+            "SELECT id, setId, level_3, level_6, level_9 "
+            "FROM datacrons WHERE id IN (" + placeholders + ")",
+            tuple(datacron_ids)
+        )
+        datacrons_by_id = {
+            row[0]: {
+                "id": row[0], "setId": row[1],
+                "level_3": row[2], "level_6": row[3], "level_9": row[4]
+            }
+            for row in (datacron_rows or [])
+        }
+        for guild_data in (ret_dict["homeGuild"], ret_dict["awayGuild"]):
+            for team in guild_data["list_defenses"]:
+                datacron = datacrons_by_id.get(team.get("datacron_id"))
+                if datacron:
+                    team["datacron"] = datacron
+
     golog.log("INFO", "TW_STATUS_TIMING stage=complete seconds=%.3f" % (time.perf_counter() - timing_start))
     return ret_dict
 
