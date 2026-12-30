@@ -2622,7 +2622,7 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                     if event_ts > chatLatest_ts:
                         list_tb_logs.append([event_ts, activity_txt])
 
-            elif "CONFLICT_DEPLOY" in activity["zoneData"]["activityLogMessage"]["key"]:
+                elif "CONFLICT_DEPLOY" in activity["zoneData"]["activityLogMessage"]["key"]:
                     zone_data = activity["zoneData"]
                     zone_id = zone_data["zoneId"]
                     if zone_id in dict_tb:
@@ -2636,7 +2636,7 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                     if event_ts > chatLatest_ts:
                         list_tb_logs.append([event_ts, activity_txt])
 
-            elif "RECON_CONTRIBUTION" in activity["zoneData"]["activityLogMessage"]["key"]:
+                elif "RECON_CONTRIBUTION" in activity["zoneData"]["activityLogMessage"]["key"]:
                     zone_data = activity["zoneData"]
                     zone_id = zone_data["zoneId"]
                     if zone_id in dict_tb:
