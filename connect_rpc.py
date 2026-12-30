@@ -2286,21 +2286,37 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
     # guaranteed to be chronological, and a SQUADAVAILABLE event may omit the
     # squad payload while its matching SQUADLOCKED/SQUADDEFEATED event has it.
     dict_squad_labels = {}
+    dict_squad_label_sources = {}
     for label_group_id, label_events in dict_events.items():
         if not label_group_id.startswith("TERRITORY_WAR_EVENT"):
             continue
-        for label_event in label_events.values():
+        for label_event_id, label_event in label_events.items():
             try:
                 label_activity = label_event["data"][0]["activity"]
                 label_war_squad = label_activity.get("warSquad", {})
                 label_squad_id = label_war_squad.get("squadId")
                 label_cells = label_war_squad.get("squad", {}).get("cell", [])
+                label_status = label_war_squad.get("squadStatus", "UNKNOWN_STATUS")
                 if label_squad_id and label_cells:
                     label_unit_id = label_cells[0].get("unitDefId", "").split(":")[0]
                     label_unit = dict_unitsList.get(label_unit_id, {})
                     label_leader = label_unit.get("name") or "UNKNOWN_LEADER"
                     label_player = label_war_squad.get("playerName") or "UNKNOWN_PLAYER"
-                    dict_squad_labels[label_squad_id] = label_leader + "@" + label_player
+                    label_value = label_leader + "@" + label_player
+                    previous_label = dict_squad_labels.get(label_squad_id)
+                    if previous_label and previous_label != label_value:
+                        golog.log(
+                            "WAR",
+                            "TW_LOG_LABEL_CONFLICT squad_id=%s previous=%s current=%s previous_source=%s current_source=%s"
+                            % (label_squad_id, previous_label, label_value,
+                               dict_squad_label_sources.get(label_squad_id),
+                               {"event_id": label_event_id, "status": label_status}),
+                            identifier=guild_id
+                        )
+                    dict_squad_labels[label_squad_id] = label_value
+                    dict_squad_label_sources[label_squad_id] = {
+                        "event_id": label_event_id, "status": label_status
+                    }
             except (KeyError, IndexError, TypeError, AttributeError):
                 continue
 
@@ -2413,17 +2429,38 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
                 else:
                     if activity["zoneData"]["guildId"] == guild_id:
                         if "warSquad" in activity:
-                            squad_id = activity["warSquad"]["squadId"]
+                            squad_id = activity["warSquad"].get("squadId")
                             war_squad = activity["warSquad"]
+                            squad_status = war_squad.get("squadStatus", "UNKNOWN_STATUS")
                             leader_opponent = dict_squad_labels.get(squad_id, "UNKNOWN_LEADER@UNKNOWN_PLAYER")
+                            if not squad_id:
+                                golog.log(
+                                    "WAR",
+                                    "TW_LOG_MISSING_SQUAD_ID status=%s author=%s warSquad_fields=%s data_fields=%s"
+                                    % (squad_status, author, sorted(war_squad.keys()),
+                                       sorted(activity.keys())),
+                                    identifier=guild_id
+                                )
                             if war_squad.get("squad", {}).get("cell"):
                                 cells = war_squad["squad"]["cell"]
                                 opponent = war_squad.get("playerName") or "UNKNOWN_PLAYER"
                                 leader_id = cells[0].get("unitDefId", "").split(":")[0]
                                 leader = dict_unitsList.get(leader_id, {}).get("name") or "UNKNOWN_LEADER"
                                 leader_opponent = leader + "@" + opponent
+                                indexed_label = dict_squad_labels.get(squad_id)
+                                if indexed_label and indexed_label != leader_opponent:
+                                    golog.log(
+                                        "WAR",
+                                        "TW_LOG_EVENT_LABEL_MISMATCH squad_id=%s indexed=%s event=%s status=%s indexed_source=%s"
+                                        % (squad_id, indexed_label, leader_opponent,
+                                           squad_status, dict_squad_label_sources.get(squad_id)),
+                                        identifier=guild_id
+                                    )
                                 if squad_id:
                                     dict_squad_labels[squad_id] = leader_opponent
+                                    dict_squad_label_sources[squad_id] = {
+                                        "event_id": event_id, "status": squad_status
+                                    }
 
                                 count_dead = sum(
                                     1 for cell in cells
@@ -2448,7 +2485,7 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
                                 })
                             elif squad_id in dict_squads and dict_squads[squad_id].get("leader"):
                                 leader_opponent = dict_squads[squad_id]["leader"]
-                            if leader_opponent == "UNKNOWN_LEADER@UNKNOWN_PLAYER":
+                            if leader_opponent == "UNKNOWN_LEADER@UNKNOWN_PLAYER" or "None@" in leader_opponent or "@None" in leader_opponent:
                                 golog.log(
                                     "WAR",
                                     "TW_LOG_UNRESOLVED_SQUAD squad_id=%s status=%s author=%s fields=%s"
