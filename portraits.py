@@ -106,30 +106,34 @@ def get_datacron_image(datacron):
             except (requests.RequestException, OSError):
                 icon = None
         else:
-            normalized = icon_name.replace("\\\\", "/")
-            if normalized.startswith("IMAGES/"):
+            normalized = icon_name.replace("\\", "/").lstrip("/")
+            # Match portrait.php: character scope icons are stored under
+            # IMAGES/CHARACTERS; all other relative scope icons are datacron
+            # textures under IMAGES/DATACRONS.
+            if normalized.upper().startswith("IMAGES/"):
                 icon_path = normalized
-            elif normalized.startswith("CHARACTERS/"):
+            elif normalized.upper().startswith("CHARACTERS/"):
                 icon_path = os.path.join("IMAGES", normalized)
             else:
                 icon_path = os.path.join("IMAGES", "DATACRONS", normalized)
 
-            if icon_path and not os.path.splitext(icon_path)[1]:
+            if not os.path.splitext(icon_path)[1]:
                 icon_path += ".png"
 
-            if icon_path and not os.path.exists(icon_path):
+            if not os.path.exists(icon_path):
                 folder = os.path.dirname(icon_path)
                 os.makedirs(folder, exist_ok=True)
                 texture = os.path.splitext(os.path.basename(icon_path))[0]
                 try:
-                    download_texture(texture, folder, os.path.splitext(os.path.basename(icon_path))[0])
+                    download_texture(texture, folder, texture)
                 except (OSError, requests.RequestException) as exc:
                     golog.log("WAR", "cannot download datacron scope icon %s: %s" % (icon_name, exc))
 
             try:
                 with Image.open(icon_path) as source:
                     icon = source.convert("RGBA")
-            except (OSError, TypeError):
+            except (OSError, TypeError) as exc:
+                golog.log("WAR", "cannot load datacron scope icon %s from %s: %s" % (icon_name, icon_path, exc))
                 icon = None
 
         if icon is not None:
