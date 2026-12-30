@@ -4,6 +4,7 @@ import math
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import json
 import io
+from PIL import ImageOps
 
 import golog
 import data
@@ -143,8 +144,26 @@ def get_datacron_image(datacron):
 
         if icon is not None:
             icon_size = int(size * 0.25)
-            icon = icon.resize((icon_size, icon_size), Image.LANCZOS)
-            image.alpha_composite(icon, ((size - icon_size) // 2, int(size * 0.04)))
+            # Crop to a square and clip the scope icon to a clean circle.
+            icon = ImageOps.fit(icon, (icon_size, icon_size), method=Image.LANCZOS)
+            circle_mask = Image.new("L", (icon_size, icon_size), 0)
+            ImageDraw.Draw(circle_mask).ellipse(
+                (0, 0, icon_size - 1, icon_size - 1), fill=255
+            )
+            icon.putalpha(circle_mask)
+
+            icon_x = (size - icon_size) // 2
+            icon_y = int(size * 0.04)
+            image.alpha_composite(icon, (icon_x, icon_y))
+
+            # A subtle white outline keeps the circular icon visible against
+            # the dark datacron artwork without overpowering the icon itself.
+            frame_width = max(1, int(size * 0.008))
+            ImageDraw.Draw(image).ellipse(
+                (icon_x, icon_y, icon_x + icon_size - 1, icon_y + icon_size - 1),
+                outline=(255, 255, 255, 230),
+                width=frame_width
+            )
             golog.log("INFO", "TW_DATACRON_ICON_RENDERED id=%s value=%s path=%s size=%s"
                       % (datacron.get("id"), icon_name, icon_path, icon.size))
     else:
