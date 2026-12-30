@@ -82,6 +82,7 @@ MAX_MSG_SIZE = 1900 #keep some margin for extra formating characters
 bot_test_mode = False
 bot_background_tasks = True
 bot_on_message = True
+bot_admin_only_mode = False
 
 ## Shared runtime state
 
@@ -112,9 +113,28 @@ class MyCommandTree(app_commands.CommandTree):
             )
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        # test-admin is an exclusive admin-only instance: never execute
+        # application commands (including autocomplete) from other users.
+        user_id = str(interaction.user.id)
+        is_admin = user_id in config.GO_ADMIN_IDS.split()
+        if bot_admin_only_mode and not is_admin:
+            command_name = getattr(interaction, "command", None)
+            command_name = getattr(command_name, "qualified_name", None) or interaction.data.get("name", "unknown")
+            golog.log(
+                "INFO",
+                "TEST MODE - ignored application interaction "
+                + str(command_name)
+                + " from user "
+                + user_id
+                + " (pid "
+                + str(os.getpid())
+                + ")"
+            )
+            return False
+
         # Both production and development receive the same application command.
         # Only the instance holding the admin user's active lease may execute it.
-        if str(interaction.user.id) in config.GO_ADMIN_IDS.split():
+        if is_admin:
             return await bot_command_ownership.should_process_command(
                 interaction.user.id
             )
@@ -189,7 +209,22 @@ class AdminCommandOwnedElsewhere(commands.CheckFailure):
 
 
 async def command_ownership_check(ctx):
-    if str(ctx.author.id) not in config.GO_ADMIN_IDS.split():
+    user_id = str(ctx.author.id)
+    is_admin = user_id in config.GO_ADMIN_IDS.split()
+    if bot_admin_only_mode and not is_admin:
+        golog.log(
+            "INFO",
+            "TEST MODE - ignored prefix command "
+            + (ctx.command.qualified_name if ctx.command else "unknown")
+            + " from user "
+            + user_id
+            + " (pid "
+            + str(os.getpid())
+            + ")"
+        )
+        raise commands.CheckFailure("Test-admin instance only accepts administrator commands")
+
+    if not is_admin:
         return True
 
     if not await bot_command_ownership.should_process_command(ctx.author.id):
@@ -3774,6 +3809,10 @@ async def manage_reaction_add(user, message, reaction, emoji):
 async def on_message(message):
     try:
         is_owner = (str(message.author.id) in config.GO_ADMIN_IDS.split(' '))
+        if bot_admin_only_mode and not is_owner:
+            # Do not let the test-admin instance process ordinary users'
+            # messages or prefix commands.
+            return
 
         if isinstance(message.channel, DMChannel):
             channel_name = "DM"
@@ -11191,6 +11230,7 @@ async def main():
     global bot_test_mode
     global bot_background_tasks
     global bot_on_message
+    global bot_admin_only_mode
     global bot
 
     admin_ownership_mode = False
@@ -11206,7 +11246,9 @@ async def main():
         bot_test_mode = True
         if "test-admin" in sys.argv[1:]:
             admin_ownership_mode = True
+            bot_admin_only_mode = True
             golog.log("INFO", "TEST MODE - exclusive admin command ownership enabled")
+            golog.log("INFO", "TEST MODE - non-admin commands and messages will be ignored")
         if "noloop" in sys.argv[1:]:
             golog.log("INFO", "Disable loops")
             bot_background_tasks = False
