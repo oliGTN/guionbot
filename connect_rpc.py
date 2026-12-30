@@ -2023,7 +2023,11 @@ async def get_logs_from_database(guild_id, text_filter=""):
             fallback = fallback_labels.get(event_id)
             if fallback:
                 squad_player_id, leader_id, opponent = fallback
-                leader = dict_units.get(str(leader_id).split(":")[0], {}).get("name", leader_id)
+            leader = (
+                dict_units.get(str(leader_id).split(":")[0], {}).get("name")
+                if leader_id else None
+            ) or "UNKNOWN_LEADER"
+            opponent = opponent or "UNKNOWN_PLAYER"
         if event_type == "DEPLOY":
             activity_txt = "DEFENSE@" + zone_name + ": " + str(author) + " a posé une team " + str(leader)
         elif event_type == "SQUADAVAILABLE":
