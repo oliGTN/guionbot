@@ -1932,7 +1932,7 @@ async def get_logs_from_database(guild_id, text_filter=""):
         tb_params.insert(1, pattern)
 
     tw_query = """
-        SELECT UNIX_TIMESTAMP(e.timestamp) * 1000,
+        SELECT e.id, UNIX_TIMESTAMP(e.timestamp) * 1000,
                e.event_type, e.zone_id, e.author_id,
                COALESCE(author.name, e.author_id),
                e.squad_id, e.squad_player_id,
@@ -1967,22 +1967,77 @@ async def get_logs_from_database(guild_id, text_filter=""):
         connect_mysql.get_table_async(tb_query, tuple(tb_params))
     )
 
+    # A SQUADAVAILABLE event may contain no squad payload. In the live
+    # event parser this reuses the squad label indexed from the corresponding
+    # SQUADLOCKED event and renders the availability as an abandonment.
+    # Reproduce that behaviour for persisted events by finding the latest
+    # preceding SQUADLOCKED event for the same squad in the same TW history.
+    available_rows = [
+        row for row in (tw_rows or [])
+        if row[2] == "SQUADAVAILABLE" and row[7]
+        and (row[8] is None or row[9] is None)
+    ]
+    fallback_labels = {}
+    if available_rows:
+        fallback_query = """
+            SELECT available.id, locked.squad_player_id, locked.squad_leader
+            FROM tw_events AS available
+            INNER JOIN tw_events AS locked
+                ON locked.id = (
+                    SELECT previous.id
+                    FROM tw_events AS previous
+                    WHERE previous.tw_id = available.tw_id
+                      AND previous.squad_id = available.squad_id
+                      AND previous.event_type = 'SQUADLOCKED'
+                      AND (
+                          previous.timestamp < available.timestamp
+                          OR (previous.timestamp = available.timestamp AND previous.id < available.id)
+                      )
+                    ORDER BY previous.timestamp DESC, previous.id DESC
+                    LIMIT 1
+                )
+            WHERE available.id IN (%s)
+        """ % ",".join(["%s"] * len(available_rows))
+        fallback_rows = await connect_mysql.get_table_async(
+            fallback_query, tuple(row[0] for row in available_rows)
+        )
+        fallback_labels = {
+            row[0]: (row[1], row[2]) for row in (fallback_rows or [])
+        }
+
     list_tw_logs = []
     for row in tw_rows or []:
-        (event_ts, event_type, zone_id, author_id, author,
+        (event_id, event_ts, event_type, zone_id, author_id, author,
          squad_id, squad_player_id, opponent, leader_id, squad_size,
          squad_dead, squad_tm, score_delta, score_total) = row
         zone_name = dict_tw.get(zone_id, zone_id)
         leader = dict_units.get(str(leader_id).split(":")[0], {}).get("name", leader_id)
+        missing_available_payload = (
+            event_type == "SQUADAVAILABLE"
+            and (squad_player_id is None or leader_id is None)
+        )
+        if missing_available_payload:
+            fallback = fallback_labels.get(event_id)
+            if fallback:
+                squad_player_id, leader_id = fallback
+                opponent_row = await connect_mysql.get_value_async(
+                    "SELECT name FROM players WHERE playerId=%s", (squad_player_id,)
+                ) if squad_player_id else None
+                opponent = opponent_row or squad_player_id
+                leader = dict_units.get(str(leader_id).split(":")[0], {}).get("name", leader_id)
         if event_type == "DEPLOY":
             activity_txt = "DEFENSE@" + zone_name + ": " + str(author) + " a posé une team " + str(leader)
         elif event_type == "SQUADAVAILABLE":
             activity_txt = "DEFAITE@" + zone_name + " : " + str(author) + " a perdu contre " + str(leader) + "@" + str(opponent)
-            activity_txt += " (" + str(squad_dead or 0) + " morts)"
-            if squad_dead == 0 and squad_tm:
-                activity_txt = "💥" + activity_txt + " >>> TM !!!"
-            else:
+            if missing_available_payload:
+                activity_txt += " (abandon)"
                 activity_txt = "❌" + activity_txt
+            else:
+                activity_txt += " (" + str(squad_dead or 0) + " morts)"
+                if squad_dead == 0 and squad_tm:
+                    activity_txt = "💥" + activity_txt + " >>> TM !!!"
+                else:
+                    activity_txt = "❌" + activity_txt
         elif event_type == "SQUADDEFEATED":
             activity_txt = "✅VICTOIRE@" + zone_name + ": " + str(author) + " a gagné contre " + str(leader) + "@" + str(opponent)
         elif event_type == "SQUADLOCKED":
