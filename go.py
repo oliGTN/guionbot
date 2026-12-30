@@ -6087,7 +6087,7 @@ def filter_tw_best_teams(tw_teams):
                         )
                         datacron_img = portraits.get_datacron_image(t.get("datacron"))
                         if datacron_img is not None:
-                            team_img = portraits.add_vertical(team_img, datacron_img)
+                            team_img = portraits.add_horizontal(team_img, datacron_img)
                         list_team_img.append(team_img)
 
                 best_teams[unit_type_txt][beaten_txt] = {"fights": max_fights,
