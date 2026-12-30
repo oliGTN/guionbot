@@ -1967,46 +1967,13 @@ async def get_logs_from_database(guild_id, text_filter=""):
         connect_mysql.get_table_async(tb_query, tuple(tb_params))
     )
 
-    # A SQUADAVAILABLE event may contain no squad payload. In the live
-    # event parser this reuses the squad label indexed from the corresponding
-    # SQUADLOCKED event and renders the availability as an abandonment.
-    # Reproduce that behaviour for persisted events by finding the latest
-    # preceding SQUADLOCKED event for the same squad in the same TW history.
-    available_rows = [
-        row for row in (tw_rows or [])
-        if row[2] == "SQUADAVAILABLE" and row[6]
-        and (row[7] is None or row[9] is None)
-    ]
-    fallback_labels = {}
-    if available_rows:
-        fallback_query = """
-            SELECT available.id, locked.squad_player_id, locked.squad_leader,
-                   COALESCE(locked_opponent.name, locked.squad_player_id)
-            FROM tw_events AS available
-            INNER JOIN tw_events AS locked
-                ON locked.id = (
-                    SELECT previous.id
-                    FROM tw_events AS previous
-                    WHERE previous.tw_id = available.tw_id
-                      AND previous.squad_id = available.squad_id
-                      AND previous.event_type = 'SQUADLOCKED'
-                      AND (
-                          previous.timestamp < available.timestamp
-                          OR (previous.timestamp = available.timestamp AND previous.id < available.id)
-                      )
-                    ORDER BY previous.timestamp DESC, previous.id DESC
-                    LIMIT 1
-                )
-            LEFT JOIN players AS locked_opponent
-                ON locked_opponent.playerId = locked.squad_player_id
-            WHERE available.id IN (%s)
-        """ % ",".join(["%s"] * len(available_rows))
-        fallback_rows = await connect_mysql.get_table_async(
-            fallback_query, tuple(row[0] for row in available_rows)
-        )
-        fallback_labels = {
-            row[0]: (row[1], row[2], row[3]) for row in (fallback_rows or [])
-        }
+    # Build the shared TW squad-label index from persisted SQUADLOCKED events.
+    # The caller merges these labels with live RPC labels before rendering either source.
+    dict_squad_labels = {}
+    for row in tw_rows or []:
+        if row[2] == "SQUADLOCKED" and row[6] and row[9]:
+            leader_name = dict_units.get(str(row[9]).split(":")[0], {}).get("name", row[9])
+            dict_squad_labels[row[6]] = str(leader_name) + "@" + str(row[8] or "UNKNOWN_PLAYER")
 
     list_tw_logs = []
     for row in tw_rows or []:
@@ -2015,24 +1982,19 @@ async def get_logs_from_database(guild_id, text_filter=""):
          squad_dead, squad_tm, score_delta, score_total) = row
         zone_name = dict_tw.get(zone_id, zone_id)
         leader = dict_units.get(str(leader_id).split(":")[0], {}).get("name", leader_id)
-        missing_available_payload = (
-            event_type == "SQUADAVAILABLE"
-            and (squad_player_id is None or leader_id is None)
-        )
-        if missing_available_payload:
-            fallback = fallback_labels.get(event_id)
-            if fallback:
-                squad_player_id, leader_id, opponent = fallback
-            leader = (
-                dict_units.get(str(leader_id).split(":")[0], {}).get("name")
-                if leader_id else None
-            ) or "UNKNOWN_LEADER"
+        squad_label = dict_squad_labels.get(squad_id)
+        if event_type in ("SQUADAVAILABLE", "SQUADDEFEATED") and not squad_label:
+            # Never render an end-of-fight event without its matching start.
+            continue
+        if event_type in ("SQUADAVAILABLE", "SQUADDEFEATED") and (squad_player_id is None or leader_id is None):
+            leader, opponent = squad_label.split("@", 1)
+        elif event_type == "SQUADLOCKED":
             opponent = opponent or "UNKNOWN_PLAYER"
         if event_type == "DEPLOY":
             activity_txt = "DEFENSE@" + zone_name + ": " + str(author) + " a posé une team " + str(leader)
         elif event_type == "SQUADAVAILABLE":
             activity_txt = "DEFAITE@" + zone_name + " : " + str(author) + " a perdu contre " + str(leader) + "@" + str(opponent)
-            if missing_available_payload:
+            if squad_player_id is None or leader_id is None:
                 activity_txt += " (abandon)"
                 activity_txt = "❌" + activity_txt
             else:
@@ -2069,7 +2031,7 @@ async def get_logs_from_database(guild_id, text_filter=""):
             continue
         list_tb_logs.append([int(event_ts), activity_txt])
 
-    return list_tw_logs, list_tb_logs
+    return list_tw_logs, list_tb_logs, dict_squad_labels
 
 
 async def get_guildLog_messages(
@@ -2248,11 +2210,12 @@ async def get_guildLog_messages(
             % (event_group_count, event_count, chatLatest_ts),
             identifier=guild_id
         )
-        list_chat_events, list_tw_logs, list_tb_logs = await get_logs_from_events(dict_events, guild_id, chatLatest_ts)
-
-        # TW/TB history is read from the normalized SQL event tables. This is
-        # independent of active event status and of channels currently in guild data.
-        db_tw_logs, db_tb_logs = await get_logs_from_database(guild_id, text_filter)
+        # Read persisted TW/TB rows first so the same squad-label index can be
+        # shared with live events before either source renders fight-end entries.
+        db_tw_logs, db_tb_logs, db_squad_labels = await get_logs_from_database(guild_id, text_filter)
+        list_chat_events, list_tw_logs, list_tb_logs = await get_logs_from_events(
+            dict_events, guild_id, chatLatest_ts, external_squad_labels=db_squad_labels
+        )
         list_tw_logs.extend(db_tw_logs)
         list_tb_logs.extend(db_tb_logs)
 
@@ -2323,7 +2286,7 @@ async def get_guildLog_messages(
                    "TB":   [tblogChan_id, list_tb_logs],
                    "rpc":  {"guild": dict_guild, "events": dict_events}}
 
-async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
+async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], external_squad_labels=None):
     calling_func = inspect.stack()[1][3]
     golog.log(
             "INFO",
@@ -2343,7 +2306,7 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
     # Build a label index before rendering logs. RPC event groups are not
     # guaranteed to be chronological, and a SQUADAVAILABLE event may omit the
     # squad payload while its matching SQUADLOCKED/SQUADDEFEATED event has it.
-    dict_squad_labels = {}
+    dict_squad_labels = dict(external_squad_labels or {})
     dict_squad_label_sources = {}
     for label_group_id, label_events in dict_events.items():
         if not label_group_id.startswith("TERRITORY_WAR_EVENT"):
@@ -2551,6 +2514,10 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[]):
                                        sorted(war_squad.keys())),
                                     identifier=guild_id
                                 )
+
+                            if activity["warSquad"]["squadStatus"] in ("SQUADAVAILABLE", "SQUADDEFEATED") and not dict_squad_labels.get(squad_id):
+                                # End events without a matching start event are intentionally omitted.
+                                continue
 
                             if activity["warSquad"]["squadStatus"]=="SQUADAVAILABLE":
                                 activity_txt = "DEFAITE@"+zone_name+" : "+author+" a perdu contre "+leader_opponent
