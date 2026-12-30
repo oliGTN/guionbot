@@ -2594,67 +2594,67 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                     if event_ts > chatLatest_ts:
                         list_tw_logs.append([event_ts, activity_txt])
 
-        elif event_group_id.startswith("TB_EVENT"):
-            author = event["authorName"]
-            data=event["data"][0]
-            activity=data["activity"]
-            if "CONFLICT_CONTRIBUTION" in activity["zoneData"]["activityLogMessage"]["key"]:
-                zone_data = activity["zoneData"]
-                zone_id = zone_data["zoneId"]
-                zone_name = dict_tb[zone_id]["name"]
-                phases_ok = zone_data["activityLogMessage"]["param"][2]["paramValue"][0]
-                phases_tot = zone_data["activityLogMessage"]["param"][3]["paramValue"][0]
-
-                if event_phase!="":
-                    activity_txt = event_phase + " - "
-                    else:
-                        activity_txt = ""
-                    activity_txt += "COMBAT: "+author+" "+str(phases_ok)+"/"+str(phases_tot)+" en "+zone_name
-                    if event_ts > chatLatest_ts:
-                        list_tb_logs.append([event_ts, activity_txt])
-
-                elif "COVERT_COMPLETE" in activity["zoneData"]["activityLogMessage"]["key"]:
+            elif event_group_id.startswith("TB_EVENT"):
+                author = event["authorName"]
+                data=event["data"][0]
+                activity=data["activity"]
+                if "CONFLICT_CONTRIBUTION" in activity["zoneData"]["activityLogMessage"]["key"]:
                     zone_data = activity["zoneData"]
                     zone_id = zone_data["zoneId"]
                     zone_name = dict_tb[zone_id]["name"]
+                    phases_ok = zone_data["activityLogMessage"]["param"][2]["paramValue"][0]
+                    phases_tot = zone_data["activityLogMessage"]["param"][3]["paramValue"][0]
 
-                    activity_txt = "SPECIAL: "+author+" victoire en "+zone_name
-                    if event_ts > chatLatest_ts:
-                        list_tb_logs.append([event_ts, activity_txt])
+                    if event_phase!="":
+                        activity_txt = event_phase + " - "
+                        else:
+                            activity_txt = ""
+                        activity_txt += "COMBAT: "+author+" "+str(phases_ok)+"/"+str(phases_tot)+" en "+zone_name
+                        if event_ts > chatLatest_ts:
+                            list_tb_logs.append([event_ts, activity_txt])
 
-                elif "CONFLICT_DEPLOY" in activity["zoneData"]["activityLogMessage"]["key"]:
-                    zone_data = activity["zoneData"]
-                    zone_id = zone_data["zoneId"]
-                    if zone_id in dict_tb:
+                    elif "COVERT_COMPLETE" in activity["zoneData"]["activityLogMessage"]["key"]:
+                        zone_data = activity["zoneData"]
+                        zone_id = zone_data["zoneId"]
                         zone_name = dict_tb[zone_id]["name"]
-                    else:
-                        zone_name = zone_id
-                    points = zone_data["activityLogMessage"]["param"][0]["paramValue"][0]
 
-                    activity_txt = "DEPLOIEMENT: "+author+" déploie "+str(points)+" en "+zone_name
+                        activity_txt = "SPECIAL: "+author+" victoire en "+zone_name
+                        if event_ts > chatLatest_ts:
+                            list_tb_logs.append([event_ts, activity_txt])
 
-                    if event_ts > chatLatest_ts:
-                        list_tb_logs.append([event_ts, activity_txt])
+                    elif "CONFLICT_DEPLOY" in activity["zoneData"]["activityLogMessage"]["key"]:
+                        zone_data = activity["zoneData"]
+                        zone_id = zone_data["zoneId"]
+                        if zone_id in dict_tb:
+                            zone_name = dict_tb[zone_id]["name"]
+                        else:
+                            zone_name = zone_id
+                        points = zone_data["activityLogMessage"]["param"][0]["paramValue"][0]
 
-                elif "RECON_CONTRIBUTION" in activity["zoneData"]["activityLogMessage"]["key"]:
-                    zone_data = activity["zoneData"]
-                    zone_id = zone_data["zoneId"]
-                    if zone_id in dict_tb:
-                        zone_name = dict_tb[zone_id]["name"]
-                    else:
-                        zone_name = zone_id
-                    points = zone_data["activityLogMessage"]["param"][0]["paramValue"][0]
-                    done_platoons = zone_data["activityLogMessage"]["param"][2]["paramValue"][0]
-                    total_platoons = zone_data["activityLogMessage"]["param"][3]["paramValue"][0]
+                        activity_txt = "DEPLOIEMENT: "+author+" déploie "+str(points)+" en "+zone_name
 
-                    activity_txt = "PELOTONS: "+author+" termine un peloton en "+zone_name+" ("+str(done_platoons)+"/"+str(total_platoons)+" remplis)"
+                        if event_ts > chatLatest_ts:
+                            list_tb_logs.append([event_ts, activity_txt])
 
-                    if event_ts > chatLatest_ts:
-                        list_tb_logs.append([event_ts, activity_txt])
+                    elif "RECON_CONTRIBUTION" in activity["zoneData"]["activityLogMessage"]["key"]:
+                        zone_data = activity["zoneData"]
+                        zone_id = zone_data["zoneId"]
+                        if zone_id in dict_tb:
+                            zone_name = dict_tb[zone_id]["name"]
+                        else:
+                            zone_name = zone_id
+                        points = zone_data["activityLogMessage"]["param"][0]["paramValue"][0]
+                        done_platoons = zone_data["activityLogMessage"]["param"][2]["paramValue"][0]
+                        total_platoons = zone_data["activityLogMessage"]["param"][3]["paramValue"][0]
 
-    return list_chat_events, list_tw_logs, list_tb_logs
+                        activity_txt = "PELOTONS: "+author+" termine un peloton en "+zone_name+" ("+str(done_platoons)+"/"+str(total_platoons)+" remplis)"
 
-##################################################
+                        if event_ts > chatLatest_ts:
+                            list_tb_logs.append([event_ts, activity_txt])
+
+        return list_chat_events, list_tw_logs, list_tb_logs
+
+    ##################################################
 async def tag_tb_undeployed_players(guild_id, force_update, allyCode=None,
                                     ignored_allyCodes=[], tb_data=None):
     dict_tb=godata.get("tb_definition.json")
