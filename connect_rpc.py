@@ -2459,147 +2459,147 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                             list_tw_logs.append([event_ts, activity_txt])
                 else:
                     if "warSquad" in activity:
-                            squad_id = activity["warSquad"].get("squadId")
-                            war_squad = activity["warSquad"]
-                            squad_status = war_squad.get("squadStatus", "UNKNOWN_STATUS")
-                            leader_opponent = dict_squad_labels.get(squad_id, "UNKNOWN_LEADER@UNKNOWN_PLAYER")
-                            if not squad_id:
+                        squad_id = activity["warSquad"].get("squadId")
+                        war_squad = activity["warSquad"]
+                        squad_status = war_squad.get("squadStatus", "UNKNOWN_STATUS")
+                        leader_opponent = dict_squad_labels.get(squad_id, "UNKNOWN_LEADER@UNKNOWN_PLAYER")
+                        if not squad_id:
+                            golog.log(
+                                "WAR",
+                                "TW_LOG_MISSING_SQUAD_ID status=%s author=%s warSquad_fields=%s data_fields=%s"
+                                % (squad_status, author, sorted(war_squad.keys()),
+                                   sorted(activity.keys())),
+                                identifier=guild_id
+                            )
+                        if war_squad.get("squad", {}).get("cell"):
+                            cells = war_squad["squad"]["cell"]
+                            opponent = war_squad.get("playerName") or "UNKNOWN_PLAYER"
+                            leader_id = cells[0].get("unitDefId", "").split(":")[0]
+                            leader = dict_unitsList.get(leader_id, {}).get("name") or "UNKNOWN_LEADER"
+                            leader_opponent = leader + "@" + opponent
+                            indexed_label = dict_squad_labels.get(squad_id)
+                            if indexed_label and indexed_label != leader_opponent:
                                 golog.log(
                                     "WAR",
-                                    "TW_LOG_MISSING_SQUAD_ID status=%s author=%s warSquad_fields=%s data_fields=%s"
-                                    % (squad_status, author, sorted(war_squad.keys()),
-                                       sorted(activity.keys())),
+                                    "TW_LOG_EVENT_LABEL_MISMATCH squad_id=%s indexed=%s event=%s status=%s indexed_source=%s"
+                                    % (squad_id, indexed_label, leader_opponent,
+                                       squad_status, dict_squad_label_sources.get(squad_id)),
                                     identifier=guild_id
                                 )
-                            if war_squad.get("squad", {}).get("cell"):
-                                cells = war_squad["squad"]["cell"]
-                                opponent = war_squad.get("playerName") or "UNKNOWN_PLAYER"
-                                leader_id = cells[0].get("unitDefId", "").split(":")[0]
-                                leader = dict_unitsList.get(leader_id, {}).get("name") or "UNKNOWN_LEADER"
-                                leader_opponent = leader + "@" + opponent
-                                indexed_label = dict_squad_labels.get(squad_id)
-                                if indexed_label and indexed_label != leader_opponent:
-                                    golog.log(
-                                        "WAR",
-                                        "TW_LOG_EVENT_LABEL_MISMATCH squad_id=%s indexed=%s event=%s status=%s indexed_source=%s"
-                                        % (squad_id, indexed_label, leader_opponent,
-                                           squad_status, dict_squad_label_sources.get(squad_id)),
-                                        identifier=guild_id
-                                    )
-                                if squad_id:
-                                    dict_squad_labels[squad_id] = leader_opponent
-                                    dict_squad_label_sources[squad_id] = {
-                                        "event_id": event_id, "status": squad_status
-                                    }
+                            if squad_id:
+                                dict_squad_labels[squad_id] = leader_opponent
+                                dict_squad_label_sources[squad_id] = {
+                                    "event_id": event_id, "status": squad_status
+                                }
 
-                                count_dead = sum(
-                                    1 for cell in cells
-                                    if cell.get("unitState", {}).get("healthPercent") == "0"
-                                )
-                                if squad_id not in dict_squads:
-                                    dict_squads[squad_id] = {}
-                                    delta_dead = 0
+                            count_dead = sum(
+                                1 for cell in cells
+                                if cell.get("unitState", {}).get("healthPercent") == "0"
+                            )
+                            if squad_id not in dict_squads:
+                                dict_squads[squad_id] = {}
+                                delta_dead = 0
+                                squad_size = len(cells)
+                            else:
+                                delta_dead = count_dead - dict_squads[squad_id].get("dead", 0)
+                                if delta_dead < 0:
+                                    # Some snapshots temporarily report fewer dead units.
+                                    count_dead = dict_squads[squad_id].get("dead", count_dead)
+                                    squad_size = len(cells) - delta_dead
+                                else:
                                     squad_size = len(cells)
-                                else:
-                                    delta_dead = count_dead - dict_squads[squad_id].get("dead", 0)
-                                    if delta_dead < 0:
-                                        # Some snapshots temporarily report fewer dead units.
-                                        count_dead = dict_squads[squad_id].get("dead", count_dead)
-                                        squad_size = len(cells) - delta_dead
-                                    else:
-                                        squad_size = len(cells)
-                                dict_squads[squad_id].update({
-                                    "leader": leader_opponent,
-                                    "size": squad_size,
-                                    "dead": count_dead
-                                })
-                            elif squad_id in dict_squads and dict_squads[squad_id].get("leader"):
-                                leader_opponent = dict_squads[squad_id]["leader"]
-                            if leader_opponent == "UNKNOWN_LEADER@UNKNOWN_PLAYER" or "None@" in leader_opponent or "@None" in leader_opponent:
-                                golog.log(
-                                    "WAR",
-                                    "TW_LOG_UNRESOLVED_SQUAD squad_id=%s status=%s author=%s fields=%s"
-                                    % (squad_id, war_squad.get("squadStatus"), author,
-                                       sorted(war_squad.keys())),
-                                    identifier=guild_id
-                                )
+                            dict_squads[squad_id].update({
+                                "leader": leader_opponent,
+                                "size": squad_size,
+                                "dead": count_dead
+                            })
+                        elif squad_id in dict_squads and dict_squads[squad_id].get("leader"):
+                            leader_opponent = dict_squads[squad_id]["leader"]
+                        if leader_opponent == "UNKNOWN_LEADER@UNKNOWN_PLAYER" or "None@" in leader_opponent or "@None" in leader_opponent:
+                            golog.log(
+                                "WAR",
+                                "TW_LOG_UNRESOLVED_SQUAD squad_id=%s status=%s author=%s fields=%s"
+                                % (squad_id, war_squad.get("squadStatus"), author,
+                                   sorted(war_squad.keys())),
+                                identifier=guild_id
+                            )
 
-                            if activity["warSquad"]["squadStatus"] in ("SQUADAVAILABLE", "SQUADDEFEATED") and not dict_squad_labels.get(squad_id):
-                                # End events without a matching start event are intentionally omitted.
-                                continue
+                        if activity["warSquad"]["squadStatus"] in ("SQUADAVAILABLE", "SQUADDEFEATED") and not dict_squad_labels.get(squad_id):
+                            # End events without a matching start event are intentionally omitted.
+                            continue
 
-                            if activity["warSquad"]["squadStatus"]=="SQUADAVAILABLE":
-                                activity_txt = "DEFAITE@"+zone_name+" : "+author+" a perdu contre "+leader_opponent
-                                if "squad" in activity["warSquad"]:
-                                    count_dead=0
-                                    squad_size = len(activity["warSquad"]["squad"]["cell"])
-                                    remaining_tm=False
-                                    for cell in activity["warSquad"]["squad"]["cell"]:
-                                        if cell["unitState"]["healthPercent"] == "0":
-                                            count_dead+=1
-                                        if cell["unitState"]["turnPercent"] != "0":
-                                            remaining_tm=True
-                                    #activity_txt += " (reste "+str(squad_size-count_dead)+")"
-                                    activity_txt += " ("+str(delta_dead)+" morts)"
+                        if activity["warSquad"]["squadStatus"]=="SQUADAVAILABLE":
+                            activity_txt = "DEFAITE@"+zone_name+" : "+author+" a perdu contre "+leader_opponent
+                            if "squad" in activity["warSquad"]:
+                                count_dead=0
+                                squad_size = len(activity["warSquad"]["squad"]["cell"])
+                                remaining_tm=False
+                                for cell in activity["warSquad"]["squad"]["cell"]:
+                                    if cell["unitState"]["healthPercent"] == "0":
+                                        count_dead+=1
+                                    if cell["unitState"]["turnPercent"] != "0":
+                                        remaining_tm=True
+                                #activity_txt += " (reste "+str(squad_size-count_dead)+")"
+                                activity_txt += " ("+str(delta_dead)+" morts)"
 
-                                    if count_dead==0 and remaining_tm:
-                                        if "tm_ts" in dict_squads[squad_id]:
-                                            #already a TM registered for this squad
-                                            if dict_squads[squad_id]["tm_ts"] < event_ts:
-                                                #this is a 2nd TM, not critical
-                                                activity_txt = "\N{CROSS MARK}"+activity_txt+" (TM sur un TM)"
-                                            else:
-                                                #This is the first TM (should not happen if events are ordered by time)
-                                                activity_txt = "\U0001F4A5"+activity_txt+" >>> TM !!!" #Collision
+                                if count_dead==0 and remaining_tm:
+                                    if "tm_ts" in dict_squads[squad_id]:
+                                        #already a TM registered for this squad
+                                        if dict_squads[squad_id]["tm_ts"] < event_ts:
+                                            #this is a 2nd TM, not critical
+                                            activity_txt = "\N{CROSS MARK}"+activity_txt+" (TM sur un TM)"
                                         else:
-                                            #no TM registered yet, this is the first TM
+                                            #This is the first TM (should not happen if events are ordered by time)
                                             activity_txt = "\U0001F4A5"+activity_txt+" >>> TM !!!" #Collision
-
-                                        #register TM timestamp
-                                        dict_squads[squad_id]["tm_ts"] = event_ts
                                     else:
-                                        activity_txt = "\N{CROSS MARK}"+activity_txt
+                                        #no TM registered yet, this is the first TM
+                                        activity_txt = "\U0001F4A5"+activity_txt+" >>> TM !!!" #Collision
 
+                                    #register TM timestamp
+                                    dict_squads[squad_id]["tm_ts"] = event_ts
                                 else:
-                                    activity_txt += " (abandon)"
                                     activity_txt = "\N{CROSS MARK}"+activity_txt
 
-
-                            elif activity["warSquad"]["squadStatus"]=="SQUADDEFEATED":
-                                if "squad" in activity["warSquad"]:
-                                    activity_txt = "VICTOIRE@"+zone_name+": "+author+" a gagné contre "+leader_opponent
-                                    activity_txt = "\N{WHITE HEAVY CHECK MARK}"+activity_txt
-
-                            elif activity["warSquad"]["squadStatus"]=="SQUADLOCKED":
-                                if "squad" in activity["warSquad"]:
-                                    activity_txt = "DEBUT@"+zone_name+"   : "+author+" commence un combat contre "+leader_opponent
-                                    activity_txt = "\N{White Right Pointing Backhand Index}"+activity_txt
                             else:
-                                activity_txt = activity["warSquad"]["squadStatus"]
+                                activity_txt += " (abandon)"
+                                activity_txt = "\N{CROSS MARK}"+activity_txt
 
+
+                        elif activity["warSquad"]["squadStatus"]=="SQUADDEFEATED":
+                            if "squad" in activity["warSquad"]:
+                                activity_txt = "VICTOIRE@"+zone_name+": "+author+" a gagné contre "+leader_opponent
+                                activity_txt = "\N{WHITE HEAVY CHECK MARK}"+activity_txt
+
+                        elif activity["warSquad"]["squadStatus"]=="SQUADLOCKED":
+                            if "squad" in activity["warSquad"]:
+                                activity_txt = "DEBUT@"+zone_name+"   : "+author+" commence un combat contre "+leader_opponent
+                                activity_txt = "\N{White Right Pointing Backhand Index}"+activity_txt
                         else:
-                            scoreDelta = activity["zoneData"]["scoreDelta"]
-                            scoretotal = activity["zoneData"]["scoreTotal"]
-                            activity_txt = "Score en "+zone_name+" : "+scoretotal+" (+"+scoreDelta+")"
-                            if int(scoreDelta)>100:
-                                activity_txt += " > zone terminée \N{THUMBS UP SIGN}"
+                            activity_txt = activity["warSquad"]["squadStatus"]
 
-                        if event_ts > chatLatest_ts:
-                            list_tw_logs.append([event_ts, activity_txt])
+                    else:
+                        scoreDelta = activity["zoneData"]["scoreDelta"]
+                        scoretotal = activity["zoneData"]["scoreTotal"]
+                        activity_txt = "Score en "+zone_name+" : "+scoretotal+" (+"+scoreDelta+")"
+                        if int(scoreDelta)>100:
+                            activity_txt += " > zone terminée \N{THUMBS UP SIGN}"
 
-            elif event_group_id.startswith("TB_EVENT"):
-                author = event["authorName"]
-                data=event["data"][0]
-                activity=data["activity"]
-                if "CONFLICT_CONTRIBUTION" in activity["zoneData"]["activityLogMessage"]["key"]:
-                    zone_data = activity["zoneData"]
-                    zone_id = zone_data["zoneId"]
-                    zone_name = dict_tb[zone_id]["name"]
-                    phases_ok = zone_data["activityLogMessage"]["param"][2]["paramValue"][0]
-                    phases_tot = zone_data["activityLogMessage"]["param"][3]["paramValue"][0]
+                    if event_ts > chatLatest_ts:
+                        list_tw_logs.append([event_ts, activity_txt])
 
-                    if event_phase!="":
-                        activity_txt = event_phase + " - "
+        elif event_group_id.startswith("TB_EVENT"):
+            author = event["authorName"]
+            data=event["data"][0]
+            activity=data["activity"]
+            if "CONFLICT_CONTRIBUTION" in activity["zoneData"]["activityLogMessage"]["key"]:
+                zone_data = activity["zoneData"]
+                zone_id = zone_data["zoneId"]
+                zone_name = dict_tb[zone_id]["name"]
+                phases_ok = zone_data["activityLogMessage"]["param"][2]["paramValue"][0]
+                phases_tot = zone_data["activityLogMessage"]["param"][3]["paramValue"][0]
+
+                if event_phase!="":
+                    activity_txt = event_phase + " - "
                     else:
                         activity_txt = ""
                     activity_txt += "COMBAT: "+author+" "+str(phases_ok)+"/"+str(phases_tot)+" en "+zone_name
