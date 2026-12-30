@@ -4638,6 +4638,8 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
 
     #Detect who has attacked what
     list_attacks = []
+    tw_event_count = 0
+    tw_activity_count = 0
     if with_attacks:
         for event_group_id in dict_events:
             event_group = dict_events[event_group_id]
@@ -4645,10 +4647,12 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
                 event = event_group[event_id]
                 event_ts = int(event["timestamp"])
                 if event_group_id.startswith("TERRITORY_WAR_EVENT"):
+                    tw_event_count += 1
                     author_id = event["authorId"]
                     attacker_name = event["authorName"]
                     data=event["data"][0]
                     activity=data["activity"]
+                    tw_activity_count += 1
                     if "DEPLOY" in activity["zoneData"]["activityLogMessage"]["key"]:
                         # deployment
                         pass
@@ -4686,6 +4690,12 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
                                                              "list_chars": list_chars,
                                                              "gp": team_gp,
                                                              "squad_id": squad_id})
+        golog.log(
+            "INFO",
+            "TW_ATTACK_EVENTS events=%d activities=%d attacks=%d attackers=%d"
+            % (tw_event_count, tw_activity_count, len(list_attacks),
+               len(set(attack["attacker"] for attack in list_attacks)))
+        )
 
     golog.log("INFO", "TW_STATUS_TIMING stage=result_built seconds=%.3f" % (time.perf_counter() - timing_start))
     ret_dict =  {"tw_id": tw_id, \
