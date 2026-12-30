@@ -4875,10 +4875,24 @@ async def get_tw_status(guild_id, force_update, with_attacks=False, allyCode=Non
             }
             for row in (datacron_rows or [])
         }
+        icon_rows = await connect_mysql.get_table_async(
+            "SELECT targetRule, scopeIcon FROM datacron_icons"
+        )
+        datacron_icons = {
+            str(row[0]).strip().lower(): str(row[1]).strip()
+            for row in (icon_rows or []) if row[0] and row[1]
+        }
         for guild_data in (ret_dict["homeGuild"], ret_dict["awayGuild"]):
             for team in guild_data["list_defenses"]:
                 datacron = datacrons_by_id.get(team.get("datacron_id"))
                 if datacron:
+                    # The PHP renderer uses the highest populated level's target rule.
+                    for level in (9, 6, 3):
+                        value = str(datacron.get("level_" + str(level)) or "")
+                        if ":" in value:
+                            target_rule = value.split(":", 1)[1].strip().lower()
+                            datacron["scopeIcon"] = datacron_icons.get(target_rule)
+                            break
                     team["datacron"] = datacron
 
     golog.log("INFO", "TW_STATUS_TIMING stage=complete seconds=%.3f" % (time.perf_counter() - timing_start))
