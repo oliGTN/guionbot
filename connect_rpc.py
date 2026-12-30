@@ -2315,9 +2315,9 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
             try:
                 label_activity = label_event["data"][0]["activity"]
                 label_zone_data = label_activity.get("zoneData", {})
-                # Only index squads belonging to this guild; awayGuild events
-                # must never provide labels for our own fight-end entries.
-                if label_zone_data.get("guildId") != guild_id:
+                # Squad combat events are attack events: their zone belongs
+                # to the opponent, so index only the away-guild zone.
+                if label_zone_data.get("guildId") == guild_id:
                     continue
                 label_war_squad = label_activity.get("warSquad", {})
                 label_squad_id = label_war_squad.get("squadId")
@@ -2443,13 +2443,19 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                 data=event["data"][0]
                 activity=data["activity"]
                 zone_data = activity.get("zoneData", {})
-                # The RPC TW feed contains events for both guilds. Keep only
-                # events whose zone data identifies the guild being queried.
-                if zone_data.get("guildId") != guild_id:
+                # The RPC TW feed contains events for both guilds.
+                # Defense deployments belong to our own zone; squad combat
+                # and score events belong to the opponent's zone (our attacks).
+                is_defense_event = "DEPLOY" in zone_data["activityLogMessage"]["key"]
+                zone_guild_id = zone_data.get("guildId")
+                if is_defense_event:
+                    if zone_guild_id != guild_id:
+                        continue
+                elif zone_guild_id == guild_id or not zone_guild_id:
                     continue
                 zone_id=zone_data["zoneId"]
                 zone_name = dict_tw[zone_id]
-                if "DEPLOY" in zone_data["activityLogMessage"]["key"]:
+                if is_defense_event:
                     if zone_data["instanceType"] == "ZONEINSTANCEHOME":
                         leader_id = activity["warSquad"]["squad"]["cell"][0]["unitDefId"].split(":")[0]
                         leader = dict_unitsList[leader_id]["name"]
