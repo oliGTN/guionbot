@@ -8332,7 +8332,8 @@ class ServerCog(commands.Cog, name="Commandes liées au serveur discord et à so
     @commands.check(officer_command)
     @commands.command(name='gettwbest',
                       brief="Affiche les meilleures défenses de la BT",
-                      help="Affiche les meilleures défenses de la GT")
+                      help="Affiche les meilleures défenses de la GT\n"
+                           "Option -export : génère un rapport en anglais à partager avec la guilde adverse.")
     @golog.with_operation_context("server.gettwbest")
     async def gettwbest(self, ctx, *args):
         await ctx.message.add_reaction(emojis.thumb)
