@@ -8334,12 +8334,18 @@ class ServerCog(commands.Cog, name="Commandes liées au serveur discord et à so
                       brief="Affiche les meilleures défenses de la BT",
                       help="Affiche les meilleures défenses de la GT")
     @golog.with_operation_context("server.gettwbest")
-    async def gettwbest(self, ctx):
+    async def gettwbest(self, ctx, *args):
         await ctx.message.add_reaction(emojis.thumb)
 
         #Ensure command is launched from a server, not a DM
         if ctx.guild == None:
             await ctx.send('ERR: commande non autorisée depuis un DM')
+            await ctx.message.add_reaction(emojis.redcross)
+            return
+
+        export_mode = len(args) == 1 and args[0].lower() == "-export"
+        if args and not export_mode:
+            await ctx.send("ERR: option invalide. Syntaxe: go.gettwbest [-export]")
             await ctx.message.add_reaction(emojis.redcross)
             return
 
@@ -8361,32 +8367,71 @@ class ServerCog(commands.Cog, name="Commandes liées au serveur discord et à so
         # Launch actual command
         ret = await connect_rpc.get_tw_status(guild_id, 0, allyCode=connected_allyCode)
 
-        await send_tw_best_report(ctx.channel, ret)
+        await send_tw_best_report(ctx.channel, ret, export_mode=export_mode,
+                                  home_guild_name=guild_name)
 
         await ctx.message.add_reaction(emojis.check)
 
 #################################################
 # IN: ret = result from connect_rpc.get_tw_status
-async def send_tw_best_report(channel, ret):
-    """Send the gettwbest report to a Discord channel using an existing TW status."""
-    for home_away in [["homeGuild", "notre défense"], ["awayGuild", "la défense adverse"]]:
-        list_team_home = ret[home_away[0]]["list_defenses"]
+async def send_tw_best_report(channel, ret, export_mode=False, home_guild_name=None):
+    """Send the gettwbest report, optionally formatted in English for sharing with the opponent."""
+    if export_mode:
+        rpc_guild = (ret.get("rpc") or {}).get("guild") or {}
+        home_guild_name = (rpc_guild.get("profile") or {}).get("name") or home_guild_name or "Our guild"
+        away_guild_name = ret.get("opp_guildName") or "Opponent guild"
+        guilds = [
+            ("homeGuild", home_guild_name),
+            ("awayGuild", away_guild_name),
+        ]
+        unit_types = [("ships", "fleet"), ("chars", "ground")]
+        beaten_labels = {
+            "beaten": ("defeated", "defeated teams"),
+            "remaining": ("still standing", "surviving teams"),
+        }
+    else:
+        guilds = [
+            ("homeGuild", "notre défense"),
+            ("awayGuild", "la défense adverse"),
+        ]
+        unit_types = [("ships", "vaisseaux"), ("chars", "terrestre")]
+        beaten_labels = {
+            "beaten": ("vaincue", "teams vaincues"),
+            "remaining": ("invaincue", "teams invaincues"),
+        }
+
+    for guild_key, guild_label in guilds:
+        list_team_home = ret[guild_key]["list_defenses"]
         best_teams = go.filter_tw_best_teams(list_team_home)
-        for unit_type in [["ships", "vaisseaux"], ["chars", "terrestre"]]:
-            for beaten_txt in [["beaten", "vaincue"], ["remaining", "invaincue"]]:
-                cur_teams = best_teams[unit_type[0]][beaten_txt[0]]
+        for unit_type_key, unit_type_label in unit_types:
+            for beaten_key in ["beaten", "remaining"]:
+                cur_teams = best_teams[unit_type_key][beaten_key]
                 if cur_teams is None:
                     continue
 
                 team_count = len(cur_teams["images"])
                 fights = cur_teams["fights"]
 
-                if team_count == 0:
-                    txt = "Rien de particulier à signaler pour "+home_away[1]+" "+unit_type[1]+" pour les teams "+beaten_txt[1]+"s"
-                elif team_count == 1:
-                    txt = "Meilleure team de **"+home_away[1]+" "+unit_type[1]+"**, "+beaten_txt[1]+" après "+str(fights)+" combats"
+                if export_mode:
+                    defense_label = guild_label + "'s " + unit_type_label + " defenses"
+                    state_label, empty_label = beaten_labels[beaten_key]
+                    if team_count == 0:
+                        txt = "No notable " + defense_label + " among the " + empty_label + "."
+                    else:
+                        team_word = "team" if team_count == 1 else "teams"
+                        txt = (
+                            "Best " + defense_label + " (" + str(team_count) + " "
+                            + team_word + "), " + state_label + " after "
+                            + str(fights) + (" battle." if fights == 1 else " battles.")
+                        )
                 else:
-                    txt = "Meilleures teams de **"+home_away[1]+" "+unit_type[1]+"**, "+beaten_txt[1]+"s après "+str(fights)+" combats"
+                    beaten_txt = beaten_labels[beaten_key][0]
+                    if team_count == 0:
+                        txt = "Rien de particulier à signaler pour "+guild_label+" "+unit_type_label+" pour les teams "+beaten_txt+"s"
+                    elif team_count == 1:
+                        txt = "Meilleure team de **"+guild_label+" "+unit_type_label+"**, "+beaten_txt+" après "+str(fights)+" combats"
+                    else:
+                        txt = "Meilleures teams de **"+guild_label+" "+unit_type_label+"**, "+beaten_txt+"s après "+str(fights)+" combats"
 
                 full_img = None
                 for img in cur_teams["images"]:
