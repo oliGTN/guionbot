@@ -135,7 +135,7 @@ def get_datacron_image(datacron):
         if icon is not None:
             # Match the PHP layout: the scope icon sits near the top centre.
             icon_size = int(size * 0.25)
-            icon = icon.resize((icon_size, icon_size), Image.Resampling.LANCZOS)
+            icon = icon.resize((icon_size, icon_size), Image.LANCZOS)
             image.alpha_composite(icon, ((size - icon_size) // 2, int(size * 0.04)))
 
     draw = ImageDraw.Draw(image)
