@@ -8425,9 +8425,8 @@ async def send_tw_best_report(channel, ret, export_mode=False, home_guild_name=N
                         plural_suffix = "" if team_count == 1 else "s"
                         verb_word = "was" if team_count == 1 else "were"
                         txt = (
-                            guild_label + "'s best " + unit_type_label + " defense"+plural_suffix+" ("
-                            + str(team_count) + " team" + plural_suffix + ") "+verb_word+" " + state_label
-                            + " after " + str(fights)
+                            "**" + guild_label + "'s best " + unit_type_label + " defense"+plural_suffix+"** " +verb_word+" " 
+                            + state_label + " after " + str(fights)
                             + (" battle." if fights == 1 else " battles.")
                         )
                 else:
