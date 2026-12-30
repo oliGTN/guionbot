@@ -2314,6 +2314,11 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
         for label_event_id, label_event in label_events.items():
             try:
                 label_activity = label_event["data"][0]["activity"]
+                label_zone_data = label_activity.get("zoneData", {})
+                # Only index squads belonging to this guild; awayGuild events
+                # must never provide labels for our own fight-end entries.
+                if label_zone_data.get("guildId") != guild_id:
+                    continue
                 label_war_squad = label_activity.get("warSquad", {})
                 label_squad_id = label_war_squad.get("squadId")
                 label_cells = label_war_squad.get("squad", {}).get("cell", [])
@@ -2437,10 +2442,15 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                 author = event["authorName"]
                 data=event["data"][0]
                 activity=data["activity"]
-                zone_id=activity["zoneData"]["zoneId"]
+                zone_data = activity.get("zoneData", {})
+                # The RPC TW feed contains events for both guilds. Keep only
+                # events whose zone data identifies the guild being queried.
+                if zone_data.get("guildId") != guild_id:
+                    continue
+                zone_id=zone_data["zoneId"]
                 zone_name = dict_tw[zone_id]
-                if "DEPLOY" in activity["zoneData"]["activityLogMessage"]["key"]:
-                    if activity["zoneData"]["instanceType"] == "ZONEINSTANCEHOME":
+                if "DEPLOY" in zone_data["activityLogMessage"]["key"]:
+                    if zone_data["instanceType"] == "ZONEINSTANCEHOME":
                         leader_id = activity["warSquad"]["squad"]["cell"][0]["unitDefId"].split(":")[0]
                         leader = dict_unitsList[leader_id]["name"]
                         activity_txt = "DEFENSE@"+zone_name+": "+author+" a posé une team "+leader
@@ -2448,8 +2458,7 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                         if event_ts > chatLatest_ts:
                             list_tw_logs.append([event_ts, activity_txt])
                 else:
-                    if activity["zoneData"]["guildId"] == guild_id:
-                        if "warSquad" in activity:
+                    if "warSquad" in activity:
                             squad_id = activity["warSquad"].get("squadId")
                             war_squad = activity["warSquad"]
                             squad_status = war_squad.get("squadStatus", "UNKNOWN_STATUS")
