@@ -2317,7 +2317,8 @@ async def get_logs_from_events(dict_events, guild_id, chatLatest_ts, phases=[], 
                 label_zone_data = label_activity.get("zoneData", {})
                 # Squad combat events are attack events: their zone belongs
                 # to the opponent, so index only the away-guild zone.
-                if label_zone_data.get("guildId") == guild_id:
+                label_zone_guild_id = label_zone_data.get("guildId")
+                if not label_zone_guild_id or label_zone_guild_id == guild_id:
                     continue
                 label_war_squad = label_activity.get("warSquad", {})
                 label_squad_id = label_war_squad.get("squadId")
