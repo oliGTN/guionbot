@@ -8417,13 +8417,17 @@ async def send_tw_best_report(channel, ret, export_mode=False, home_guild_name=N
                     defense_label = guild_label + "'s " + unit_type_label + " defenses"
                     state_label, empty_label = beaten_labels[beaten_key]
                     if team_count == 0:
-                        txt = "No notable " + defense_label + " among the " + empty_label + "."
+                        if beaten_key == "beaten":
+                            txt = "No notable " + guild_label + " " + unit_type_label + " defenses were defeated."
+                        else:
+                            txt = "No notable " + guild_label + " " + unit_type_label + " defenses remained undefeated."
                     else:
                         team_word = "team" if team_count == 1 else "teams"
                         txt = (
-                            "Best " + defense_label + " (" + str(team_count) + " "
-                            + team_word + "), " + state_label + " after "
-                            + str(fights) + (" battle." if fights == 1 else " battles.")
+                            guild_label + "'s best " + unit_type_label + " defenses ("
+                            + str(team_count) + " " + team_word + ") were " + state_label
+                            + " after " + str(fights)
+                            + (" battle." if fights == 1 else " battles.")
                         )
                 else:
                     beaten_txt = beaten_labels[beaten_key][0]
