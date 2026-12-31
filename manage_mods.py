@@ -194,6 +194,17 @@ def _prepare_mod_allocation_data_from_protobuf(player_proto, initialdata_proto):
         player_credits = 0
         initial_inventory = 0
 
+    # Era units are represented separately in PlayerProfileResponse, not on Unit.
+    # Restore the legacy eraLevel marker so pose-inventaire continues to skip them.
+    era_levels = {
+        status.unitBaseId: status.eraLevel
+        for status in player_proto.eraUnitStatus
+        if status.HasField("unitBaseId") and status.HasField("eraLevel")
+    }
+    for unit_def_id, unit_data in dict_player["rosterUnit"].items():
+        if unit_def_id in era_levels:
+            unit_data["eraLevel"] = era_levels[unit_def_id]
+
     transform_mod_list_to_dict(dict_player)
     return dict_player, dict_player_mods, player_credits, initial_inventory
 
