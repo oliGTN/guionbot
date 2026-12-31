@@ -257,6 +257,11 @@ async def finish_cancelable_progress(interaction, content, attachments=None, vie
     """Replace progress with the final result, without using the slash webhook."""
     message = _cancelable_progress_messages.pop(interaction.id, None)
     if message is None:
+        golog.log(
+            "WAR",
+            "CANCELABLE_PROGRESS_MISSING interaction=%s registered=%d"
+            % (interaction.id, len(_cancelable_progress_messages))
+        )
         return False
 
     try:
@@ -264,8 +269,17 @@ async def finish_cancelable_progress(interaction, content, attachments=None, vie
         if attachments:
             kwargs["attachments"] = attachments
         await message.edit(**kwargs)
+        golog.log(
+            "INFO",
+            "CANCELABLE_PROGRESS_FINISHED interaction=%s message=%s"
+            % (interaction.id, message.id)
+        )
     except Exception as e:
-        golog.log("WAR", "Unable to publish final progress result: " + repr(e))
+        golog.log(
+            "WAR",
+            "Unable to publish final progress result interaction=%s message=%s: %s"
+            % (interaction.id, getattr(message, "id", None), repr(e))
+        )
         send_kwargs = {"content": content}
         if attachments:
             send_kwargs["files"] = attachments
