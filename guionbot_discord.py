@@ -6087,12 +6087,17 @@ class ModsCog(commands.GroupCog, name="mods"):
             )
 
             #Run the function
+            apply_started = time.perf_counter()
+            golog.log("INFO", "MOD_APPLY_CONFIG_START interaction=%s progress_message=%s"
+                      % (interaction.id, getattr(progress[2], "id", None)))
             ec, et, ret_data = await manage_mods.apply_config_allocations(
                                         conf_name,
                                         txt_allyCode,
                                         simulation,
                                         interaction=interaction,
                                         progress=progress)
+            golog.log("INFO", "MOD_APPLY_CONFIG_RETURN interaction=%s code=%s seconds=%.3f"
+                      % (interaction.id, ec, time.perf_counter() - apply_started))
 
             # Prepare warning info, to be displayed if error or sucess
             cost_and_missing = ""
@@ -6120,7 +6125,11 @@ class ModsCog(commands.GroupCog, name="mods"):
                     txt = "[SIMULATION]"+txt
                 if len(txt)>1000:
                     txt=txt[:1000]+"..."
-                if not await finish_cancelable_progress(interaction, txt):
+                golog.log("INFO", "MOD_APPLY_CONFIG_FINISH_START interaction=%s" % interaction.id)
+                finished = await finish_cancelable_progress(interaction, txt)
+                golog.log("INFO", "MOD_APPLY_CONFIG_FINISH_RESULT interaction=%s finished=%s"
+                          % (interaction.id, finished))
+                if not finished:
                     await interaction.edit_original_response(content=txt)
             else:
                 err_icon = emojis.warning if ec == 2 else emojis.redcross
