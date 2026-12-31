@@ -250,6 +250,37 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     player_is_proto = isinstance(dict_player, connect_rpc.Rpc.PlayerProfileResponse)
     initialdata_is_proto = isinstance(initialdata, connect_rpc.Rpc.InitialDataResponse)
 
+    # Every real application first runs the exact same allocation algorithm against
+    # fresh mutable dictionaries built from the unchanged protobuf snapshots. This
+    # catches inventory-capacity and credit failures before the first game mutation.
+    if not is_simu and player_is_proto and initialdata_is_proto:
+        preflight_started = time.perf_counter()
+        preflight_code, preflight_txt, preflight_data = await apply_mod_allocations(
+            copy.deepcopy(mod_allocations), allyCode, True,
+            dict_player=dict_player,
+            initialdata=initialdata,
+            measure_config_application=False,
+        )
+        preflight_seconds = time.perf_counter() - preflight_started
+        performance_monitor.record_duration(
+            "mods.applique-conf.preflight", preflight_seconds,
+            error=preflight_code != 0,
+        )
+        if preflight_code != 0:
+            detail = preflight_data.get("cost", preflight_txt) if isinstance(preflight_data, dict) else preflight_txt
+            golog.log(
+                "WAR",
+                "MOD_PREFLIGHT_FAILED allyCode=%s code=%s details=%s"
+                % (allyCode, preflight_code, detail)
+            )
+            return 1, "Pré-vérification échouée : " + str(detail), preflight_data or {}
+
+        golog.log(
+            "INFO",
+            "MOD_PREFLIGHT_OK allyCode=%s seconds=%.3f"
+            % (allyCode, preflight_seconds)
+        )
+
     if player_is_proto and initialdata_is_proto:
         stage_start = time.perf_counter()
         dict_player, dict_player_mods, player_credits, initial_inventory = (
@@ -1465,37 +1496,50 @@ async def upgrade_roster_mods(
     else:
         return err_code, err_txt
 
-async def allocate_mods_to_empty_slots(txt_allyCode, initialdata=None):
+async def allocate_mods_to_empty_slots(player_proto, initialdata_proto):
+    """Allocate unequipped protobuf mods without fetching or JSON-normalizing full player data."""
     mod_list = godata.get("modList_dict.json")
     dict_units = godata.get("unitsList_dict.json")
 
-    # Get player data
-    e, t, dict_player = await go.load_player(txt_allyCode, 1, False)
-    if e != 0:
-        return 1, "ERR: "+t, {}
+    if not isinstance(player_proto, connect_rpc.Rpc.PlayerProfileResponse):
+        return 1, "ERR: données joueur protobuf attendues", {}
+    if not isinstance(initialdata_proto, connect_rpc.Rpc.InitialDataResponse):
+        return 1, "ERR: données initiales protobuf attendues", {}
 
-    #Get player API initialdata
-    if initialdata==None:
-        ec, et, initialdata = await connect_rpc.get_player_initialdata(txt_allyCode, category="MOD_INVENTORY")
-        if ec!=0:
-            return ec, et, {}
+    dict_player, dict_player_mods, _, _ = _prepare_mod_allocation_data_from_protobuf(
+        player_proto, initialdata_proto
+    )
 
-    dict_player_mods = get_dict_player_mods(dict_player, initialdata=initialdata)
+    # Keep the existing ranking rule (number of revealed secondaries, then speed),
+    # extracting only the speed statistic from each protobuf mod.
+    speed_by_mod_id = {}
+    for unit in player_proto.rosterUnit:
+        for mod in unit.equippedStatMod:
+            speed = 0
+            if mod.HasField("primaryStat") and mod.primaryStat.HasField("stat"):
+                if mod.primaryStat.stat.unitStatId == 5:
+                    speed = int(mod.primaryStat.stat.statValueDecimal) / 10000
+            for stat in mod.secondaryStat:
+                if stat.HasField("stat") and stat.stat.unitStatId == 5:
+                    speed = int(stat.stat.statValueDecimal) / 10000
+            speed_by_mod_id[mod.id] = speed
+
+    if initialdata_proto.HasField("inventory"):
+        for mod in initialdata_proto.inventory.unequippedMod:
+            speed = 0
+            if mod.HasField("primaryStat") and mod.primaryStat.HasField("stat"):
+                if mod.primaryStat.stat.unitStatId == 5:
+                    speed = int(mod.primaryStat.stat.statValueDecimal) / 10000
+            for stat in mod.secondaryStat:
+                if stat.HasField("stat") and stat.stat.unitStatId == 5:
+                    speed = int(stat.stat.statValueDecimal) / 10000
+            speed_by_mod_id[mod.id] = speed
 
     unallocated_mods = {2: [], 3: [], 4: [], 5: [], 6: [], 7: []}
-    for mod_id in dict_player_mods:
-        mod = dict_player_mods[mod_id]
-        if mod["unit_id"] == None:
-            mod_slot = mod["slot"]
-            mod_speed = 0
-            if mod["primaryStat"]["stat"]["unitStatId"]==5:
-                mod_speed = int(mod["primaryStat"]["stat"]["statValueDecimal"])/10000
-            elif "secondaryStat" in mod:
-                for sec_stat in mod["secondaryStat"]:
-                    if sec_stat["stat"]["unitStatId"]==5:
-                        mod_speed = int(sec_stat["stat"]["statValueDecimal"])/10000
-            mod["mod_speed"] = mod_speed
-            unallocated_mods[mod_slot].append(mod)
+    for mod_id, mod in dict_player_mods.items():
+        if mod["unit_id"] is None:
+            mod["mod_speed"] = speed_by_mod_id.get(mod_id, 0)
+            unallocated_mods[mod["slot"]].append(mod)
 
     #Sort mods by amount of revealed secondary stat, then speed
     #Best mod is at the start of the list
@@ -1560,9 +1604,7 @@ async def allocate_mods_to_empty_slots(txt_allyCode, initialdata=None):
         if len(list_mods)>0:
             mod_allocations.append({"unit_id": unit_id, "mods": list_mods})
 
-    return 0, "", {"mod_allocations": mod_allocations,
-                   "rpc_data": {"dict_player": dict_player, 
-                                "initialdata": initialdata} }
+    return 0, "", {"mod_allocations": mod_allocations}
 
 async def sell_mods(
         list_mods, 
