@@ -200,17 +200,30 @@ async def start_cancelable_progress(ctx_interaction, content, initial_message=No
         raise ValueError("Unable to identify the user who started the operation")
 
     view = CancelOperationView(user.id, cancel_event)
-    message = await ctx_interaction.channel.send(content=content, view=view)
 
     if acknowledgement is None:
         acknowledgement = "✅ Préparation terminée. Suivi de l'opération dans le message ci-dessous."
+    if type(ctx_interaction) == Interaction and update_interaction_response:
+        # Finalize the deferred slash-command response before creating the
+        # independent, long-lived progress message.
+        try:
+            await ctx_interaction.edit_original_response(content=acknowledgement, view=None)
+            golog.log(
+                "INFO",
+                "CANCELABLE_PROGRESS_ACKNOWLEDGED interaction=%s"
+                % ctx_interaction.id
+            )
+        except Exception as e:
+            golog.log(
+                "WAR",
+                "Unable to acknowledge long-operation preparation interaction=%s: %s"
+                % (ctx_interaction.id, repr(e))
+            )
+
+    message = await ctx_interaction.channel.send(content=content, view=view)
+
     if type(ctx_interaction) == Interaction:
         _cancelable_progress_messages[ctx_interaction.id] = message
-        if update_interaction_response:
-            try:
-                await ctx_interaction.edit_original_response(content=acknowledgement)
-            except Exception as e:
-                golog.log("WAR", "Unable to acknowledge long-operation preparation: " + repr(e))
     elif initial_message is not None:
         try:
             await initial_message.edit(content=acknowledgement)
