@@ -5856,11 +5856,15 @@ async def update_unit_mods(unit_id, equipped_mods, unequipped_mods, txt_allyCode
                     performance_monitor.record_duration("rpc.updateMods.invalid_response", elapsed, error=True)
                     golog.log("ERR", "UPDATE_MODS_INVALID_RESPONSE unit=%s error=%s" % (unit_id, repr(e)))
                     return 1, "ERR: réponse JSON invalide du serveur RPC"
-                if isinstance(payload, dict) and "err_code" in payload:
+                if not isinstance(payload, dict):
+                    performance_monitor.record_duration("rpc.updateMods.invalid_response", elapsed, error=True)
+                    golog.log("ERR", "UPDATE_MODS_INVALID_RESPONSE unit=%s payload_type=%s" % (unit_id, type(payload).__name__))
+                    return 1, "ERR: réponse inattendue du serveur RPC"
+                if "err_code" in payload:
                     err_code = payload.get("err_code")
                     err_txt = payload.get("err_txt", "Erreur de modification des mods")
                     inventory_full = (
-                        err_code == 9
+                        str(err_code) == "9"
                         or err_txt == "STAT_MOD_ERROR_MOD_STORAGE_FULL_KEY"
                     )
                     performance_monitor.record_duration("rpc.updateMods.game_error", elapsed, error=True)
