@@ -5941,7 +5941,7 @@ class ModsCog(commands.GroupCog, name="mods"):
             performance_error = True
             golog.log("ERR", traceback.format_exc())
             error_message = emojis.redcross + " erreur inconnue"
-            if not await finish_cancelable_progress(interaction, error_message):
+            if simulation or not await finish_cancelable_progress(interaction, error_message):
                 await interaction.edit_original_response(content=error_message)
 
         remove_command_from_queue(interaction)
@@ -6078,13 +6078,20 @@ class ModsCog(commands.GroupCog, name="mods"):
                 return
             sem_acquired = True
 
-            # Use one channel message for configuration retrieval, mod preparation,
-            # deployment progress and the final result.
-            progress = await start_cancelable_progress(
-                interaction,
-                emojis.hourglass + " Récupération de la configuration...",
-                acknowledgement="✅ Commande lancée. Préparation des déplacements en cours."
-            )
+            # A simulation is short: keep all feedback in the original interaction.
+            # A real application may exceed Discord's 15-minute interaction-token
+            # lifetime, so its progress and final result must use a normal channel message.
+            if simulation:
+                progress = None
+                await interaction.edit_original_response(
+                    content=emojis.hourglass + " Récupération de la configuration..."
+                )
+            else:
+                progress = await start_cancelable_progress(
+                    interaction,
+                    emojis.hourglass + " Récupération de la configuration...",
+                    acknowledgement="✅ Commande lancée. Le suivi de l'application est dans le message ci-dessous."
+                )
 
             #Run the function
             apply_started = time.perf_counter()
@@ -6125,12 +6132,17 @@ class ModsCog(commands.GroupCog, name="mods"):
                     txt = "[SIMULATION]"+txt
                 if len(txt)>1000:
                     txt=txt[:1000]+"..."
-                golog.log("INFO", "MOD_APPLY_CONFIG_FINISH_START interaction=%s" % interaction.id)
-                finished = await finish_cancelable_progress(interaction, txt)
-                golog.log("INFO", "MOD_APPLY_CONFIG_FINISH_RESULT interaction=%s finished=%s"
-                          % (interaction.id, finished))
-                if not finished:
+                if simulation:
+                    # Short simulations own the original deferred interaction response.
                     await interaction.edit_original_response(content=txt)
+                else:
+                    # Real applications own the persistent channel progress message.
+                    golog.log("INFO", "MOD_APPLY_CONFIG_FINISH_START interaction=%s" % interaction.id)
+                    finished = await finish_cancelable_progress(interaction, txt)
+                    golog.log("INFO", "MOD_APPLY_CONFIG_FINISH_RESULT interaction=%s finished=%s"
+                              % (interaction.id, finished))
+                    if not finished:
+                        await interaction.edit_original_response(content=txt)
             else:
                 err_icon = emojis.warning if ec == 2 else emojis.redcross
                 err_txt = err_icon+" "+et
@@ -6142,8 +6154,9 @@ class ModsCog(commands.GroupCog, name="mods"):
                         err_txt += "\n "+cost_and_missing
                     if len(err_txt)>1000:
                         err_txt=err_txt[:1000]+"..."
-                # The persistent progress message owns the final result.
-                if not await finish_cancelable_progress(interaction, err_txt):
+                if simulation:
+                    await interaction.edit_original_response(content=err_txt)
+                elif not await finish_cancelable_progress(interaction, err_txt):
                     await interaction.edit_original_response(content=err_txt)
 
         except Exception as e:
