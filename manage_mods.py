@@ -160,6 +160,7 @@ def _prepare_mod_allocation_data_from_protobuf(player_proto, initialdata_proto):
                 "unit_id": unit_def_id,
                 "slot": mod_data["slot"],
                 "rarity": mod_data["rarity"],
+                "secondary_count": len(mod.secondaryStat),
             }
 
         dict_player["rosterUnit"][unit_def_id] = {
@@ -181,6 +182,7 @@ def _prepare_mod_allocation_data_from_protobuf(player_proto, initialdata_proto):
                 "unit_id": None,
                 "slot": mod_data["slot"],
                 "rarity": mod_data["rarity"],
+                "secondary_count": len(mod.secondaryStat),
             }
 
         player_credits = 0
@@ -1545,7 +1547,7 @@ async def allocate_mods_to_empty_slots(player_proto, initialdata_proto):
     #Best mod is at the start of the list
     for mod_slot in unallocated_mods:
         list_mods = unallocated_mods[mod_slot]
-        list_mods.sort(key=lambda x: (-(len(x["secondaryStat"]) if "secondaryStat" in x else 0), -x["mod_speed"]))
+        list_mods.sort(key=lambda x: (-x.get("secondary_count", 0), -x["mod_speed"]))
         unallocated_mods[mod_slot] = list_mods
 
     # ['unit_id': 'MAGMATROOPER', 
