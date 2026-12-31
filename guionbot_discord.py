@@ -6096,7 +6096,10 @@ class ModsCog(commands.GroupCog, name="mods"):
             #Run the function
             apply_started = time.perf_counter()
             golog.log("INFO", "MOD_APPLY_CONFIG_START interaction=%s progress_message=%s"
-                      % (interaction.id, getattr(progress[2], "id", None)))
+                      % (
+                          interaction.id,
+                          getattr(progress[2], "id", None) if progress is not None else None
+                      ))
             ec, et, ret_data = await manage_mods.apply_config_allocations(
                                         conf_name,
                                         txt_allyCode,
@@ -6163,7 +6166,7 @@ class ModsCog(commands.GroupCog, name="mods"):
             performance_error = True
             golog.log("ERR", traceback.format_exc())
             error_message = emojis.redcross + " erreur inconnue"
-            if not await finish_cancelable_progress(interaction, error_message):
+            if simulation or not await finish_cancelable_progress(interaction, error_message):
                 await interaction.edit_original_response(content=error_message)
         finally:
             performance_monitor.record_duration(
