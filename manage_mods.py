@@ -1571,11 +1571,11 @@ async def allocate_mods_to_empty_slots(player_proto, initialdata_proto):
 
         #Find empty mod slots for this unit
         empty_slots = [2, 3, 4, 5, 6, 7]
-        if "equippedStatMod" in unit:
-            for mod in unit["equippedStatMod"]:
-                mod_defId = mod["definitionId"]
-                mod_slot = mod_list[mod_defId]["slot"]
-                empty_slots.remove(mod_slot)
+        for equipped_mod in dict_player_mods.values():
+            if equipped_mod["unit_id"] == unit_id:
+                mod_slot = equipped_mod["slot"]
+                if mod_slot in empty_slots:
+                    empty_slots.remove(mod_slot)
 
         #Now that we have the empty slots, allocate them
         list_mods = []
