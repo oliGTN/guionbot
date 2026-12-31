@@ -591,6 +591,11 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                         target_char_id, mods_to_add, mods_to_remove, allyCode,
                         session=rpc_session
                     )
+                    golog.log(
+                        "INFO",
+                        "MOD_UPDATE_RETURN unit=%s code=%s seconds=%.3f"
+                        % (target_char_defId, ec, time.perf_counter() - rpc_started)
+                    )
                     performance_monitor.record_duration(
                         "mods.update_unit_mods",
                         time.perf_counter() - rpc_started,
@@ -639,6 +644,12 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     finally:
         if rpc_session is not None:
             await rpc_session.close()
+
+    golog.log(
+        "INFO",
+        "MOD_APPLY_LOOP_COMPLETE allyCode=%s units=%s mods=%s"
+        % (allyCode, unit_count, mod_add_count)
+    )
 
     # The command handler will publish the final result on this message.
     # Stop the cancel listener now; the handler will remove its button when it
