@@ -259,6 +259,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
         preflight_started = time.perf_counter()
         preflight_code, preflight_txt, preflight_data = await apply_mod_allocations(
             copy.deepcopy(mod_allocations), allyCode, True,
+            interaction=interaction,
             dict_player=dict_player,
             initialdata=initialdata,
             measure_config_application=False,
