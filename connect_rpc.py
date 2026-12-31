@@ -5843,14 +5843,46 @@ async def update_unit_mods(unit_id, equipped_mods, unequipped_mods, txt_allyCode
               "equipped_mods": equipped_mods,
               "unequipped_mods": unequipped_mods}
     req_data = json_dumps(params)
+    request_started = time.perf_counter()
 
     async def _send_update(client):
         async with client.post(url, data=req_data) as resp:
+            elapsed = time.perf_counter() - request_started
             golog.log("DBG", "updateMods status="+str(resp.status))
             if resp.status == 200:
-                return 0, await resp.json()
+                try:
+                    payload = await resp.json()
+                except (ValueError, aiohttp.ContentTypeError) as e:
+                    performance_monitor.record_duration("rpc.updateMods.invalid_response", elapsed, error=True)
+                    golog.log("ERR", "UPDATE_MODS_INVALID_RESPONSE unit=%s error=%s" % (unit_id, repr(e)))
+                    return 1, "ERR: réponse JSON invalide du serveur RPC"
+                if isinstance(payload, dict) and "err_code" in payload:
+                    err_code = payload.get("err_code")
+                    err_txt = payload.get("err_txt", "Erreur de modification des mods")
+                    inventory_full = (
+                        err_code == 9
+                        or err_txt == "STAT_MOD_ERROR_MOD_STORAGE_FULL_KEY"
+                    )
+                    performance_monitor.record_duration("rpc.updateMods.game_error", elapsed, error=True)
+                    if inventory_full:
+                        performance_monitor.record_duration("rpc.updateMods.inventory_full", elapsed, error=True)
+                    golog.log(
+                        "WAR",
+                        "UPDATE_MODS_GAME_ERROR unit=%s code=%s inventory_full=%s added=%d removed=%d"
+                        % (unit_id, err_code, inventory_full, len(equipped_mods), len(unequipped_mods))
+                    )
+                    return err_code, err_txt
+                performance_monitor.record_duration("rpc.updateMods.game_success", elapsed)
+                return 0, payload
             if resp.status == 201:
+                performance_monitor.record_duration("rpc.updateMods.empty_operation", elapsed, error=True)
                 return 1, "ERR: il faut au moins un mod à ajouter ou à supprimer"
+            performance_monitor.record_duration("rpc.updateMods.http_error", elapsed, error=True)
+            golog.log(
+                "WAR",
+                "UPDATE_MODS_HTTP_ERROR unit=%s status=%s added=%d removed=%d"
+                % (unit_id, resp.status, len(equipped_mods), len(unequipped_mods))
+            )
             return 1, "ERR during RPC updateMods - code "+str(resp.status)
 
     try:
@@ -5861,16 +5893,21 @@ async def update_unit_mods(unit_id, equipped_mods, unequipped_mods, txt_allyCode
             result, payload = await _send_update(session)
 
     except asyncio.exceptions.TimeoutError:
+        performance_monitor.record_duration(
+            "rpc.updateMods.transport_error", time.perf_counter() - request_started, error=True
+        )
         return 1, "Timeout lors de la requete RPC, merci de ré-essayer"
-    except aiohttp.client_exceptions.ServerDisconnectedError:
-        return 1, "Erreur lors de la requete RPC, merci de ré-essayer"
-    except aiohttp.client_exceptions.ClientConnectorError:
+    except (aiohttp.client_exceptions.ServerDisconnectedError,
+            aiohttp.client_exceptions.ClientConnectorError,
+            aiohttp.client_exceptions.ClientError) as e:
+        performance_monitor.record_duration(
+            "rpc.updateMods.transport_error", time.perf_counter() - request_started, error=True
+        )
+        golog.log("WAR", "UPDATE_MODS_TRANSPORT_ERROR unit=%s error=%s" % (unit_id, type(e).__name__))
         return 1, "Erreur lors de la requete RPC, merci de ré-essayer"
 
     if result != 0:
         return result, payload
-    if "err_code" in payload:
-        return payload["err_code"], payload["err_txt"]
     return 0, ""
 
 async def reveal_stat_mods(list_mods, txt_allyCode):
