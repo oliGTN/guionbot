@@ -294,6 +294,24 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
             "MOD_PREFLIGHT_OK allyCode=%s seconds=%.3f"
             % (allyCode, preflight_seconds)
         )
+        # The preflight is a simulation: keep its completion on the original
+        # slash-command response. The persistent channel message is reserved
+        # for the real application that follows.
+        if interaction is not None:
+            try:
+                await interaction.edit_original_response(
+                    content=(
+                        "✅ Simulation terminée : pré-vérification réussie "
+                        + "(%.1f s). Application réelle en cours dans le message ci-dessous."
+                        % preflight_seconds
+                    )
+                )
+            except Exception as e:
+                golog.log(
+                    "WAR",
+                    "Unable to publish mod preflight result interaction=%s: %s"
+                    % (getattr(interaction, "id", None), repr(e))
+                )
 
     if player_is_proto and initialdata_is_proto:
         stage_start = time.perf_counter()
