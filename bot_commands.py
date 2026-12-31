@@ -1151,32 +1151,15 @@ async def allocate_random_mods(ctx_interaction):
         return
 
     channel_id = ctx_interaction.channel_id
-
-    #get bot config from DB
     ec, et, bot_infos = await get_mysql.get_google_player_info(channel_id)
-    if ec!=0:
+    if ec != 0:
         await command_error(ctx_interaction, resp_msg, et)
         remove_command_from_queue(ctx_interaction)
         return
 
     txt_allyCode = str(bot_infos["allyCode"])
-
     golog.log("INFO", "mods.allocate_random_mods("+txt_allyCode+")")
 
-    #Get player data
-    ec, et, dict_player = await go.load_player(txt_allyCode, 1, False)
-    if ec!=0:
-        await command_error(ctx_interaction, resp_msg, et)
-        remove_command_from_queue(ctx_interaction)
-        return
-
-    ec, et, initialdata = await connect_rpc.get_player_initialdata(txt_allyCode, category="MOD_MANAGEMENT")
-    if ec!=0:
-        await command_error(ctx_interaction, resp_msg, et)
-        remove_command_from_queue(ctx_interaction)
-        return
-
-    #Check that this player is not already in progress by the bot
     ret = await acquire_sem(txt_allyCode, waiting=False)
     if ret == 1:
         txt = emojis.redcross+" ERR: ce joueur a déjà une commande bot en cours"
@@ -1184,42 +1167,47 @@ async def allocate_random_mods(ctx_interaction):
         remove_command_from_queue(ctx_interaction)
         return
 
-    #Run the command: Get mod allocations
-    ec, et, ret_data = await manage_mods.allocate_mods_to_empty_slots(
-                                        txt_allyCode,
-                                        initialdata=initialdata)
+    try:
+        # Fetch the two typed snapshots once, under the player semaphore.
+        ec, et, player_proto = await connect_rpc.get_extplayer_data(
+            txt_allyCode, category="MOD_MANAGEMENT", output_format="protobuf"
+        )
+        if ec != 0:
+            await command_error(ctx_interaction, resp_msg, et)
+            return
 
-    await release_sem(txt_allyCode)
+        ec, et, initialdata_proto = await connect_rpc.get_player_initialdata(
+            txt_allyCode, category="MOD_MANAGEMENT", output_format="protobuf"
+        )
+        if ec != 0:
+            await command_error(ctx_interaction, resp_msg, et)
+            return
 
-    if ec!=0:
-        await command_error(ctx_interaction, resp_msg, et)
+        ec, et, ret_data = await manage_mods.allocate_mods_to_empty_slots(
+            player_proto, initialdata_proto
+        )
+        if ec != 0:
+            await command_error(ctx_interaction, resp_msg, et)
+            return
+
+        ec, et, ret_data = await manage_mods.apply_mod_allocations(
+            ret_data["mod_allocations"], txt_allyCode, False,
+            interaction=ctx_interaction,
+            dict_player=player_proto,
+            initialdata=initialdata_proto,
+            initial_message=resp_msg,
+        )
+        if ec == 2:
+            await finish_cancelable_progress(ctx_interaction, emojis.warning+" "+et)
+            return
+        if ec != 0:
+            await command_error(ctx_interaction, resp_msg, et)
+            return
+
+        await command_ok(ctx_interaction, resp_msg, ret_data["cost"])
+    finally:
+        await release_sem(txt_allyCode)
         remove_command_from_queue(ctx_interaction)
-        return
-
-    mod_allocations = ret_data["mod_allocations"]
-    #print(str(mod_allocations)[:1000], flush=True)
-
-    #Apply mod allocations
-    ec, et, ret_data = await manage_mods.apply_mod_allocations(
-                            mod_allocations,
-                            txt_allyCode,
-                            False,
-                            interaction=ctx_interaction,
-                            dict_player=dict_player,
-                            initialdata=initialdata,
-                            initial_message=resp_msg)
-    if ec == 2:
-        # Keep the detailed cancellation on the progress message only.
-        await finish_cancelable_progress(ctx_interaction, emojis.warning+" "+et)
-        remove_command_from_queue(ctx_interaction)
-        return
-    if ec!=0:
-        await command_error(ctx_interaction, resp_msg, et)
-        remove_command_from_queue(ctx_interaction)
-        return
-
-    await command_ok(ctx_interaction, resp_msg, ret_data["cost"])
-    remove_command_from_queue(ctx_interaction)
 
     return
 
