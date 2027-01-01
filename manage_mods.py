@@ -268,8 +268,10 @@ def _mod_transfer_sccs(execution_plan):
     return graph, cycles
 
 
-def _analyse_mod_execution_waves(execution_plan, max_concurrency=2):
-    """Propose order-preserving waves; this function never issues RPCs."""
+def _analyse_mod_execution_waves(
+        execution_plan, max_concurrency=2, initial_inventory=0,
+        inventory_limit=500):
+    """Build conflict-free waves while bounding simultaneous inventory use."""
     predecessors = [set() for _ in execution_plan]
     touched_units = []
     touched_mods = []
@@ -290,6 +292,7 @@ def _analyse_mod_execution_waves(execution_plan, max_concurrency=2):
     remaining = set(range(len(execution_plan)))
     completed = set()
     waves = []
+    current_inventory = initial_inventory
     while remaining:
         ready = sorted(
             idx for idx in remaining
@@ -300,17 +303,35 @@ def _analyse_mod_execution_waves(execution_plan, max_concurrency=2):
         wave = []
         wave_units = set()
         wave_mods = set()
+        wave_inventory_extra = 0
+        wave_inventory_delta = 0
         for idx in ready:
             if len(wave) >= max_concurrency:
                 break
             if touched_units[idx] & wave_units or touched_mods[idx] & wave_mods:
                 continue
+            node = execution_plan[idx]
+            inventory_before = node.get("inventory_before", 0)
+            inventory_peak = node.get("inventory_peak", inventory_before)
+            inventory_after = node.get("inventory_after", inventory_before)
+            extra = max(0, inventory_peak - inventory_before)
+            if current_inventory + wave_inventory_extra + extra > inventory_limit:
+                continue
             wave.append(idx)
             wave_units.update(touched_units[idx])
             wave_mods.update(touched_mods[idx])
+            wave_inventory_extra += extra
+            wave_inventory_delta += inventory_after - inventory_before
+
         if not wave:
             wave = [ready[0]]
+            node = execution_plan[ready[0]]
+            wave_inventory_delta = (
+                node.get("inventory_after", 0) -
+                node.get("inventory_before", 0)
+            )
         waves.append(wave)
+        current_inventory += wave_inventory_delta
         completed.update(wave)
         remaining.difference_update(wave)
     return waves
@@ -633,6 +654,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                     await stop_cancelable_progress(cancel_view, cancel_message)
                 return 1, target_char_defId+" n'est pas au niveau 50 > pas possible de lui mettre des mods", {"cost": cost_txt, "missing": missing_mods, "forbidden": forbidden_mods}
     
+            inventory_before_node = sum(1 for mod in dict_player_mods.values() if mod["unit_id"] is None)
             mods_to_add = [] # list of mod IDs to be added to this unit
             mods_to_remove = [] # list of mod IDs to be removed from this unit
             source_units = set()
@@ -721,6 +743,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     
                 # Track peak transient inventory in simulation and real application
                 # modes, so an inventory-full RPC error reports the required slots.
+                inventory_after_node = sum(1 for mod in dict_player_mods.values() if mod["unit_id"] is None)
                 tmp_inventory = [id for id in dict_player_mods if dict_player_mods[id]["unit_id"]==None] + mods_to_add
                 golog.log("INFO", "Transitory inventory ("+allyCode+") during "+target_char_defId+": "+str(len(tmp_inventory)))
                 if len(tmp_inventory) > max_inventory:
@@ -736,6 +759,9 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                     "mods_to_remove": list(mods_to_remove),
                     "source_units": sorted(source_units),
                     "source_mods": {unit: list(mod_ids) for unit, mod_ids in source_mods.items()},
+                    "inventory_before": inventory_before_node,
+                    "inventory_after": inventory_after_node,
+                    "inventory_peak": len(tmp_inventory),
                     "inventory_after_planning": len(tmp_inventory),
                     "unequip_cost": new_unequip_cost - unequip_cost,
                 })
@@ -793,7 +819,8 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 })
 
         proposed_waves = _analyse_mod_execution_waves(
-            execution_plan, max_concurrency=2
+            execution_plan, max_concurrency=2,
+            initial_inventory=initial_inventory, inventory_limit=500
         )
         golog.log(
             "INFO",
@@ -811,13 +838,34 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
             )
         )
 
-        # Keep actual execution sequential during graph validation. The diagnostic
-        # waves do not change RPC ordering or inventory behaviour.
+        # Execute conflict-free, inventory-validated waves. Await every RPC in
+        # a wave before starting another, including when one request fails.
         if not is_simu:
             completed_units = 0
             completed_mods = 0
             completed_unequip_cost = 0
-            for node in execution_plan:
+
+            async def _run_mod_update(node):
+                rpc_started = time.perf_counter()
+                try:
+                    ec, et = await connect_rpc.update_unit_mods(
+                        node["unit_id"], node["mods_to_add"],
+                        node["mods_to_remove"], allyCode, session=rpc_session
+                    )
+                except Exception as exc:
+                    ec, et = 1, type(exc).__name__ + ": " + str(exc)
+                rpc_seconds = time.perf_counter() - rpc_started
+                golog.log(
+                    "INFO",
+                    "MOD_UPDATE_RETURN unit=%s sequence=%s code=%s seconds=%.3f"
+                    % (node["unit_def_id"], node["sequence"], ec, rpc_seconds)
+                )
+                performance_monitor.record_duration(
+                    "mods.update_unit_mods", rpc_seconds, error=ec != 0
+                )
+                return node, ec, et
+
+            for wave_number, wave_indices in enumerate(proposed_waves, 1):
                 if cancel_event is not None and cancel_event.is_set():
                     await stop_cancelable_progress(
                         cancel_view, cancel_message,
@@ -831,23 +879,28 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                         "needed_inventory": max(0, max_inventory - initial_inventory),
                         "inventory_shortfall": max(0, max_inventory - 500),
                     }
-    
-                rpc_started = time.perf_counter()
-                ec, et = await connect_rpc.update_unit_mods(
-                    node["unit_id"], node["mods_to_add"], node["mods_to_remove"], allyCode,
-                    session=rpc_session
-                )
-                rpc_seconds = time.perf_counter() - rpc_started
+
+                wave_nodes = [execution_plan[idx] for idx in wave_indices]
                 golog.log(
                     "INFO",
-                    "MOD_UPDATE_RETURN unit=%s sequence=%s code=%s seconds=%.3f"
-                    % (node["unit_def_id"], node["sequence"], ec, rpc_seconds)
+                    "MOD_WAVE_START wave=%s/%s requests=%s"
+                    % (wave_number, len(proposed_waves), len(wave_nodes))
                 )
-                performance_monitor.record_duration(
-                    "mods.update_unit_mods", rpc_seconds, error=ec != 0
-                )
-    
-                if ec != 0:
+                results = await asyncio.gather(*[
+                    _run_mod_update(node) for node in wave_nodes
+                ])
+
+                wave_error = None
+                for node, ec, et in results:
+                    if ec == 0:
+                        completed_units += 1
+                        completed_mods += len(node["mods_to_add"])
+                        completed_unequip_cost += node["unequip_cost"]
+                    elif wave_error is None:
+                        wave_error = (node, ec, et)
+
+                if wave_error is not None:
+                    node, ec, et = wave_error
                     cost_txt = (
                         str(completed_mods) + " mods déplacés, sur "
                         + str(completed_units) + " persos ("
@@ -868,15 +921,13 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                         "needed_inventory": max(0, max_inventory - initial_inventory),
                         "inventory_shortfall": max(0, max_inventory - 500),
                     }
-    
-                completed_units += 1
-                completed_mods += len(node["mods_to_add"])
-                completed_unequip_cost += node["unequip_cost"]
+
                 if interaction is not None and (time.time() - prev_display_time) > 5:
+                    last_node = wave_nodes[-1]
                     new_msg_content = (
                         emojis.hourglass + " Application "
                         + str(completed_units) + "/" + str(len(execution_plan))
-                        + ": " + node["unit_def_id"]
+                        + ": " + last_node["unit_def_id"]
                     )
                     try:
                         if cancel_message is not None:
