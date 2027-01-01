@@ -794,11 +794,10 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
             % (allyCode, len(execution_plan), unit_count, mod_add_count)
         )
     
-        # Stage 2 graph analysis. The transfer graph exposes unit-to-unit cycles;
-        # SCCs are reported with the exact mods that would need temporary parking.
-        # The request-conflict DAG proposes safe, bounded parallel waves.
-        # This first pass is diagnostic-only: no parking or concurrent RPC is
-        # enabled until the proposals have been checked on a real switch.
+        # Build the transfer graph and conflict DAG. Cycles are still reported
+        # for diagnosis; the current tested configurations have none. The wave
+        # scheduler enforces both request independence and the 500-mod inventory
+        # ceiling before enabling bounded concurrent RPC execution.
         transfer_graph, transfer_sccs = _mod_transfer_sccs(execution_plan)
         parking_proposals = []
         for component in transfer_sccs:
@@ -881,11 +880,6 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                     }
 
                 wave_nodes = [execution_plan[idx] for idx in wave_indices]
-                golog.log(
-                    "INFO",
-                    "MOD_WAVE_START wave=%s/%s requests=%s"
-                    % (wave_number, len(proposed_waves), len(wave_nodes))
-                )
                 results = await asyncio.gather(*[
                     _run_mod_update(node) for node in wave_nodes
                 ])
