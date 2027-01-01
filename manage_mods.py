@@ -797,10 +797,11 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
         )
         golog.log(
             "INFO",
-            "MOD_DEPENDENCY_GRAPH allyCode=%s units=%s transfer_edges=%s "
+            "MOD_DEPENDENCY_GRAPH allyCode=%s mode=%s units=%s transfer_edges=%s "
             "scc=%s parking_ops=%s proposed_waves=%s max_wave=%s"
             % (
                 allyCode,
+                "simulation" if is_simu else "application",
                 len(transfer_graph),
                 sum(len(targets) for targets in transfer_graph.values()),
                 len(transfer_sccs),
