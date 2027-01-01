@@ -462,7 +462,7 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
         $unitInfo = $dict_units[$shortId] ?? [];
         $isShip = (int) ($unitInfo['combatType'] ?? 1) === 2;
         $unitName = $unitInfo['name'] ?? $shortId;
-        $portraitName = isset($unitInfo['name']) ? $unitInfo['name'] . 'XX' : $shortId;
+        $portraitName = $unitName;
 
         ob_start();
         display_portrait(
@@ -550,8 +550,9 @@ if (($_GET['action'] ?? '') === 'load_tw_history' && ($_SERVER['REQUEST_METHOD']
                             <?php endif; ?>
                         </div>
                         <div class="tw-import-actions">
-                            <button type="button" class="tw-add-team tw-import-add" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add</button>
-                            <button type="button" class="tw-add-team tw-import-add tw-import-add-in-zone" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <?php echo htmlspecialchars($importTeam['zone'], ENT_QUOTES, 'UTF-8'); ?></button>
+                            <button type="button" class="tw-add-team ptw2-create-action ptw2-team-action tw-import-add tw-import-add-selected" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <span class="tw-import-target-zone">B1</span></button>
+                            <button type="button" class="tw-add-team ptw2-create-action ptw2-team-action tw-import-add tw-import-add-previous" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Add in <?php echo htmlspecialchars($importZone, ENT_QUOTES, 'UTF-8'); ?></button>
+                            <button type="button" class="tw-add-team ptw2-create-action ptw2-team-action tw-import-edit" data-team="<?php echo htmlspecialchars($teamPayload, ENT_QUOTES, 'UTF-8'); ?>">Edit</button>
                         </div>
                     </div>
                     </div>
@@ -1315,6 +1316,247 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
 .tw-push-progress-track{height:18px;background:#dedede;border-radius:10px;overflow:hidden;margin:18px 0 10px}
 .tw-push-progress-bar{height:100%;width:0;background:#28a745;transition:width .35s ease}
 </style>
+
+<style>
+/* PTW2: a separate planning workspace; existing team/roster logic is reused. */
+.ptw2-workspace{--ptw2-accent:#5578d8;--ptw2-border:rgba(127,140,160,.25);max-width:1320px;margin:1.2rem auto 3rem}
+.ptw2-intro{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;padding:1.35rem 1.55rem;margin-bottom:1.2rem;border:1px solid var(--ptw2-border);border-radius:16px;background:linear-gradient(120deg,rgba(86,120,216,.13),rgba(127,140,160,.04))}
+.ptw2-eyebrow{font-size:.7rem;letter-spacing:.13em;font-weight:800;opacity:.68;margin-bottom:.35rem}
+.ptw2-intro h2{font-size:1.55rem;margin:.1rem 0 .3rem}
+.ptw2-intro p,.ptw2-section-heading p,.ptw2-panel-heading p{margin:0;opacity:.72}
+.ptw2-intro-status{display:flex;align-items:center;gap:.55rem;white-space:nowrap;font-size:.82rem;font-weight:650;padding:.55rem .8rem;border:1px solid var(--ptw2-border);border-radius:999px;background:var(--bs-body-bg,rgba(255,255,255,.5))}
+.ptw2-status-dot{width:8px;height:8px;border-radius:50%;background:#2eae76;box-shadow:0 0 0 4px rgba(46,174,118,.13)}
+.ptw2-section{margin:1rem 0 1.35rem;padding:1.25rem;border:1px solid var(--ptw2-border);border-radius:16px;background:var(--bs-body-bg,rgba(255,255,255,.35));box-shadow:0 5px 22px rgba(0,0,0,.035)}
+.ptw2-section-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem}
+.ptw2-section-heading>div{position:relative;padding-left:2.6rem}
+.ptw2-section-heading h3{margin:0 0 .2rem;font-size:1.15rem}
+.ptw2-step{position:absolute;left:0;top:.05rem;display:grid;place-items:center;width:1.9rem;height:1.9rem;border-radius:9px;background:rgba(85,120,216,.14);color:var(--ptw2-accent);font-size:.76rem;font-weight:800}
+.ptw2-push{display:none;align-items:center;gap:.45rem;margin:0;padding:.7rem 1rem;border-radius:10px;font-weight:750}
+.ptw2-push span{font-size:1.15rem}
+.ptw2-zone-toolbar{display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:1rem;padding:1rem;margin-bottom:1rem;border:1px solid var(--ptw2-border);border-radius:12px;background:rgba(127,140,160,.055)}
+.ptw2-zone-picker label,.ptw2-zone-command>span{display:block;font-size:.75rem;font-weight:750;opacity:.72;margin-bottom:.35rem}
+.ptw2-zone-picker select{width:100%;min-height:42px}
+.ptw2-zone-command{align-self:center;min-width:0}
+.ptw2-zone-command .tw-zone-command-creator{min-height:1.5rem;font-weight:600}
+.ptw2-subheading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.1rem 0 .7rem}
+.ptw2-subheading h4{margin:0;font-size:.95rem}
+.ptw2-subheading span{font-size:.72rem;opacity:.62}
+.ptw2-current-teams .tw-zone-teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:.75rem}
+.ptw2-current-teams .tw-zone{margin:0;min-width:0;overflow:visible}
+.ptw2-current-teams .tw-team{margin:.45rem 0}
+.ptw2-builder-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:1rem;align-items:start}
+.ptw2-workflow-nav{display:flex;flex-direction:column;gap:.5rem;position:sticky;top:1rem}
+.ptw2-workflow-nav .tw-tab{display:grid;grid-template-columns:35px minmax(0,1fr) 12px;align-items:center;gap:.65rem;width:100%;padding:.85rem .75rem;text-align:left;border:1px solid var(--ptw2-border);border-radius:11px;background:transparent;color:inherit;cursor:pointer}
+.ptw2-workflow-nav .tw-tab.active{border-color:rgba(85,120,216,.65);background:rgba(85,120,216,.11);box-shadow:inset 3px 0 var(--ptw2-accent)}
+.ptw2-nav-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:rgba(127,140,160,.12);font-size:1.15rem}
+.ptw2-workflow-nav .tw-tab.active .ptw2-nav-icon{background:rgba(85,120,216,.18);color:var(--ptw2-accent)}
+.ptw2-workflow-nav .tw-tab b,.ptw2-workflow-nav .tw-tab small{display:block}
+.ptw2-workflow-nav .tw-tab b{font-size:.87rem}
+.ptw2-workflow-nav .tw-tab small{font-size:.7rem;opacity:.65;margin-top:.15rem}
+.ptw2-nav-chevron{font-size:1.2rem;opacity:.55}
+.ptw2-workflow-note{margin-top:.35rem;padding:.85rem;border-radius:10px;background:rgba(127,140,160,.07);font-size:.78rem}
+.ptw2-workflow-note p{margin:.3rem 0 0;opacity:.7;line-height:1.4}
+.ptw2-builder-content{min-width:0}
+.ptw2-panel{min-width:0}
+.ptw2-panel-heading{margin:.15rem 0 .85rem}
+.ptw2-panel-heading h4{font-size:1.05rem;margin:0 0 .25rem}
+.ptw2-panel-heading p{font-size:.82rem}
+.ptw2-panel .tw-team-creator{margin:0}
+.ptw2-panel .tw-unit-picker{gap:1.2rem}
+.ptw2-panel .tw-unit-search{width:100%;box-sizing:border-box}
+.ptw2-panel #tw-datacron-selector{margin-top:1.1rem;padding-top:1rem;border-top:1px solid var(--ptw2-border)}
+.ptw2-panel #tw-datacron-set{max-width:220px}
+.ptw2-creator-hint{margin-top:.8rem;padding:.65rem .8rem;border-radius:8px;background:rgba(127,140,160,.07);font-size:.78rem}
+.ptw2-import-card{padding:1rem}
+.ptw2-import-card .tw-inline-select{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}
+.ptw2-import-card .tw-inline-select label{margin:0}
+.ptw2-import-card #tw-history-select{min-width:180px}
+.ptw2-workspace .tw-tab-panel[hidden]{display:none!important}
+@media(max-width:760px){.ptw2-intro{align-items:flex-start;flex-direction:column;padding:1.1rem}.ptw2-intro h2{font-size:1.3rem}.ptw2-section{padding:.85rem}.ptw2-section-heading{align-items:flex-start;flex-direction:column}.ptw2-zone-toolbar{grid-template-columns:1fr}.ptw2-builder-layout{grid-template-columns:1fr}.ptw2-workflow-nav{position:static;display:grid;grid-template-columns:1fr 1fr}.ptw2-workflow-nav .tw-tab{grid-template-columns:28px minmax(0,1fr);padding:.65rem}.ptw2-nav-icon{width:27px;height:27px}.ptw2-nav-chevron{display:none}.ptw2-workflow-note{grid-column:1/-1}.ptw2-current-teams .tw-zone-teams{grid-template-columns:1fr}}
+@media(max-width:420px){.ptw2-workflow-nav{grid-template-columns:1fr}.ptw2-workflow-note{grid-column:auto}.ptw2-workflow-nav .tw-tab{grid-template-columns:32px minmax(0,1fr) 12px}.ptw2-nav-chevron{display:block}}
+
+/* Team builder refresh: persistent composition, focused roster and datacron pickers. */
+.ptw2-team-builder{padding:1rem!important}
+.ptw2-composition-layout{display:grid;grid-template-columns:minmax(230px,285px) minmax(0,1fr);gap:1.15rem;align-items:start}
+.ptw2-composition-panel{position:sticky;top:1rem;min-width:0;padding:1rem;border:1px solid var(--ptw2-border);border-radius:13px;background:rgba(85,120,216,.055)}
+.ptw2-composition-heading,.ptw2-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.75rem}
+.ptw2-composition-heading>div,.ptw2-picker-heading>div{display:flex;flex-direction:column;gap:.2rem}
+.ptw2-composition-heading b,.ptw2-picker-heading b{font-size:.92rem}
+.ptw2-composition-heading span,.ptw2-picker-heading span{font-size:.72rem;opacity:.68}
+.ptw2-live-indicator{font-size:.58rem!important;letter-spacing:.08em;font-weight:800;color:#27865b;white-space:nowrap}
+.ptw2-composition-panel .tw-team-slider{overflow-x:auto!important;padding-bottom:.25rem}
+.ptw2-composition-panel .tw-selected-team{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;max-width:none;gap:.5rem}
+.ptw2-composition-panel .tw-selected-units{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;gap:.45rem;padding:.5rem;border:1px dashed var(--ptw2-border);background:rgba(127,140,160,.06)}
+.ptw2-composition-panel .tw-portrait-slot{width:100%;height:90px;min-width:0;flex:initial}
+.ptw2-composition-panel .tw-selected-unit{width:100%;height:90px;min-width:0;flex:initial}
+.ptw2-composition-panel .tw-selected-unit .portrait-container{transform:scale(.88);transform-origin:top center}
+.ptw2-composition-panel .tw-selected-unit.tw-fleet-reinforcement{transform:none;margin:0}
+.ptw2-composition-panel .tw-selected-datacron{width:100%;height:auto;min-height:0;flex:initial;margin:0;display:flex;justify-content:center}
+.ptw2-composition-panel .tw-selected-datacron-item{width:95px;height:95px}
+.ptw2-composition-panel .ptw2-creator-hint{margin:.65rem 0;font-size:.73rem;line-height:1.4}
+.ptw2-create-action{display:block;width:100%;margin:.65rem 0 0!important;padding:.7rem 1rem!important;border-radius:9px!important;font-weight:750}
+.ptw2-create-action:disabled{opacity:.42;cursor:not-allowed}
+.ptw2-selection-workspace{min-width:0;display:grid;gap:1rem}
+.ptw2-unit-section,.ptw2-datacron-section{min-width:0;padding:1rem;border:1px solid var(--ptw2-border);border-radius:13px}
+.ptw2-picker-heading{margin-bottom:.65rem}
+.ptw2-result-count{white-space:nowrap}
+.ptw2-search-wrap{display:block;margin-bottom:.65rem}
+.ptw2-search-wrap input{width:100%;max-width:none;margin:0;padding:.7rem .8rem;border:1px solid var(--ptw2-border);border-radius:9px;background:var(--bs-body-bg,white);color:inherit;box-sizing:border-box}
+.ptw2-unit-section .tw-unit-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:.5rem;max-height:390px;padding:.2rem;border:0;border-radius:0}
+.ptw2-unit-section .tw-unit-result{width:100%;height:124px;min-width:0;border-radius:9px;background:rgba(127,140,160,.055);transition:border-color .15s,background .15s}
+.ptw2-unit-section .tw-unit-result:hover{border-color:var(--ptw2-accent);background:rgba(85,120,216,.1)}
+.ptw2-unit-section .tw-unit-result .tw-portrait-slot{height:110px;align-items:flex-start}
+.ptw2-unit-section .tw-unit-result .portrait-container{width:72px;flex:0 0 72px}
+.ptw2-unit-section .tw-unit-result .portrait-name{left:0;width:100%;font-size:10px;line-height:1.1;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;}
+.ptw2-datacron-filter{display:flex;align-items:center;gap:.4rem;font-size:.7rem;white-space:nowrap}
+.ptw2-datacron-filter select{width:auto;min-width:65px;margin:0;padding:.35rem .5rem}
+.ptw2-datacron-section .tw-datacron-list{max-height:230px;border:0;padding:.2rem;gap:.55rem}
+.ptw2-datacron-section .tw-datacron-card{border:2px solid var(--ptw2-border);border-radius:9px;background:rgba(127,140,160,.045);transition:border-color .15s,background .15s}
+.ptw2-datacron-section .tw-datacron-card.selected{border-color:var(--ptw2-accent);background:rgba(85,120,216,.12)}
+.ptw2-datacron-section .tw-datacron-card:hover{border-color:var(--ptw2-accent)}
+.ptw2-composition-panel .tw-selected-unit button{top:-.25rem;right:-.25rem}
+@media(max-width:850px){.ptw2-composition-layout{grid-template-columns:1fr}.ptw2-composition-panel{position:static}.ptw2-composition-panel .tw-selected-team{flex-direction:row;align-items:flex-start;width:max-content;min-width:100%}.ptw2-composition-panel .tw-selected-units{display:flex;flex-wrap:nowrap;width:max-content;min-width:120px}.ptw2-composition-panel .tw-portrait-slot,.ptw2-composition-panel .tw-selected-unit{width:100px;height:95px;flex:0 0 100px}.ptw2-composition-panel .tw-selected-datacron{width:95px;flex:0 0 95px}}
+@media(max-width:480px){.ptw2-team-builder{padding:.65rem!important}.ptw2-composition-panel,.ptw2-unit-section,.ptw2-datacron-section{padding:.7rem}.ptw2-unit-section .tw-unit-results{grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}.ptw2-unit-section .tw-unit-result{height:132px}.ptw2-unit-section .tw-unit-result .tw-portrait-slot{height:116px}.ptw2-picker-heading{align-items:flex-start}.ptw2-datacron-filter{font-size:.65rem}}
+
+</style>
+
+<style>
+/* Team state styling: deployed, ready-to-push and ready-to-import. */
+.ptw2-current-teams .tw-zone > .tw-team:not(.proposed) {
+    background: #fff;
+    color: #222;
+    border: 1px solid rgba(0,0,0,.12);
+    border-radius: 9px;
+    padding: .65rem;
+}
+.ptw2-current-teams .tw-zone > .tw-team.proposed {
+    background: #fff4cc;
+    color: #29251a;
+    border: 1px solid #e8d48a;
+    border-radius: 9px;
+    padding: .65rem;
+}
+.ptw2-current-teams .tw-team-proposed-header {
+    margin: 0 0 .45rem;
+    font-size: .72rem;
+    font-weight: 750;
+    color: #725b13;
+}
+.ptw2-current-teams .tw-proposed-team-row,
+.ptw2-current-teams .tw-import-team-row {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+    align-items: center;
+    gap: .75rem;
+}
+.ptw2-current-teams .tw-proposed-team-row > .tw-team-portraits,
+.ptw2-current-teams .tw-import-team-row > .tw-team-portraits {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+}
+/* The proposed team's outer card supplies the single yellow frame.
+   Keep the inner scrolling row transparent so it does not create a second frame. */
+.ptw2-current-teams .tw-team.proposed .tw-team-slider,
+.ptw2-current-teams .tw-team.proposed .tw-proposed-team-row,
+.ptw2-current-teams .tw-team.proposed .tw-team-portraits {
+    background: transparent;
+}
+/* Proposed teams use only the outer .tw-team-slider as their scrollport.
+   Keep portraits at their natural width and leave a little breathing room
+   before the action buttons, so there is no nested portrait scrollbar. */
+.ptw2-current-teams .tw-team.proposed .tw-proposed-team-row {
+    width: max-content;
+    min-width: max-content;
+    gap: 1.25rem;
+    padding-right: .5rem;
+}
+.ptw2-current-teams .tw-team.proposed .tw-proposed-team-row > .tw-team-portraits {
+    flex: 0 0 auto;
+    width: max-content;
+    min-width: max-content;
+    max-width: none;
+    overflow: visible;
+}
+.ptw2-current-teams .tw-team.proposed .tw-team-actions {
+    flex: 0 0 auto;
+    margin-left: 0;
+}
+.ptw2-current-teams .tw-team-actions,
+.ptw2-current-teams .tw-import-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: .4rem;
+    margin-left: auto;
+}
+/* Historical import cards live outside .ptw2-current-teams.
+   Keep the action stack after the complete portrait strip in the same
+   horizontal scroll row, with enough separation to avoid covering units. */
+#tw-import-teams .tw-team-slider > .tw-import-team-row {
+    align-items: center;
+    gap: 1.5rem;
+    padding-right: 1rem;
+}
+#tw-import-teams .tw-team-slider > .tw-import-team-row > .tw-team-portraits {
+    flex: 0 0 auto;
+    width: max-content !important;
+    min-width: max-content;
+    max-width: none !important;
+    overflow: visible;
+}
+#tw-import-teams .tw-import-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: .35rem;
+    margin: 0;
+    transform: translateY(-.35rem);
+}
+#tw-import-teams .tw-import-actions button[hidden] {
+    display: none !important;
+}
+.ptw2-current-teams .tw-team-actions button,
+.ptw2-current-teams .tw-import-actions button {
+    white-space: nowrap;
+}
+/* Team actions use the exact button treatment of the editor Add button,
+   while sizing to their labels and staying in one right-aligned row. */
+.ptw2-current-teams .ptw2-team-action {
+    display: inline-block;
+    width: auto;
+    margin: 0;
+    padding: .7rem 1rem;
+    border-radius: 9px;
+    font-weight: 750;
+    line-height: 1.25;
+}
+.ptw2-current-teams .tw-import-team-row {
+    padding: .65rem;
+    border: 1px solid var(--ptw2-border);
+    border-radius: 9px;
+    background: var(--bs-card-bg, var(--bs-body-bg, #fff));
+    color: var(--bs-body-color, inherit);
+}
+@media (max-width: 760px) {
+    .ptw2-current-teams .tw-proposed-team-row,
+    .ptw2-current-teams .tw-import-team-row {
+        align-items: center;
+        flex-direction: row;
+    }
+    .ptw2-current-teams .tw-team-actions,
+    .ptw2-current-teams .tw-import-actions {
+        width: auto;
+        justify-content: flex-end;
+    }
+}
+</style>
+
 </head>
 <body>
 <div class="site-container">
@@ -1337,32 +1579,56 @@ error_log('PTW_LOAD_TIMING ' . json_encode($ptw_timings, JSON_UNESCAPED_SLASHES)
                 include 'twheader.php';
                 ?>
 
-                <h3>My TW teams</h3>
+                <main class="ptw2-workspace">
+<?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
+                    <header class="ptw2-intro">
+                        <div>
+                            <div class="ptw2-eyebrow">TERRITORY WAR · TEAM PLANNER</div>
+                            <h2>Team deployment workspace</h2>
+                            <p>Build teams, reuse squads from previous Territory Wars, then send your plan to the game.</p>
+                        </div>
+                        <div class="ptw2-intro-status">
+                            <span class="ptw2-status-dot"></span>
+                            <span>Pre-deployment planning</span>
+                        </div>
+                    </header>
+<?php endif; ?>
 
-                <div class="tw-zone-teams" id="tw-zone-teams">
-<?php if (empty($ordered_squads_by_zone)): ?>
-                    <div class="card" id="tw-no-teams">
-                        No teams found for this Territory War.
-                    </div>
-<?php else: ?>
-<?php foreach ($ordered_squads_by_zone as $zone_name => $zone_squads): ?>
-                    <div class="card tw-zone">
-                        <?php
-                        $command_msg = $zones['home'][$zone_name]['commandMsg'] ?? '';
-                        ?>
-                        <div class="tw-zone-header">
-                            <h4><?php echo htmlspecialchars($zone_name, ENT_QUOTES, 'UTF-8'); ?></h4>
-                            <?php if ($command_msg !== ''): ?>
-                                <span class="tw-zone-command">
-                                    <?php echo htmlspecialchars($command_msg, ENT_QUOTES, 'UTF-8'); ?>
-                                </span>
-                            <?php endif; ?>
+                    <section class="ptw2-section ptw2-deployment-section" aria-labelledby="ptw2-deployment-title">
+                        <div class="ptw2-section-heading">
+                            <div>
+                                <span class="ptw2-step">01</span>
+                                <h3 id="ptw2-deployment-title">Deployment overview</h3>
+                                <p>Your current TW squads and the teams prepared in this workspace.</p>
+                            </div>
+<?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
+                            <button type="button" class="tw-push-proposed ptw2-push" id="tw-push-proposed" style="display:none" disabled>
+                                <span aria-hidden="true">↑</span> Push teams to game
+                            </button>
+<?php endif; ?>
                         </div>
 
+                        <div class="ptw2-current-teams">
+                            <div class="ptw2-subheading">
+                                <h4>Teams already in the game</h4>
+                                <span>Read-only · live TW data</span>
+                            </div>
+                            <div class="tw-zone-teams" id="tw-zone-teams">
+<?php if (empty($ordered_squads_by_zone)): ?>
+                                <div class="card" id="tw-no-teams">No teams found for this Territory War.</div>
+<?php else: ?>
+<?php foreach ($ordered_squads_by_zone as $zone_name => $zone_squads): ?>
+                                <div class="card tw-zone">
+                                    <?php $command_msg = $zones['home'][$zone_name]['commandMsg'] ?? ''; ?>
+                                    <div class="tw-zone-header">
+                                        <h4><?php echo htmlspecialchars($zone_name, ENT_QUOTES, 'UTF-8'); ?></h4>
+                                        <?php if ($command_msg !== ''): ?>
+                                        <span class="tw-zone-command"><?php echo htmlspecialchars($command_msg, ENT_QUOTES, 'UTF-8'); ?></span>
+                                        <?php endif; ?>
+                                    </div>
 <?php foreach ($zone_squads as $squad): ?>
-                        <div class="tw-team">
-                            <div class="tw-team-slider">
-                            <div class="tw-team-portraits">
+                                    <div class="tw-team">
+                                        <div class="tw-team-slider"><div class="tw-team-portraits">
 <?php
 foreach ($squad['cells'] as $unit) {
     $def_parts = explode(':', (string) $unit['defId']);
@@ -1371,83 +1637,108 @@ foreach ($squad['cells'] as $unit) {
     $unit_alignment = $dict_units[$unit_short_id]['forceAlignment'] ?? 0;
     $unit_isShip = (int) ($dict_units[$unit_short_id]['combatType'] ?? 1) === 2;
     $unit_name = $dict_units[$unit_short_id]['name'] ?? $unit_short_id;
-
-    $unit_gear = !empty($dict_units[$unit_short_id])
-        && $unit_isShip
-        ? 0
-        : (int) $unit['tier'];
-
-    display_portrait(
-        $unit_short_id,
-        $unit_alignment,
-        $unit_rarity,
-        $unit_gear,
-        $unit['unitRelicTier'],
-        $unit['zetaCount'],
-        $unit['omicronCount'],
-        $unit_isShip,
-        $unit_name,
-        $unit_isShip && (int) $unit['cellIndex'] >= 4
-    );
+    $unit_gear = !empty($dict_units[$unit_short_id]) && $unit_isShip ? 0 : (int) $unit['tier'];
+    display_portrait($unit_short_id, $unit_alignment, $unit_rarity, $unit_gear, $unit['unitRelicTier'], $unit['zetaCount'], $unit['omicronCount'], $unit_isShip, $unit_name, $unit_isShip && (int) $unit['cellIndex'] >= 4);
 }
 ?>
 <?php if (!empty($squad['datacron'])): ?>
-                                <?php display_datacron($squad['datacron'], $datacron_icons, $dict_categories, $dict_abilities, $FRE_FR, true); ?>
+                                            <?php display_datacron($squad['datacron'], $datacron_icons, $dict_categories, $dict_abilities, $FRE_FR, true); ?>
 <?php endif; ?>
-                            </div>
+                                        </div></div>
+                                    </div>
+<?php endforeach; ?>
+                                </div>
+<?php endforeach; ?>
+<?php endif; ?>
                             </div>
                         </div>
-<?php endforeach; ?>
-                    </div>
-<?php endforeach; ?>
-<?php endif; ?>
-                </div>
+                    </section>
 
 <?php if ((int) ($tw['currentRound'] ?? -1) === 0): ?>
-                <button type="button" class="tw-push-proposed" id="tw-push-proposed" style="display:none" disabled>Push proposed teams to game</button>
-
-                <div class="tw-shared-zone-controls">
-                    <div class="tw-inline-select">
-                        <label for="tw-zone-select"><b>Zone</b></label>
-                        <select id="tw-zone-select">
-<?php foreach ($tw_zones as $zone): ?>
-                            <option value="<?php echo htmlspecialchars($zone, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($zone, ENT_QUOTES, 'UTF-8'); ?> (<?php echo $zone_team_counts[$zone]; ?>)</option>
-<?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div id="tw-zone-command-creator" class="tw-zone-command-creator"></div>
-                </div>
-
-                <div class="tw-tabs" role="tablist" aria-label="TW team tools">
-                    <button type="button" class="tw-tab active" role="tab" aria-selected="true" aria-controls="tw-create-tab" id="tw-create-tab-button">Create a new TW team</button>
-                    <button type="button" class="tw-tab" role="tab" aria-selected="false" aria-controls="tw-import-tab" id="tw-import-tab-button">Import previous TW team</button>
-                </div>
-                <section id="tw-create-tab" class="tw-tab-panel" role="tabpanel" aria-labelledby="tw-create-tab-button">
-                <div class="card tw-team-creator" id="create-team">
-                    <div id="tw-team-form">
-
-                        <div class="tw-unit-picker">
+                    <section class="ptw2-section ptw2-builder-section" aria-labelledby="ptw2-builder-title">
+                        <div class="ptw2-section-heading">
                             <div>
-                                <b>Selected units</b>
-                                <div class="tw-team-slider">
-                                <div id="tw-selected-team" class="tw-selected-team">
-                                    <div id="tw-selected-units" class="tw-selected-units"></div>
-                                    <div id="tw-selected-datacron" class="tw-selected-datacron"></div>
-                                    <button type="button" id="tw-create-team" class="tw-add-team">Add</button>
-                                </div>
-                                </div>
-                            </div>
-                            <div>
-                                <label for="tw-unit-search"><b>Find a character or ship</b></label>
-                                <input type="search" id="tw-unit-search" class="tw-unit-search" placeholder="Type a unit name..." autocomplete="off">
-                                <div id="tw-unit-results" class="tw-unit-results"></div>
+                                <span class="ptw2-step">02</span>
+                                <h3 id="ptw2-builder-title">Prepare your teams</h3>
+                                <p>Create a squad from your roster or import one from a previous TW.</p>
                             </div>
                         </div>
 
-                        <div id="tw-datacron-selector">
-                            <label for="tw-datacron-set"><b>Datacron set</b></label>
-                            <select id="tw-datacron-set">
-                                <option value="">All sets</option>
+                        <div class="ptw2-zone-toolbar">
+                            <div class="ptw2-zone-picker">
+                                <label for="tw-zone-select">Planning zone</label>
+                                <select id="tw-zone-select">
+<?php foreach ($tw_zones as $zone): ?>
+                                    <option value="<?php echo htmlspecialchars($zone, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($zone, ENT_QUOTES, 'UTF-8'); ?> · <?php echo $zone_team_counts[$zone]; ?> teams</option>
+<?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="ptw2-zone-command">
+                                <span>Zone order</span>
+                                <div id="tw-zone-command-creator" class="tw-zone-command-creator">Select a zone to view its order.</div>
+                            </div>
+                        </div>
+
+                        <div class="ptw2-builder-layout">
+                            <aside class="ptw2-workflow-nav" aria-label="Team preparation">
+                                <button type="button" class="tw-tab active" role="tab" aria-selected="true" aria-controls="tw-create-tab" id="tw-create-tab-button">
+                                    <span class="ptw2-nav-icon">＋</span>
+                                    <span><b>Create a team</b><small>Choose units and a datacron</small></span>
+                                    <span class="ptw2-nav-chevron">›</span>
+                                </button>
+                                <button type="button" class="tw-tab" role="tab" aria-selected="false" aria-controls="tw-import-tab" id="tw-import-tab-button">
+                                    <span class="ptw2-nav-icon">↶</span>
+                                    <span><b>Import a team</b><small>Reuse a previous Territory War</small></span>
+                                    <span class="ptw2-nav-chevron">›</span>
+                                </button>
+                                <div class="ptw2-workflow-note">
+                                    <b>Planning tip</b>
+                                    <p>Teams prepared here are not sent to the game until you choose “Push teams to game”.</p>
+                                </div>
+                            </aside>
+
+                            <div class="ptw2-builder-content">
+                                <section id="tw-create-tab" class="tw-tab-panel ptw2-panel" role="tabpanel" aria-labelledby="tw-create-tab-button">
+                                    <div class="ptw2-panel-heading">
+                                        <h4>Build a team</h4>
+                                        <p>Select the units for the chosen zone. Fleet zones support a capital ship, line-up and reinforcements.</p>
+                                    </div>
+                                    <div class="card tw-team-creator ptw2-team-builder" id="create-team">
+                                        <div id="tw-team-form">
+                                            <div class="ptw2-composition-layout">
+                                                <aside class="ptw2-composition-panel">
+                                                    <div class="ptw2-composition-heading">
+                                                        <div><b>Team composition</b><span id="tw-selected-count">0 / 5 units</span></div>
+                                                        <span class="ptw2-live-indicator">LIVE PREVIEW</span>
+                                                    </div>
+                                                    <div class="tw-team-slider">
+                                                        <div id="tw-selected-team" class="tw-selected-team">
+                                                            <div id="tw-selected-units" class="tw-selected-units"></div>
+                                                            <div id="tw-selected-datacron" class="tw-selected-datacron"></div>
+                                                        </div>
+                                                    </div>
+                                                    <div id="tw-creator-limit" class="ptw2-creator-hint"></div>
+                                                    <button type="button" id="tw-create-team" class="tw-add-team ptw2-create-action" disabled>Add team to B1</button>
+                                                </aside>
+
+                                                <div class="ptw2-selection-workspace">
+                                                    <section class="ptw2-unit-section">
+                                                        <div class="ptw2-picker-heading">
+                                                            <div><b>Choose units</b><span>Search your roster and select the members of this team.</span></div>
+                                                            <span id="tw-unit-result-count" class="ptw2-result-count"></span>
+                                                        </div>
+                                                        <label class="ptw2-search-wrap" for="tw-unit-search">
+                                                            <input type="search" id="tw-unit-search" class="tw-unit-search" placeholder="Search characters or ships…" autocomplete="off">
+                                                        </label>
+                                                        <div id="tw-unit-results" class="tw-unit-results"></div>
+                                                    </section>
+
+                                                    <section id="tw-datacron-selector" class="ptw2-datacron-section">
+                                                        <div class="ptw2-picker-heading">
+                                                            <div><b>Choose a datacron</b><span>Optional · one datacron per squad</span></div>
+                                                            <label class="ptw2-datacron-filter" for="tw-datacron-set">Set
+                                                                <select id="tw-datacron-set">
+                                                                    <option value="">All</option>
 <?php
 $player_datacron_sets = [];
 foreach ($player_datacrons as $datacron) {
@@ -1456,48 +1747,56 @@ foreach ($player_datacrons as $datacron) {
 ksort($player_datacron_sets, SORT_NUMERIC);
 foreach (array_keys($player_datacron_sets) as $set_id):
 ?>
-                                <option value="<?php echo htmlspecialchars($set_id, ENT_QUOTES, 'UTF-8'); ?>">Set <?php echo htmlspecialchars($set_id, ENT_QUOTES, 'UTF-8'); ?></option>
+                                                                    <option value="<?php echo htmlspecialchars($set_id, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($set_id, ENT_QUOTES, 'UTF-8'); ?></option>
 <?php endforeach; ?>
-                            </select>
-
-                            <div id="tw-datacron-list" class="tw-datacron-list">
+                                                                </select>
+                                                            </label>
+                                                        </div>
+                                                        <div id="tw-datacron-list" class="tw-datacron-list">
 <?php foreach ($player_datacrons as $datacron): ?>
-                                <button type="button"
-                                        class="tw-datacron-card"
-                                        data-set-id="<?php echo htmlspecialchars((string) $datacron['setId'], ENT_QUOTES, 'UTF-8'); ?>"
-                                        data-datacron-id="<?php echo htmlspecialchars((string) $datacron['id'], ENT_QUOTES, 'UTF-8'); ?>"
-                                        title="Set <?php echo htmlspecialchars((string) $datacron['setId'], ENT_QUOTES, 'UTF-8'); ?>">
-                                    <?php echo $player_datacron_html[(string) $datacron['id']] ?? ''; ?>
-                                </button>
+                                                            <button type="button" class="tw-datacron-card"
+                                                                data-set-id="<?php echo htmlspecialchars((string) $datacron['setId'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                                data-datacron-id="<?php echo htmlspecialchars((string) $datacron['id'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                                title="Set <?php echo htmlspecialchars((string) $datacron['setId'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                                <?php echo $player_datacron_html[(string) $datacron['id']] ?? ''; ?>
+                                                            </button>
 <?php endforeach; ?>
-                            </div>
-                            <input type="hidden" id="tw-datacron-id" value="">
-                        </div>
+                                                        </div>
+                                                        <input type="hidden" id="tw-datacron-id" value="">
+                                                    </section>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </section>
 
-                        <div id="tw-creator-limit"></div>
-                    </div>
-                </div>
-                </section>
-
-                <section id="tw-import-tab" class="tw-tab-panel" role="tabpanel" aria-labelledby="tw-import-tab-button" hidden>
-                    <div class="card tw-team-creator">
-                        <div class="tw-inline-select">
-                            <label for="tw-history-select"><b>Previous Territory War</b></label>
-                            <select id="tw-history-select">
+                                <section id="tw-import-tab" class="tw-tab-panel ptw2-panel" role="tabpanel" aria-labelledby="tw-import-tab-button" hidden>
+                                    <div class="ptw2-panel-heading">
+                                        <h4>Reuse a previous team</h4>
+                                        <p>Choose one of your previous Territory Wars. Add a complete team or open a partial team in the creator to replace unavailable units.</p>
+                                    </div>
+                                    <div class="card tw-team-creator ptw2-import-card">
+                                        <div class="tw-inline-select">
+                                            <label for="tw-history-select"><b>Previous Territory War</b></label>
+                                            <select id="tw-history-select">
 <?php foreach ($tw_history_options as $history): ?>
-                                <option value="<?php echo (int) $history['id']; ?>"><?php echo htmlspecialchars(substr((string) $history['start_date'], 0, 10), ENT_QUOTES, 'UTF-8'); ?></option>
+                                                <option value="<?php echo (int) $history['id']; ?>"><?php echo htmlspecialchars(substr((string) $history['start_date'], 0, 10), ENT_QUOTES, 'UTF-8'); ?></option>
 <?php endforeach; ?>
-                            </select>
+                                            </select>
+                                        </div>
+                                        <div id="tw-import-teams">
+                                            <p>Select a previous Territory War to load its teams.</p>
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
                         </div>
-                        <div id="tw-import-teams">
-                            <p>Select a previous Territory War to load its teams.</p>
-                        </div>
-                    </div>
-                </section>
+                    </section>
+<?php endif; ?>
+                </main>
 
             </div>
 <?php endif; ?>
-<?php endif; // Team creation/import is available only before the TW starts. ?>
 <?php else: ?>
         You are not allowed to see TW data for this guild
 <?php endif; //($isGuildMate||$isAdmin) ?>
@@ -1619,7 +1918,7 @@ if (zoneSelect) {
                 if (imported.datacronId && !twPlayerDatacronIds.has(String(imported.datacronId))) {
                     imported.datacronId = '';
                     imported.datacronHtml = '';
-                    addButton.dataset.team = JSON.stringify(imported);
+                    addButtons.forEach((button) => { button.dataset.team = JSON.stringify(imported); });
                     const staleDatacron = teamRow.querySelector('.tw-import-datacron');
                     if (staleDatacron) staleDatacron.remove();
                 }
@@ -1668,11 +1967,24 @@ if (zoneSelect) {
                         : (blockedIds.size > 0
                             ? 'Cannot add this team because none of its characters are available.'
                             : ''));
+                const editButton = teamRow.querySelector('.tw-import-edit');
                 addButtons.forEach((button) => {
                     button.disabled = addDisabled;
-                    button.title = addTitle;
+                    button.title = button.classList.contains('tw-import-add-previous')
+                        ? (addTitle || 'Add this team to the same zone used in the previous TW (' + imported.zone + ').')
+                        : (addTitle || 'Add this team to the currently selected planning zone.');
                 });
+                if (editButton) {
+                    // Keep Edit in the same enabled/disabled state as the
+                    // Add actions so an unavailable historical team cannot
+                    // be opened from this row either.
+                    editButton.disabled = addDisabled;
+                    editButton.title = addDisabled
+                        ? addTitle
+                        : 'Open this historical team in the creator; unavailable units will be omitted.';
+                }
             });
+        updateImportTargetZoneLabels();
         });
     }
 
@@ -1757,6 +2069,14 @@ if (zoneSelect) {
             wrapper.appendChild(remove);
             selectedUnitsContainer.appendChild(wrapper);
         });
+        const unitLimit = fleetZone() ? 8 : 5;
+        const selectedCount = document.getElementById('tw-selected-count');
+        if (selectedCount) selectedCount.textContent = selectedUnits.length + ' / ' + unitLimit + ' units';
+        if (createTeamButton) {
+            createTeamButton.textContent = 'Add team to ' + zoneSelect.value;
+            createTeamButton.disabled = selectedUnits.length === 0;
+        }
+
         if (selectedDatacronContainer) {
             selectedDatacronContainer.innerHTML = '';
             const datacronId = datacronIdInput ? datacronIdInput.value : '';
@@ -1842,6 +2162,9 @@ if (zoneSelect) {
                 });
                 unitResults.appendChild(button);
             });
+        const resultCount = document.getElementById('tw-unit-result-count');
+        if (resultCount) resultCount.textContent = unitResults.children.length + ' available';
+
     }
 
     function updateDatacrons() {
@@ -1943,6 +2266,8 @@ if (zoneSelect) {
             header.appendChild(label);
             teamElement.appendChild(header);
 
+            const teamSlider = document.createElement('div');
+            teamSlider.className = 'tw-team-slider';
             const teamRow = document.createElement('div');
             teamRow.className = 'tw-proposed-team-row';
             const portraits = document.createElement('div');
@@ -1977,7 +2302,7 @@ if (zoneSelect) {
             actions.className = 'tw-team-actions';
             const remove = document.createElement('button');
             remove.type = 'button';
-            remove.className = 'tw-team-delete';
+            remove.className = 'tw-team-delete ptw2-create-action ptw2-team-action';
             remove.textContent = 'Delete';
             remove.title = 'Delete proposed team';
             remove.addEventListener('click', () => deleteProposedTeam(team.id));
@@ -1985,14 +2310,15 @@ if (zoneSelect) {
 
             const edit = document.createElement('button');
             edit.type = 'button';
-            edit.className = 'tw-team-edit';
+            edit.className = 'tw-team-edit ptw2-create-action ptw2-team-action';
             edit.textContent = 'Edit';
             edit.title = 'Edit proposed team';
             edit.addEventListener('click', () => editProposedTeam(team.id));
             actions.appendChild(edit);
 
             teamRow.appendChild(actions);
-            teamElement.appendChild(teamRow);
+            teamSlider.appendChild(teamRow);
+            teamElement.appendChild(teamSlider);
             zoneCard.appendChild(teamElement);
             team.element = teamElement;
         });
@@ -2211,22 +2537,17 @@ if (zoneSelect) {
 
     if (historyTeamsContainer) {
         historyTeamsContainer.addEventListener('click', (event) => {
-            const button = event.target.closest('.tw-import-add');
+            const button = event.target.closest('.tw-import-add, .tw-import-edit');
             if (!button || !historyTeamsContainer.contains(button)) return;
-            // Remove the persistent keyboard/mouse focus highlight after
-            // choosing the historical zone-specific import action.
-            if (button.classList.contains('tw-import-add-in-zone')) {
-                button.blur();
-            }
+            button.blur();
             let imported;
             try { imported = JSON.parse(button.dataset.team || '{}'); } catch (e) { return; }
             if (!Array.isArray(imported.units) || imported.units.length === 0) return;
-            const targetZone = button.classList.contains('tw-import-add-in-zone')
+
+            const isEdit = button.classList.contains('tw-import-edit');
+            const targetZone = button.classList.contains('tw-import-add-previous')
                 ? imported.zone
                 : zoneSelect.value;
-
-            // The current edit-zone selection is intentionally not treated
-            // as deployed: editing a proposed team releases its units.
             const unavailableIds = new Set();
             proposedTeams.forEach((team) => (team.units || []).forEach((unitId) => unavailableIds.add(unitId)));
             const missingIds = imported.units.filter((unitId) =>
@@ -2237,17 +2558,43 @@ if (zoneSelect) {
                 twUnits.some((unit) => unit.id === unitId) && !unavailableIds.has(unitId)
             );
 
-            if (missingIds.length > 0 || conflictingIds.length > 0) {
-                // Open a partial import in the creator so the user can add
-                // replacement characters before creating the proposed team.
-                if (availableIds.length === 0) return;
-                zoneSelect.value = targetZone || zoneSelect.value;
+            if (isEdit) {
+                // Editing always opens the historical team in the creator.
+                // Unavailable units are omitted so the user can replace them.
                 selectedUnits = availableIds;
                 const datacronStillAvailable = imported.datacronId
                     && twDatacrons[imported.datacronId]
                     && !proposedTeams.some((team) => String(team.datacronId || '') === String(imported.datacronId));
                 datacronIdInput.value = datacronStillAvailable ? imported.datacronId : '';
-                selectedDatacronHtml = datacronStillAvailable ? (imported.datacronHtml || twDatacrons[imported.datacronId]) : '';
+                selectedDatacronHtml = datacronStillAvailable
+                    ? (imported.datacronHtml || twDatacrons[imported.datacronId])
+                    : '';
+                if (datacronList) {
+                    datacronList.querySelectorAll('.tw-datacron-card').forEach((card) => {
+                        card.classList.toggle('selected', card.dataset.datacronId === datacronIdInput.value);
+                    });
+                }
+                updateCreator();
+                renderSelected();
+                renderResults();
+                updateDatacrons();
+                refreshImportTeamAvailability();
+                document.getElementById('tw-create-tab-button').click();
+                return;
+            }
+
+            // Add imports the team directly into either the selected zone
+            // or the zone where it was deployed in the previous TW.
+            if (missingIds.length > 0 || conflictingIds.length > 0) {
+                if (availableIds.length === 0) return;
+                selectedUnits = availableIds;
+                const datacronStillAvailable = imported.datacronId
+                    && twDatacrons[imported.datacronId]
+                    && !proposedTeams.some((team) => String(team.datacronId || '') === String(imported.datacronId));
+                datacronIdInput.value = datacronStillAvailable ? imported.datacronId : '';
+                selectedDatacronHtml = datacronStillAvailable
+                    ? (imported.datacronHtml || twDatacrons[imported.datacronId])
+                    : '';
                 if (datacronList) {
                     datacronList.querySelectorAll('.tw-datacron-card').forEach((card) => {
                         card.classList.toggle('selected', card.dataset.datacronId === datacronIdInput.value);
@@ -2264,7 +2611,7 @@ if (zoneSelect) {
 
             proposedTeams.push({
                 id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random(),
-                zone: targetZone || zoneSelect.value,
+                zone: targetZone,
                 units: imported.units,
                 unitData: imported.unitData || [],
                 datacronId: imported.datacronId || '',
@@ -2281,11 +2628,36 @@ if (zoneSelect) {
     createTeamButton.addEventListener('click', createProposedTeam);
     pushProposedButton.addEventListener('click', pushProposedTeams);
 
+    function updateImportTargetZoneLabels() {
+        if (!historyTeamsContainer) return;
+        historyTeamsContainer.querySelectorAll('.tw-import-team-row').forEach((teamRow) => {
+            const selectedButton = teamRow.querySelector('.tw-import-add-selected');
+            const previousButton = teamRow.querySelector('.tw-import-add-previous');
+            if (selectedButton) {
+                const label = selectedButton.querySelector('.tw-import-target-zone');
+                if (label) label.textContent = zoneSelect.value;
+            }
+            if (selectedButton && previousButton) {
+                let imported = {};
+                try {
+                    imported = JSON.parse(selectedButton.dataset.team || '{}');
+                } catch (e) {
+                    imported = {};
+                }
+                // The two actions are identical when the selected planning
+                // zone is already the zone used in the previous TW.
+                previousButton.hidden = String(imported.zone || '') === String(zoneSelect.value || '');
+            }
+        });
+    }
+
     zoneSelect.addEventListener('change', () => {
         const currentFleetStatus = fleetZone();
         updateCreator(previousFleetStatus);
         previousFleetStatus = currentFleetStatus;
+        updateImportTargetZoneLabels();
     });
+    updateImportTargetZoneLabels();
     unitSearch.addEventListener('input', renderResults);
     updateCreator();
     updateZoneCounts();
