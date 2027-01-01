@@ -629,6 +629,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                     "mods_to_remove": list(mods_to_remove),
                     "source_units": sorted(source_units),
                     "inventory_after_planning": len(tmp_inventory),
+                    "unequip_cost": new_unequip_cost - unequip_cost,
                 })
             elif len(mods_to_remove) > 0:
                 if not is_simu:
@@ -664,6 +665,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
         if not is_simu:
             completed_units = 0
             completed_mods = 0
+            completed_unequip_cost = 0
             for node in execution_plan:
                 if cancel_event is not None and cancel_event.is_set():
                     await stop_cancelable_progress(
@@ -672,7 +674,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                         delete_message=False
                     )
                     return 2, "Opération interrompue par l'utilisateur", {
-                        "cost": str(completed_mods) + " mods déplacés, sur " + str(completed_units) + " persos",
+                        "cost": str(completed_mods) + " mods déplacés, sur " + str(completed_units) + " persos (" + str(int(completed_unequip_cost / 100000) / 10) + "M crédits)",
                         "missing": missing_mods,
                         "forbidden": forbidden_mods,
                         "needed_inventory": max(0, max_inventory - initial_inventory),
@@ -697,7 +699,8 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 if ec != 0:
                     cost_txt = (
                         str(completed_mods) + " mods déplacés, sur "
-                        + str(completed_units) + " persos"
+                        + str(completed_units) + " persos ("
+                        + str(int(completed_unequip_cost / 100000) / 10) + "M crédits)"
                     )
                     if et == "STAT_MOD_ERROR_MOD_STORAGE_FULL_KEY":
                         err_txt = "inventaire plein"
@@ -717,6 +720,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     
                 completed_units += 1
                 completed_mods += len(node["mods_to_add"])
+                completed_unequip_cost += node["unequip_cost"]
                 if interaction is not None and (time.time() - prev_display_time) > 5:
                     new_msg_content = (
                         emojis.hourglass + " Application "
