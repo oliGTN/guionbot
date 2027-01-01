@@ -797,8 +797,8 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
         )
         golog.log(
             "INFO",
-            "MOD_DEPENDENCY_GRAPH allyCode=%s mode=%s units=%s transfer_edges=%s "
-            "scc=%s parking_ops=%s proposed_waves=%s max_wave=%s"
+            "MOD_GRAPH allyCode=%s mode=%s units=%s edges=%s cycles=%s "
+            "parking=%s waves=%s max_parallel=%s"
             % (
                 allyCode,
                 "simulation" if is_simu else "application",
@@ -810,24 +810,6 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 max([len(wave) for wave in proposed_waves] or [0]),
             )
         )
-        for proposal in parking_proposals:
-            golog.log(
-                "INFO",
-                "MOD_SCC_PARK_PROPOSAL allyCode=%s source=%s mods=%s component=%s"
-                % (
-                    allyCode, proposal["unit_def_id"],
-                    proposal["mods_to_remove"], proposal["scc"]
-                )
-            )
-        for wave_index, wave in enumerate(proposed_waves, start=1):
-            golog.log(
-                "INFO",
-                "MOD_PARALLEL_WAVE_PROPOSAL allyCode=%s wave=%s/%s nodes=%s"
-                % (
-                    allyCode, wave_index, len(proposed_waves),
-                    [execution_plan[idx]["unit_def_id"] for idx in wave]
-                )
-            )
 
         # Keep actual execution sequential during graph validation. The diagnostic
         # waves do not change RPC ordering or inventory behaviour.
