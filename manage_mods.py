@@ -864,7 +864,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 )
                 return node, ec, et
 
-            for wave_number, wave_indices in enumerate(proposed_waves, 1):
+            for wave_indices in proposed_waves:
                 if cancel_event is not None and cancel_event.is_set():
                     await stop_cancelable_progress(
                         cancel_view, cancel_message,
