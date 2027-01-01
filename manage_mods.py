@@ -219,7 +219,14 @@ def _prepare_mod_allocation_data_from_protobuf(player_proto, initialdata_proto):
 #                        'mods': [{'id': 'hjsfkjfsdksf34', "slot": 5}, ...] ]
 ##########################
 def _mod_transfer_sccs(execution_plan):
-    """Return SCCs in the planned unit-to-unit mod-transfer graph."""
+    """Return SCCs in the planned unit-to-unit mod-transfer graph.
+
+    The graph explains where mods must move between units. Strongly connected
+    components identify transfer cycles: in a future implementation these may
+    need temporary inventory parking to break the cycle safely. Keep this
+    analysis even while RPC execution is sequential, so the plan remains
+    observable and cycle-handling work can be resumed without rebuilding it.
+    """
     graph = {}
     for node in execution_plan:
         target = node["unit_def_id"]
@@ -271,7 +278,13 @@ def _mod_transfer_sccs(execution_plan):
 def _analyse_mod_execution_waves(
         execution_plan, max_concurrency=2, initial_inventory=0,
         inventory_limit=500):
-    """Build conflict-free waves while bounding simultaneous inventory use."""
+    """Analyse candidate parallel waves without executing any RPC.
+
+    Requests are ordered when they touch the same source/target unit or mod.
+    Candidate waves also account for temporary inventory peaks and the
+    inventory_limit. This is planning/diagnostic data only: graph independence
+    does not prove that SWGOH accepts concurrent updateMods requests.
+    """
     predecessors = [set() for _ in execution_plan]
     touched_units = []
     touched_mods = []
@@ -794,10 +807,23 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
             % (allyCode, len(execution_plan), unit_count, mod_add_count)
         )
     
-        # Build the transfer graph and conflict DAG. Cycles are still reported
-        # for diagnosis; the current tested configurations have none. The wave
-        # scheduler enforces both request independence and the 500-mod inventory
-        # ceiling before enabling bounded concurrent RPC execution.
+        # Build the transfer graph and candidate conflict-free waves.
+        # Why this graph exists:
+        # - expose which units exchange mods and detect transfer cycles (SCCs);
+        # - identify possible temporary parking operations for future cycle
+        #   resolution;
+        # - estimate candidate parallel waves while preserving mod/unit
+        #   dependencies and the 500-mod inventory ceiling.
+        #
+        # IMPORTANT: these waves are currently diagnostic only. Parallel RPC
+        # execution was tested on 2027-01-01 and failed against the SWGOH
+        # service: two independent-looking updateMods calls were sent together;
+        # one succeeded, while the other returned
+        # OutOfDateDomainObjectException ("Domain object out of date"). This
+        # indicates that unit/mod independence is not enough: concurrent calls
+        # can conflict on shared player-domain version state. Do NOT re-enable
+        # parallel RPC execution until the server's version/refresh semantics
+        # have been understood and a controlled test demonstrates safety.
         transfer_graph, transfer_sccs = _mod_transfer_sccs(execution_plan)
         parking_proposals = []
         for component in transfer_sccs:
@@ -838,8 +864,10 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
         )
 
         # Keep the graph/wave analysis for diagnostics, but execute RPCs
-        # strictly sequentially. Concurrent updateMods calls can invalidate the
-        # shared player domain object even when their unit/mod sets do not overlap.
+        # strictly sequentially. The 2027-01-01 parallelism test showed that
+        # SWGOH can reject overlapping-in-time updateMods calls with
+        # OutOfDateDomainObjectException, even when their unit/mod sets do not
+        # overlap. See the warning above before attempting parallelism again.
         if not is_simu:
             completed_units = 0
             completed_mods = 0
