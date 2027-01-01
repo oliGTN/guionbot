@@ -1058,7 +1058,7 @@ async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_ini
     # is retained for the later simulation/application; a dictionary projection
     # is used only by the existing Crinolo JSON API and Mod Optimizer exporter.
     ec, et, player_proto = await connect_rpc.get_extplayer_data(
-        txt_allyCode, category="MOD_MANAGEMENT", output_format="protobuf"
+        txt_allyCode, category="FULL", output_format="protobuf"
     )
     if ec != 0:
         return (ec, et, None, None, None) if return_initialdata else (ec, et, None)
