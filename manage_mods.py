@@ -1097,6 +1097,24 @@ async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_ini
             # eraLevel; retain that contract without relying on eraUnitStatus.
             unit["eraLevel"] = 1
 
+    # Match the mandatory roster fields prepared by go.load_player()
+    # before calling Crinolo. Protobuf JSON conversion omits empty repeated
+    # fields, while Crinolo expects these arrays to exist and iterates them.
+    if "rosterUnit" not in dict_player:
+        dict_player["rosterUnit"] = []
+
+    for unit in dict_player["rosterUnit"]:
+        if "equipment" not in unit:
+            unit["equipment"] = []
+        if "skill" not in unit:
+            unit["skill"] = []
+        if "equippedStatMod" not in unit:
+            unit["equippedStatMod"] = []
+        else:
+            for mod in unit["equippedStatMod"]:
+                if "secondaryStat" not in mod:
+                    mod["secondaryStat"] = []
+
     dict_player = goutils.roster_from_dict_to_list(dict_player)
 
     # Preserve the previous go.load_player() behavior: Mod Optimizer needs
