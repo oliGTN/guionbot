@@ -287,17 +287,11 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 "MOD_PREFLIGHT_FAILED allyCode=%s code=%s details=%s"
                 % (allyCode, preflight_code, detail)
             )
-            preflight_error = "❌ Simulation échouée : " + str(detail)
-            if interaction is not None:
-                try:
-                    await interaction.edit_original_response(content=preflight_error)
-                except Exception as e:
-                    golog.log(
-                        "WAR",
-                        "Unable to publish mod preflight failure interaction=%s: %s"
-                        % (getattr(interaction, "id", None), repr(e))
-                    )
-            return 1, "Pré-vérification échouée : " + str(detail), preflight_data or {}
+            # Do not publish from this inner preflight. The command handler owns
+            # the interaction response and will display the returned error once.
+            # Editing here as well caused a duplicate: "Simulation échouée" followed
+            # by the handler's "Pré-vérification échouée" message.
+            return 1, "Simulation échouée : " + str(detail), preflight_data or {}
 
         golog.log(
             "INFO",
