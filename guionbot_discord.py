@@ -5793,6 +5793,7 @@ class CodexRemodView(discord.ui.View):
                         progress_json=self.progress_json,
                         comparison_html=self.comparison_html,
                         initialdata=self.initialdata,
+                        player_proto=self.player_proto,
                         mods_to_delete=mods_to_sell,
                         needed_inventory=inventory_shortfall,
                         owner_id=self.owner_id,
