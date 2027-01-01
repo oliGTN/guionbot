@@ -837,8 +837,9 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
             )
         )
 
-        # Execute conflict-free, inventory-validated waves. Await every RPC in
-        # a wave before starting another, including when one request fails.
+        # Keep the graph/wave analysis for diagnostics, but execute RPCs
+        # strictly sequentially. Concurrent updateMods calls can invalidate the
+        # shared player domain object even when their unit/mod sets do not overlap.
         if not is_simu:
             completed_units = 0
             completed_mods = 0
@@ -864,7 +865,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 )
                 return node, ec, et
 
-            for wave_indices in proposed_waves:
+            for wave_indices in ([idx] for idx in range(len(execution_plan))):
                 if cancel_event is not None and cancel_event.is_set():
                     await stop_cancelable_progress(
                         cancel_view, cancel_message,
@@ -880,9 +881,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                     }
 
                 wave_nodes = [execution_plan[idx] for idx in wave_indices]
-                results = await asyncio.gather(*[
-                    _run_mod_update(node) for node in wave_nodes
-                ])
+                results = [await _run_mod_update(node) for node in wave_nodes]
 
                 wave_error = None
                 for node, ec, et in results:
