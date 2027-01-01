@@ -1058,7 +1058,7 @@ async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_ini
     # is retained for the later simulation/application; a dictionary projection
     # is used only by the existing Crinolo JSON API and Mod Optimizer exporter.
     ec, et, player_proto = await connect_rpc.get_extplayer_data(
-        txt_allyCode, category="CODEX_REMOD", output_format="protobuf"
+        txt_allyCode, category="ROSTER", output_format="protobuf"
     )
     if ec != 0:
         return (ec, et, None, None, None) if return_initialdata else (ec, et, None)
@@ -1075,18 +1075,27 @@ async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_ini
     # convert only this export view.
     dict_player = MessageToDict(player_proto)
 
-    # Match go.load_player(): era status is separate from rosterUnit in RPC.
-    # Mark era units before building the optimizer profile so they are excluded
-    # from mod allocation exactly as they were on the legacy player path.
-    dict_era_units = {
-        era_unit.get("unitBaseId"): era_unit
-        for era_unit in dict_player.get("eraUnitStatus", [])
-        if era_unit.get("unitBaseId")
-    }
+    # Use the same timestamp-based era definitions as TB deployment.
+    # eraUnitStatus is deliberately not requested: an era unit is excluded
+    # while its definition's active time window contains the current time.
+    now_ms = int(time.time() * 1000)
+    era_definitions = godata.get("era_definition.json") or []
+    era_unit_base_ids = set()
+    for era_definition in era_definitions:
+        try:
+            start_time_ms = int(era_definition["startTimeMs"])
+            end_time_ms = int(era_definition["endTimeMs"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start_time_ms <= now_ms <= end_time_ms:
+            era_unit_base_ids.update(era_definition.get("eraUnitId", []))
+
     for unit in dict_player.get("rosterUnit", []):
         unit_id = unit.get("definitionId", "").split(":")[0]
-        if unit_id in dict_era_units:
-            unit["eraLevel"] = dict_era_units[unit_id].get("eraLevel", 0)
+        if unit_id in era_unit_base_ids:
+            # The downstream optimizer exporter already skips units carrying
+            # eraLevel; retain that contract without relying on eraUnitStatus.
+            unit["eraLevel"] = 1
 
     dict_player = goutils.roster_from_dict_to_list(dict_player)
 
