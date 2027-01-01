@@ -6078,20 +6078,15 @@ class ModsCog(commands.GroupCog, name="mods"):
                 return
             sem_acquired = True
 
-            # A simulation is short: keep all feedback in the original interaction.
-            # A real application may exceed Discord's 15-minute interaction-token
-            # lifetime, so its progress and final result must use a normal channel message.
-            if simulation:
-                progress = None
-                await interaction.edit_original_response(
-                    content=emojis.hourglass + " Récupération de la configuration..."
-                )
-            else:
-                progress = await start_cancelable_progress(
-                    interaction,
-                    emojis.hourglass + " Récupération de la configuration...",
-                    acknowledgement="✅ Commande lancée. Le suivi de l'application est dans le message ci-dessous."
-                )
+            # Keep the original interaction response for the complete simulation,
+            # including the preflight of a real application. Do not create the
+            # persistent channel progress message here: apply_mod_allocations()
+            # creates it only after its preflight has succeeded and real RPC
+            # execution is about to begin.
+            progress = None
+            await interaction.edit_original_response(
+                content=emojis.hourglass + " Récupération de la configuration..."
+            )
 
             #Run the function
             apply_started = time.perf_counter()
