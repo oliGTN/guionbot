@@ -5544,12 +5544,13 @@ async def run_codex_remod(dict_export, cancel_event, progress_callback):
 
 class CodexRemodView(discord.ui.View):
     def __init__(self, ally_code, progress_json=None, comparison_html=None, initialdata=None,
-                 mods_to_delete=None, needed_inventory=None, cancel_event=None, owner_id=None, running=False, needs_sell=False):
+                 player_proto=None, mods_to_delete=None, needed_inventory=None, cancel_event=None, owner_id=None, running=False, needs_sell=False):
         super().__init__(timeout=1800)
         self.ally_code = str(ally_code)
         self.progress_json = progress_json
         self.comparison_html = comparison_html
         self.initialdata = initialdata
+        self.player_proto = player_proto
         self.mods_to_delete = list(mods_to_delete or [])
         self.needed_inventory = needed_inventory
         self.cancel_event = cancel_event
@@ -5658,6 +5659,7 @@ class CodexRemodView(discord.ui.View):
                 progress_json=self.progress_json,
                 comparison_html=self.comparison_html,
                 initialdata=None,
+                player_proto=None,
                 mods_to_delete=self.mods_to_delete,
                 owner_id=self.owner_id
             )
@@ -5702,7 +5704,8 @@ class CodexRemodView(discord.ui.View):
                 self.ally_code,
                 True,
                 interaction=None,
-                initialdata=self.initialdata
+                initialdata=self.initialdata,
+                dict_player=self.player_proto
             )
             if not isinstance(sim_data, dict):
                 sim_data = {}
@@ -5728,6 +5731,7 @@ class CodexRemodView(discord.ui.View):
                         progress_json=self.progress_json,
                         comparison_html=self.comparison_html,
                         initialdata=self.initialdata,
+                        player_proto=self.player_proto,
                         mods_to_delete=mods_to_sell,
                         needed_inventory=inventory_shortfall,
                         owner_id=self.owner_id,
@@ -5769,7 +5773,8 @@ class CodexRemodView(discord.ui.View):
                 False,
                 interaction=interaction,
                 initialdata=self.initialdata,
-                update_acknowledgement=False
+                update_acknowledgement=False,
+                dict_player=self.player_proto
             )
             if not isinstance(ret_data, dict):
                 ret_data = {}
@@ -6382,7 +6387,7 @@ class ModsCog(commands.GroupCog, name="mods"):
                 with open(previous_path, "r", encoding="utf-8") as f:
                     previous_export = json_load(f)
 
-            ec, et, dict_export, initialdata = await manage_mods.get_modopti_export(
+            ec, et, dict_export, initialdata, player_proto = await manage_mods.get_modopti_export(
                 ally_code,
                 prev_modopti_content=previous_export,
                 return_initialdata=True
@@ -6447,6 +6452,7 @@ class ModsCog(commands.GroupCog, name="mods"):
                 progress_json=result_files["progress_out"],
                 comparison_html=result_files["comparison_html"],
                 initialdata=initialdata,
+                player_proto=player_proto,
                 mods_to_delete=result_files.get("mods_to_delete", []),
                 owner_id=interaction.user.id
             )
