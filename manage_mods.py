@@ -17,6 +17,7 @@ import requests
 import time
 import asyncio
 import performance_monitor
+from google.protobuf.json_format import MessageToDict
 from asyncio import sleep as asyncio_sleep
 
 import go
@@ -961,7 +962,8 @@ async def apply_codex_allocations(
 
 async def apply_modoptimizer_allocations(modopti_content, txt_allyCode, is_simu,
                                          interaction=None, initialdata=None,
-                                         update_acknowledgement=True):
+                                         update_acknowledgement=True,
+                                         dict_player=None):
     try:
         modopti_progress = json.loads(modopti_content)
     except json.JSONDecodeError as e:
@@ -1036,7 +1038,8 @@ async def apply_modoptimizer_allocations(modopti_content, txt_allyCode, is_simu,
     #Apply modifications
     return await apply_mod_allocations(
         mod_allocations, txt_allyCode, is_simu,
-        interaction=interaction, initialdata=initialdata,
+        interaction=interaction, dict_player=dict_player,
+        initialdata=initialdata,
         update_acknowledgement=update_acknowledgement)
 
 async def apply_config_allocations(config_name, txt_allyCode, is_simu, interaction=None, progress=None):
@@ -1051,30 +1054,37 @@ async def apply_config_allocations(config_name, txt_allyCode, is_simu, interacti
 ########################################
 async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_initialdata=False):
 
-    #Get player API data
-    ec, et, dict_player = await go.load_player(txt_allyCode, 1, True)
-    if ec!=0:
-        return (ec, et, None, None) if return_initialdata else (ec, et, None)
+    # Fetch both player payloads in native protobuf format. The player protobuf
+    # is retained for the later simulation/application; a dictionary projection
+    # is used only by the existing Crinolo JSON API and Mod Optimizer exporter.
+    ec, et, player_proto = await connect_rpc.get_extplayer_data(
+        txt_allyCode, category="MOD_MANAGEMENT", output_format="protobuf"
+    )
+    if ec != 0:
+        return (ec, et, None, None, None) if return_initialdata else (ec, et, None)
 
+    ec, et, initialdata = await connect_rpc.get_player_initialdata(
+        txt_allyCode, category="MOD_MANAGEMENT", output_format="protobuf"
+    )
+    if ec != 0:
+        golog.log("ERR", "cannot get protobuf initialdata for " + txt_allyCode)
+        return (ec, et, None, None, None) if return_initialdata else (ec, et, None)
+
+    # Crinolo currently exposes a JSON interface. Keep the RPC transport and
+    # retained player snapshot protobuf; convert only the Crinolo/export view.
+    dict_player = MessageToDict(player_proto)
     dict_player = goutils.roster_from_dict_to_list(dict_player)
 
-    #Get player API initialdata
-    ec, et, initialdata = await connect_rpc.get_player_initialdata(txt_allyCode, category="MOD_MANAGEMENT")
-    if ec!=0:
-        golog.log("WAR", "cannot get initialdata for "+txt_allyCode+" > assume empty")
-        return (ec, et, None, None) if return_initialdata else (ec, et, None)
-
-    #Add stats
     ec, et, dict_player = connect_crinolo.add_base_stats(dict_player)
-    if ec!=0:
-        return (ec, et, None, initialdata) if return_initialdata else (ec, et, None)
+    if ec != 0:
+        return (ec, et, None, initialdata, player_proto) if return_initialdata else (ec, et, None)
 
     ec, et, dict_export = await get_modopti_export_from_playerdata(
-            dict_player,
-            initialdata=initialdata,
-            prev_modopti_content=prev_modopti_content)
+        dict_player,
+        initialdata=initialdata,
+        prev_modopti_content=prev_modopti_content)
     if return_initialdata:
-        return ec, et, dict_export, initialdata
+        return ec, et, dict_export, initialdata, player_proto
     return ec, et, dict_export
 
 async def get_modopti_export_from_playerdata(
@@ -1327,9 +1337,18 @@ async def get_modopti_export_from_playerdata(
 
         modopti_export["gameSettings"].append(my_unit_setting)
 
-    #Loop on unequipped mods
-    if not initialdata is None and "unequippedMod" in initialdata["inventory"]:
-        for mod in initialdata["inventory"]["unequippedMod"]:
+    # Loop on unequipped mods. RPC initialdata remains protobuf; convert each
+    # individual mod only for the existing Mod Optimizer export serializer.
+    if initialdata is not None:
+        if isinstance(initialdata, connect_rpc.Rpc.InitialDataResponse):
+            inventory = initialdata.inventory if initialdata.HasField("inventory") else None
+            unequipped_mods = inventory.unequippedMod if inventory is not None else []
+        else:
+            inventory = initialdata.get("inventory", {})
+            unequipped_mods = inventory.get("unequippedMod", [])
+        for mod in unequipped_mods:
+            if not isinstance(mod, dict):
+                mod = MessageToDict(mod)
             modopti_mod = mod_to_modopti(mod, None)
             my_profile["mods"].append(modopti_mod)
 
