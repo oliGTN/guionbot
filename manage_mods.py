@@ -1075,6 +1075,12 @@ async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_ini
     dict_player = MessageToDict(player_proto)
     dict_player = goutils.roster_from_dict_to_list(dict_player)
 
+    # Preserve the previous go.load_player() behavior: Mod Optimizer needs
+    # calculated final stats as well as the base/gear-only stats refreshed below.
+    ec, et, dict_player = connect_crinolo.add_stats(dict_player)
+    if ec != 0:
+        return (ec, et, None, initialdata, player_proto) if return_initialdata else (ec, et, None)
+
     ec, et, dict_player = connect_crinolo.add_base_stats(dict_player)
     if ec != 0:
         return (ec, et, None, initialdata, player_proto) if return_initialdata else (ec, et, None)
