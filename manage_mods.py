@@ -388,12 +388,24 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     cancel_message = None
     if interaction is not None and (not is_simu or progress is not None):
         if progress is None:
+            acknowledgement = (
+                "✅ Récupération de la liste des mods : OK. "
+                "Suivi des déplacements dans le message ci-dessous."
+            )
+            # For slash commands, keep the simulation result in the original
+            # interaction response. Put the application acknowledgement in the
+            # new channel message, then immediately turn that message into the
+            # live progress display.
             cancel_event, cancel_view, cancel_message = await start_cancelable_progress(
                 interaction,
-                emojis.hourglass + " Préparation des déplacements...",
+                acknowledgement,
                 initial_message=initial_message,
-                acknowledgement="✅ Récupération de la liste des mods : OK. Suivi des déplacements dans le message ci-dessous.",
-                update_interaction_response=update_acknowledgement)
+                acknowledgement=acknowledgement,
+                update_interaction_response=False)
+            await update_cancelable_progress(
+                cancel_message,
+                emojis.hourglass + " Préparation des déplacements...",
+                cancel_view)
         else:
             cancel_event, cancel_view, cancel_message = progress
             await update_cancelable_progress(
