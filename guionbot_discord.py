@@ -6237,119 +6237,119 @@ class ModsCog(commands.GroupCog, name="mods"):
     @app_commands.command(name="exporte-liste")
     @golog.with_operation_context("mods.exporte-liste")
     async def export_modoptimizer(self, interaction: discord.Interaction):
+        txt_allyCode = None
+        acquired = False
         try:
-            # Add command to queue, check if bot is locked, check queue size
+            # Add command to queue, check if bot is locked, check queue size.
             ret_add, resp_msg = await add_command_to_queue(interaction)
             if ret_add != 0:
-                remove_command_from_queue(interaction)
                 return
 
-            channel_id = interaction.channel_id
-
-            #get bot config from DB
+            # Get bot config from DB.
             ec, et, bot_infos = await get_mysql.get_google_player_info(interaction.channel.id)
-            if ec!=0:
-                txt = emojis.redcross+" ERR: "+et
-                await interaction.edit_original_response(content=txt)
-                remove_command_from_queue(interaction)
+            if ec != 0:
+                await interaction.edit_original_response(content=emojis.redcross + " ERR: " + et)
                 return
 
             txt_allyCode = str(bot_infos["allyCode"])
+            golog.log("INFO", "mods.export_modoptimizer(" + txt_allyCode + ")")
 
-            golog.log("INFO", "mods.export_modoptimizer("+txt_allyCode+")")
-
-            #Check that this player is not already in progress by the bot
+            # Check that this player is not already in progress by the bot.
             ret = await acquire_sem(txt_allyCode, waiting=False)
             if ret == 1:
-                txt = emojis.redcross+" ERR: ce joueur a déjà une commande bot en cours"
+                txt = emojis.redcross + " ERR: ce joueur a déjà une commande bot en cours"
                 await interaction.edit_original_response(content=txt)
-                remove_command_from_queue(interaction)
                 return
+            acquired = True
 
-            #Check if there is a file from a previous
-            # /mods modoptimizer session
+            # Reuse the previous Mod Optimizer export when available.
             prev_modopti_content = None
-            player_path = "PLAYERDATA/"+txt_allyCode
-            file_path = player_path+"/modoptimizer_input.json"
+            player_path = "PLAYERDATA/" + txt_allyCode
+            file_path = player_path + "/modoptimizer_input.json"
             if os.path.isfile(file_path):
-                prev_modopti_content = json_load(open(file_path))
+                with open(file_path, "r", encoding="utf-8") as previous_file:
+                    prev_modopti_content = json_load(previous_file)
 
-            #Run the function
+            # Build the export using the shared protobuf/Crinolo pipeline.
             ec, et, dict_export = await manage_mods.get_modopti_export(
-                    txt_allyCode,
-                    prev_modopti_content=prev_modopti_content)
-
-            await release_sem(txt_allyCode)
-
+                txt_allyCode,
+                prev_modopti_content=prev_modopti_content
+            )
 
             if ec != 0:
-                await interaction.edit_original_response(content=emojis.redcross+" "+et)
-            else:
-                export_path="/tmp/modoptiRestoreMyProgress_"+txt_allyCode+".json"
-                export_zip_path="/tmp/modoptiRestoreMyProgress_"+txt_allyCode+".zip"
-                export_txt = json_dumps(dict_export, separators=(",", ":"))
-                with open(export_path, "w", encoding="utf-8") as export_file:
-                    export_file.write(export_txt)
+                await interaction.edit_original_response(content=emojis.redcross + " " + et)
+                return
 
-                json_size = os.path.getsize(export_path)
-                with zipfile.ZipFile(
-                    export_zip_path,
-                    "w",
-                    compression=zipfile.ZIP_DEFLATED,
-                    compresslevel=9
-                ) as export_zip:
-                    export_zip.write(export_path, arcname=os.path.basename(export_path))
+            export_path = "/tmp/modoptiRestoreMyProgress_" + txt_allyCode + ".json"
+            export_zip_path = "/tmp/modoptiRestoreMyProgress_" + txt_allyCode + ".zip"
+            export_txt = json_dumps(dict_export, separators=(",", ":"))
+            with open(export_path, "w", encoding="utf-8") as export_file:
+                export_file.write(export_txt)
 
-                file_size = os.path.getsize(export_zip_path)
-                file_size_mb = file_size / (1024 * 1024)
-                json_size_mb = json_size / (1024 * 1024)
-                golog.log(
-                    "INFO",
-                    f"Mod Optimizer export size: JSON={json_size_mb:.2f} MB, "
-                    f"ZIP={file_size_mb:.2f} MB ({file_size} bytes)"
+            json_size = os.path.getsize(export_path)
+            with zipfile.ZipFile(
+                export_zip_path,
+                "w",
+                compression=zipfile.ZIP_DEFLATED,
+                compresslevel=9
+            ) as export_zip:
+                export_zip.write(export_path, arcname=os.path.basename(export_path))
+
+            file_size = os.path.getsize(export_zip_path)
+            file_size_mb = file_size / (1024 * 1024)
+            json_size_mb = json_size / (1024 * 1024)
+            golog.log(
+                "INFO",
+                f"Mod Optimizer export size: JSON={json_size_mb:.2f} MB, "
+                f"ZIP={file_size_mb:.2f} MB ({file_size} bytes)"
+            )
+
+            # Discord's upload limit depends on the server's configuration.
+            upload_limit = getattr(interaction.guild, "filesize_limit", None)
+            if upload_limit is not None and file_size > upload_limit:
+                limit_mb = upload_limit / (1024 * 1024)
+                await interaction.edit_original_response(
+                    content=(
+                        emojis.redcross
+                        + f" fichier ZIP trop volumineux ({file_size_mb:.2f} MB). "
+                        + f"Limite Discord : {limit_mb:.2f} MB."
+                    )
                 )
+                return
 
-                # Discord's upload limit depends on the server's configuration.
-                upload_limit = getattr(interaction.guild, "filesize_limit", None)
-                if upload_limit is not None and file_size > upload_limit:
-                    limit_mb = upload_limit / (1024 * 1024)
+            try:
+                await interaction.edit_original_response(
+                    content=emojis.check + " fichier prêt (ZIP)",
+                    attachments=[discord.File(export_zip_path)]
+                )
+            except discord.HTTPException as upload_error:
+                if upload_error.status == 413:
+                    golog.log(
+                        "WAR",
+                        f"Discord rejected Mod Optimizer ZIP export "
+                        f"({file_size_mb:.2f} MB, allyCode={txt_allyCode})"
+                    )
                     await interaction.edit_original_response(
                         content=(
                             emojis.redcross
-                            + f" fichier ZIP trop volumineux ({file_size_mb:.2f} MB). "
-                            + f"Limite Discord : {limit_mb:.2f} MB."
+                            + " Discord a refusé le fichier ZIP car il dépasse "
+                            + "la taille maximale autorisée."
                         )
                     )
-                    remove_command_from_queue(interaction)
-                    return
+                else:
+                    raise
 
-                try:
-                    await interaction.edit_original_response(
-                        content=emojis.check+" fichier prêt (ZIP)",
-                        attachments=[discord.File(export_zip_path)]
-                    )
-                except discord.HTTPException as upload_error:
-                    if upload_error.status == 413:
-                        golog.log(
-                            "WAR",
-                            f"Discord rejected Mod Optimizer ZIP export "
-                            f"({file_size_mb:.2f} MB, allyCode={txt_allyCode})"
-                        )
-                        await interaction.edit_original_response(
-                            content=(
-                                emojis.redcross
-                                + " Discord a refusé le fichier ZIP car il dépasse "
-                                + "la taille maximale autorisée."
-                            )
-                        )
-                    else:
-                        raise
-
-        except Exception as e:
+        except Exception:
             golog.log("ERR", traceback.format_exc())
-            await interaction.edit_original_response(content=emojis.redcross+" erreur inconnue")
+            await interaction.edit_original_response(content=emojis.redcross + " erreur inconnue")
+        finally:
+            # Never leave a player locked if export, ZIP creation or upload fails.
+            try:
+                if acquired and txt_allyCode is not None:
+                    await release_sem(txt_allyCode)
+            finally:
+                remove_command_from_queue(interaction)
 
-        remove_command_from_queue(interaction)
         return
 
     @app_commands.command(name="codex-remod")
