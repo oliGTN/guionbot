@@ -406,6 +406,10 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 emojis.hourglass + " Préparation des déplacements...",
                 cancel_view)
 
+    # Stage 1: build a complete, deterministic execution plan before issuing any
+    # game mutation. Planning keeps the legacy greedy ordering and resource
+    # accounting; execution remains sequential in this stage.
+    execution_plan = []
     rpc_session = aiohttp.ClientSession(trace_configs=[connect_rpc._rpc_trace_config]) if not is_simu else None
     try:
         while(len(mod_allocations)>0):
@@ -526,6 +530,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
     
             mods_to_add = [] # list of mod IDs to be added to this unit
             mods_to_remove = [] # list of mod IDs to be removed from this unit
+            source_units = set()
             for allocated_mod in a["mods"]:
                 allocated_mod_id = allocated_mod["id"]
                 mod_slot = allocated_mod["slot"]
@@ -580,6 +585,8 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                     # and removed from previous unit
                     mods_to_add.append(allocated_mod_id)
                     prev_unit = dict_player_mods[allocated_mod_id]["unit_id"]
+                    if prev_unit is not None:
+                        source_units.add(prev_unit)
                     if prev_unit != None:
                         # if the mod was equipped, remove it from the previous unit's dictionary
                         del dict_player["rosterUnit"][prev_unit]["equippedStatMod"][mod_slot]
@@ -612,41 +619,17 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                 if len(tmp_inventory) > max_inventory:
                     max_inventory = len(tmp_inventory)
     
-                if not is_simu:
-                    # If not simulation mode, send the request to RPC
-                    rpc_started = time.perf_counter()
-                    ec, et = await connect_rpc.update_unit_mods(
-                        target_char_id, mods_to_add, mods_to_remove, allyCode,
-                        session=rpc_session
-                    )
-                    golog.log(
-                        "INFO",
-                        "MOD_UPDATE_RETURN unit=%s code=%s seconds=%.3f"
-                        % (target_char_defId, ec, time.perf_counter() - rpc_started)
-                    )
-                    performance_monitor.record_duration(
-                        "mods.update_unit_mods",
-                        time.perf_counter() - rpc_started,
-                        error=ec != 0,
-                    )
-    
-                    if ec!=0:
-                        cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
-    
-                        if et == 'STAT_MOD_ERROR_MOD_STORAGE_FULL_KEY':
-                            err_txt = "inventaire plein"
-                        else:
-                            err_txt = str([target_char_defId, mods_to_add, mods_to_remove])+": "+et
-                        if cancel_view is not None:
-                            await stop_cancelable_progress(cancel_view, cancel_message)
-                        return ec, err_txt, {
-                            "cost": cost_txt,
-                            "missing": missing_mods,
-                            "forbidden": forbidden_mods,
-                            "needed_inventory": max(0, max_inventory - initial_inventory),
-                            "inventory_shortfall": max(0, max_inventory - 500),
-                        }
-    
+                # Snapshot the request independently from the mutable planning state.
+                # Source units are captured before later allocations mutate that state.
+                execution_plan.append({
+                    "sequence": len(execution_plan),
+                    "unit_def_id": target_char_defId,
+                    "unit_id": target_char_id,
+                    "mods_to_add": list(mods_to_add),
+                    "mods_to_remove": list(mods_to_remove),
+                    "source_units": sorted(source_units),
+                    "inventory_after_planning": len(tmp_inventory),
+                })
             elif len(mods_to_remove) > 0:
                 if not is_simu:
                     cost_txt = str(mod_add_count)+" mods déplacés, sur "+str(unit_count)+" persos ("+str(int(unequip_cost/100000)/10)+"M crédits)"
@@ -675,8 +658,89 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
 
     golog.log(
         "INFO",
-        "MOD_APPLY_LOOP_COMPLETE allyCode=%s units=%s mods=%s"
-        % (allyCode, unit_count, mod_add_count)
+        "MOD_APPLY_PLAN_COMPLETE allyCode=%s nodes=%s units=%s mods=%s"
+        % (allyCode, len(execution_plan), unit_count, mod_add_count)
+    )
+
+    # Execute the completed plan in its original greedy order. This deliberately
+    # remains sequential until Stage 2 adds dependency and resource-aware scheduling.
+    if not is_simu:
+        completed_units = 0
+        completed_mods = 0
+        for node in execution_plan:
+            if cancel_event is not None and cancel_event.is_set():
+                await stop_cancelable_progress(
+                    cancel_view, cancel_message,
+                    final_content="⚠️ Opération annulée par l'utilisateur",
+                    delete_message=False
+                )
+                return 2, "Opération interrompue par l'utilisateur", {
+                    "cost": str(completed_mods) + " mods déplacés, sur " + str(completed_units) + " persos",
+                    "missing": missing_mods,
+                    "forbidden": forbidden_mods,
+                    "needed_inventory": max(0, max_inventory - initial_inventory),
+                    "inventory_shortfall": max(0, max_inventory - 500),
+                }
+
+            rpc_started = time.perf_counter()
+            ec, et = await connect_rpc.update_unit_mods(
+                node["unit_id"], node["mods_to_add"], node["mods_to_remove"], allyCode,
+                session=rpc_session
+            )
+            rpc_seconds = time.perf_counter() - rpc_started
+            golog.log(
+                "INFO",
+                "MOD_UPDATE_RETURN unit=%s sequence=%s code=%s seconds=%.3f"
+                % (node["unit_def_id"], node["sequence"], ec, rpc_seconds)
+            )
+            performance_monitor.record_duration(
+                "mods.update_unit_mods", rpc_seconds, error=ec != 0
+            )
+
+            if ec != 0:
+                cost_txt = (
+                    str(completed_mods) + " mods déplacés, sur "
+                    + str(completed_units) + " persos"
+                )
+                if et == "STAT_MOD_ERROR_MOD_STORAGE_FULL_KEY":
+                    err_txt = "inventaire plein"
+                else:
+                    err_txt = str([
+                        node["unit_def_id"], node["mods_to_add"], node["mods_to_remove"]
+                    ]) + ": " + et
+                if cancel_view is not None:
+                    await stop_cancelable_progress(cancel_view, cancel_message)
+                return ec, err_txt, {
+                    "cost": cost_txt,
+                    "missing": missing_mods,
+                    "forbidden": forbidden_mods,
+                    "needed_inventory": max(0, max_inventory - initial_inventory),
+                    "inventory_shortfall": max(0, max_inventory - 500),
+                }
+
+            completed_units += 1
+            completed_mods += len(node["mods_to_add"])
+            if interaction is not None and (time.time() - prev_display_time) > 5:
+                new_msg_content = (
+                    emojis.hourglass + " Application "
+                    + str(completed_units) + "/" + str(len(execution_plan))
+                    + ": " + node["unit_def_id"]
+                )
+                try:
+                    if cancel_message is not None:
+                        cancel_message = await update_cancelable_progress(
+                            cancel_message, new_msg_content, cancel_view
+                        )
+                    else:
+                        await interaction.edit_original_response(content=new_msg_content)
+                except Exception as e:
+                    golog.log("WAR", "Unable to update mod application progress: " + repr(e))
+                prev_display_time = time.time()
+
+    golog.log(
+        "INFO",
+        "MOD_APPLY_LOOP_COMPLETE allyCode=%s nodes=%s units=%s mods=%s"
+        % (allyCode, len(execution_plan), unit_count, mod_add_count)
     )
 
     # The command handler will publish the final result on this message.
