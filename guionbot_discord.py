@@ -6404,16 +6404,28 @@ class ModsCog(commands.GroupCog, name="mods"):
                 )
                 return
 
+            last_progress_counts = {"done": None, "total": None}
+
             async def report_progress(status, done, total, pct, queue_position):
                 if status == "queued":
                     position = " (position " + str(queue_position) + ")" if queue_position else ""
                     message = "⏳ Codex Remod en attente d'un créneau" + position + "…"
                 else:
+                    if done is not None:
+                        last_progress_counts["done"] = done
+                    if total is not None:
+                        last_progress_counts["total"] = total
+                    display_done = done if done is not None else last_progress_counts["done"]
+                    display_total = total if total is not None else last_progress_counts["total"]
+                    if display_done is None:
+                        display_done = "—"
+                    if display_total is None:
+                        display_total = "—"
                     try:
                         percent = max(0, min(100, float(pct)))
                     except (TypeError, ValueError):
                         percent = 0
-                    message = "⏳ Codex Remod en cours : " + str(done) + " / " + str(total) + " personnages (" + str(round(percent)) + "%)"
+                    message = "⏳ Codex Remod en cours : " + str(display_done) + " / " + str(display_total) + " personnages (" + str(round(percent)) + "%)"
                 try:
                     await progress_message.edit(
                         content=message,
