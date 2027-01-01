@@ -1058,7 +1058,7 @@ async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_ini
     # is retained for the later simulation/application; a dictionary projection
     # is used only by the existing Crinolo JSON API and Mod Optimizer exporter.
     ec, et, player_proto = await connect_rpc.get_extplayer_data(
-        txt_allyCode, category="FULL", output_format="protobuf"
+        txt_allyCode, category="CODEX_REMOD", output_format="protobuf"
     )
     if ec != 0:
         return (ec, et, None, None, None) if return_initialdata else (ec, et, None)
@@ -1070,9 +1070,24 @@ async def get_modopti_export(txt_allyCode, prev_modopti_content=None, return_ini
         golog.log("ERR", "cannot get protobuf initialdata for " + txt_allyCode)
         return (ec, et, None, None, None) if return_initialdata else (ec, et, None)
 
-    # Crinolo currently exposes a JSON interface. Keep the RPC transport and
-    # retained player snapshot protobuf; convert only the Crinolo/export view.
+    # Crinolo and the Mod Optimizer exporter currently expose dictionary/JSON
+    # interfaces. Keep the RPC transport and retained player snapshot protobuf;
+    # convert only this export view.
     dict_player = MessageToDict(player_proto)
+
+    # Match go.load_player(): era status is separate from rosterUnit in RPC.
+    # Mark era units before building the optimizer profile so they are excluded
+    # from mod allocation exactly as they were on the legacy player path.
+    dict_era_units = {
+        era_unit.get("unitBaseId"): era_unit
+        for era_unit in dict_player.get("eraUnitStatus", [])
+        if era_unit.get("unitBaseId")
+    }
+    for unit in dict_player.get("rosterUnit", []):
+        unit_id = unit.get("definitionId", "").split(":")[0]
+        if unit_id in dict_era_units:
+            unit["eraLevel"] = dict_era_units[unit_id].get("eraLevel", 0)
+
     dict_player = goutils.roster_from_dict_to_list(dict_player)
 
     # Preserve the previous go.load_player() behavior: Mod Optimizer needs
