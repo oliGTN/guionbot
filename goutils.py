@@ -744,26 +744,22 @@ def roster_from_dict_to_list(dict_player_in):
 
     ### datacron
     if "datacron" in dict_player:
-        if type(dict_player['datacron']) == list:
+        if isinstance(dict_player['datacron'], list):
             golog.log("DBG", "roster_from_dict_to_list", "no transformation needed for datacrons of "+txt_allyCode)
+            list_datacrons = dict_player['datacron']
         else:
-            #Transform the dict of datacrons into a list
-            list_datacrons = []
-            for datacron_id in dict_player['datacron']:
-                datacron = dict_player['datacron'][datacron_id]
-            list_datacrons.append(datacron)
+            # Transform the datacron dictionary into a list.
+            list_datacrons = list(dict_player['datacron'].values())
         dict_player['datacrons'] = list_datacrons
 
     ### eraUnitStatus
     if "eraUnitStatus" in dict_player:
-        if type(dict_player['eraUnitStatus']) == list:
+        if isinstance(dict_player['eraUnitStatus'], list):
             golog.log("DBG", "roster_from_dict_to_list", "no transformation needed for eraUnitStatus of "+txt_allyCode)
+            list_eraUnitStatus = dict_player['eraUnitStatus']
         else:
-            #Transform the dict of eraUnitStatus into a list
-            list_eraUnitStatus = []
-            for eraUnitStatus_id in dict_player['eraUnitStatus']:
-                eraUnitStatus = dict_player['eraUnitStatus'][eraUnitStatus_id]
-            list_eraUnitStatus.append(eraUnitStatus)
+            # Transform the eraUnitStatus dictionary into a list.
+            list_eraUnitStatus = list(dict_player['eraUnitStatus'].values())
         dict_player['eraUnitStatus'] = list_eraUnitStatus
 
     golog.log("DBG", "roster_from_dict_to_list", "transformation complete for "+txt_allyCode)
