@@ -218,6 +218,104 @@ def _prepare_mod_allocation_data_from_protobuf(player_proto, initialdata_proto):
 # IN: mod_allocations = ['unit_id': 'MAGMATROOPER', 
 #                        'mods': [{'id': 'hjsfkjfsdksf34', "slot": 5}, ...] ]
 ##########################
+def _mod_transfer_sccs(execution_plan):
+    """Return SCCs in the planned unit-to-unit mod-transfer graph."""
+    graph = {}
+    for node in execution_plan:
+        target = node["unit_def_id"]
+        graph.setdefault(target, set())
+        for source in node.get("source_mods", {}):
+            graph.setdefault(source, set()).add(target)
+
+    index = 0
+    stack = []
+    on_stack = set()
+    indices = {}
+    lowlinks = {}
+    components = []
+
+    def strongconnect(vertex):
+        nonlocal index
+        indices[vertex] = index
+        lowlinks[vertex] = index
+        index += 1
+        stack.append(vertex)
+        on_stack.add(vertex)
+        for neighbour in graph.get(vertex, ()):
+            if neighbour not in indices:
+                strongconnect(neighbour)
+                lowlinks[vertex] = min(lowlinks[vertex], lowlinks[neighbour])
+            elif neighbour in on_stack:
+                lowlinks[vertex] = min(lowlinks[vertex], indices[neighbour])
+        if lowlinks[vertex] == indices[vertex]:
+            component = []
+            while True:
+                member = stack.pop()
+                on_stack.remove(member)
+                component.append(member)
+                if member == vertex:
+                    break
+            components.append(component)
+
+    for vertex in graph:
+        if vertex not in indices:
+            strongconnect(vertex)
+    cycles = [
+        component for component in components
+        if len(component) > 1 or
+        (component and component[0] in graph.get(component[0], set()))
+    ]
+    return graph, cycles
+
+
+def _analyse_mod_execution_waves(execution_plan, max_concurrency=2):
+    """Propose order-preserving waves; this function never issues RPCs."""
+    predecessors = [set() for _ in execution_plan]
+    touched_units = []
+    touched_mods = []
+    for node in execution_plan:
+        touched_units.append(
+            set([node["unit_def_id"]]) | set(node.get("source_units", []))
+        )
+        touched_mods.append(
+            set(node["mods_to_add"]) | set(node["mods_to_remove"])
+        )
+
+    for later in range(len(execution_plan)):
+        for earlier in range(later):
+            if (touched_units[earlier] & touched_units[later] or
+                    touched_mods[earlier] & touched_mods[later]):
+                predecessors[later].add(earlier)
+
+    remaining = set(range(len(execution_plan)))
+    completed = set()
+    waves = []
+    while remaining:
+        ready = sorted(
+            idx for idx in remaining
+            if predecessors[idx].issubset(completed)
+        )
+        if not ready:
+            raise RuntimeError("Unexpected cycle in ordered mod execution dependencies")
+        wave = []
+        wave_units = set()
+        wave_mods = set()
+        for idx in ready:
+            if len(wave) >= max_concurrency:
+                break
+            if touched_units[idx] & wave_units or touched_mods[idx] & wave_mods:
+                continue
+            wave.append(idx)
+            wave_units.update(touched_units[idx])
+            wave_mods.update(touched_mods[idx])
+        if not wave:
+            wave = [ready[0]]
+        waves.append(wave)
+        completed.update(wave)
+        remaining.difference_update(wave)
+    return waves
+
+
 async def apply_mod_allocations(mod_allocations, allyCode, is_simu, 
                                 interaction=None, 
                                 dict_player=None,
@@ -538,6 +636,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
             mods_to_add = [] # list of mod IDs to be added to this unit
             mods_to_remove = [] # list of mod IDs to be removed from this unit
             source_units = set()
+            source_mods = {}
             for allocated_mod in a["mods"]:
                 allocated_mod_id = allocated_mod["id"]
                 mod_slot = allocated_mod["slot"]
@@ -594,6 +693,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                     prev_unit = dict_player_mods[allocated_mod_id]["unit_id"]
                     if prev_unit is not None:
                         source_units.add(prev_unit)
+                        source_mods.setdefault(prev_unit, []).append(allocated_mod_id)
                     if prev_unit != None:
                         # if the mod was equipped, remove it from the previous unit's dictionary
                         del dict_player["rosterUnit"][prev_unit]["equippedStatMod"][mod_slot]
@@ -635,6 +735,7 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
                     "mods_to_add": list(mods_to_add),
                     "mods_to_remove": list(mods_to_remove),
                     "source_units": sorted(source_units),
+                    "source_mods": {unit: list(mod_ids) for unit, mod_ids in source_mods.items()},
                     "inventory_after_planning": len(tmp_inventory),
                     "unequip_cost": new_unequip_cost - unequip_cost,
                 })
@@ -667,8 +768,68 @@ async def apply_mod_allocations(mod_allocations, allyCode, is_simu,
             % (allyCode, len(execution_plan), unit_count, mod_add_count)
         )
     
-        # Execute the completed plan in its original greedy order. This deliberately
-        # remains sequential until Stage 2 adds dependency and resource-aware scheduling.
+        # Stage 2 graph analysis. The transfer graph exposes unit-to-unit cycles;
+        # SCCs are reported with the exact mods that would need temporary parking.
+        # The request-conflict DAG proposes safe, bounded parallel waves.
+        # This first pass is diagnostic-only: no parking or concurrent RPC is
+        # enabled until the proposals have been checked on a real switch.
+        transfer_graph, transfer_sccs = _mod_transfer_sccs(execution_plan)
+        parking_proposals = []
+        for component in transfer_sccs:
+            members = set(component)
+            by_source = {}
+            for node in execution_plan:
+                if node["unit_def_id"] not in members:
+                    continue
+                for source_unit, mod_ids in node.get("source_mods", {}).items():
+                    if source_unit in members:
+                        by_source.setdefault(source_unit, set()).update(mod_ids)
+            for source_unit, mod_ids in sorted(by_source.items()):
+                parking_proposals.append({
+                    "unit_def_id": source_unit,
+                    "unit_id": dict_player["rosterUnit"][source_unit]["id"],
+                    "mods_to_remove": sorted(mod_ids),
+                    "scc": sorted(members),
+                })
+
+        proposed_waves = _analyse_mod_execution_waves(
+            execution_plan, max_concurrency=2
+        )
+        golog.log(
+            "INFO",
+            "MOD_DEPENDENCY_GRAPH allyCode=%s units=%s transfer_edges=%s "
+            "scc=%s parking_ops=%s proposed_waves=%s max_wave=%s"
+            % (
+                allyCode,
+                len(transfer_graph),
+                sum(len(targets) for targets in transfer_graph.values()),
+                len(transfer_sccs),
+                len(parking_proposals),
+                len(proposed_waves),
+                max([len(wave) for wave in proposed_waves] or [0]),
+            )
+        )
+        for proposal in parking_proposals:
+            golog.log(
+                "INFO",
+                "MOD_SCC_PARK_PROPOSAL allyCode=%s source=%s mods=%s component=%s"
+                % (
+                    allyCode, proposal["unit_def_id"],
+                    proposal["mods_to_remove"], proposal["scc"]
+                )
+            )
+        for wave_index, wave in enumerate(proposed_waves, start=1):
+            golog.log(
+                "INFO",
+                "MOD_PARALLEL_WAVE_PROPOSAL allyCode=%s wave=%s/%s nodes=%s"
+                % (
+                    allyCode, wave_index, len(proposed_waves),
+                    [execution_plan[idx]["unit_def_id"] for idx in wave]
+                )
+            )
+
+        # Keep actual execution sequential during graph validation. The diagnostic
+        # waves do not change RPC ordering or inventory behaviour.
         if not is_simu:
             completed_units = 0
             completed_mods = 0
