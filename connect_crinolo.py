@@ -130,6 +130,103 @@ crinolo_url = 'http://localhost:3223/api?flags='
 default_url_options = 'statIDs,unscaled,calcGP,gameStyle'
 base_options = 'statIDs,unscaled,calcGP,withoutModCalc'
 
+
+def compare_crinolo_payloads(player, url_options=default_url_options, max_differences=100):
+    """Diagnostic A/B test: full protobuf JSON versus reduced Crinolo payload.
+
+    This function is opt-in and does not alter the production add_stats path.
+    It sends two requests to the local Crinolo service and compares the parsed
+    responses recursively. The returned report intentionally includes only
+    summary/difference information, not the potentially large player payloads.
+    """
+    import time
+    from google.protobuf.json_format import MessageToDict
+
+    started = time.perf_counter()
+    full_payload = MessageToDict(player)
+    full_build_seconds = time.perf_counter() - started
+
+    started = time.perf_counter()
+    reduced_payload = build_reduced_player_payload(player)
+    reduced_build_seconds = time.perf_counter() - started
+
+    full_json = json.dumps([full_payload], separators=(",", ":"), ensure_ascii=False)
+    reduced_json = json.dumps([reduced_payload], separators=(",", ":"), ensure_ascii=False)
+
+    def call_crinolo(payload_json):
+        request_started = time.perf_counter()
+        response = requests.post(
+            crinolo_url + url_options,
+            data=payload_json.encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        elapsed = time.perf_counter() - request_started
+        if response.status_code != 200:
+            raise RuntimeError(
+                "Crinolo HTTP %s: %s" % (
+                    response.status_code,
+                    response.text[:1000],
+                )
+            )
+        decoded = response.json()
+        if not isinstance(decoded, list) or not decoded:
+            raise RuntimeError("Unexpected Crinolo response: expected a non-empty list")
+        return decoded[0], elapsed
+
+    full_result, full_crinolo_seconds = call_crinolo(full_json)
+    reduced_result, reduced_crinolo_seconds = call_crinolo(reduced_json)
+
+    differences = []
+
+    def compare_values(path, left, right):
+        if len(differences) >= max_differences:
+            return
+        if isinstance(left, dict) and isinstance(right, dict):
+            for key in sorted(set(left) | set(right)):
+                if key not in left:
+                    differences.append({"path": path + "." + key, "full": "<missing>", "reduced": right[key]})
+                elif key not in right:
+                    differences.append({"path": path + "." + key, "full": left[key], "reduced": "<missing>"})
+                else:
+                    compare_values(path + "." + key, left[key], right[key])
+        elif isinstance(left, list) and isinstance(right, list):
+            if len(left) != len(right):
+                differences.append({"path": path + ".length", "full": len(left), "reduced": len(right)})
+            for index, (left_item, right_item) in enumerate(zip(left, right)):
+                compare_values("%s[%d]" % (path, index), left_item, right_item)
+        elif left != right:
+            differences.append({"path": path, "full": left, "reduced": right})
+
+    compare_values("result", full_result, reduced_result)
+
+    def unit_count(result):
+        roster = result.get("rosterUnit", result.get("roster", []))
+        return len(roster) if isinstance(roster, list) else len(roster) if isinstance(roster, dict) else None
+
+    return {
+        "equivalent": not differences,
+        "difference_count_reported": len(differences),
+        "difference_limit": max_differences,
+        "differences_truncated": len(differences) >= max_differences,
+        "input_roster_units": len(getattr(player, "rosterUnit", [])),
+        "full_result_roster_units": unit_count(full_result),
+        "reduced_result_roster_units": unit_count(reduced_result),
+        "payload_bytes": {
+            "full": len(full_json.encode("utf-8")),
+            "reduced": len(reduced_json.encode("utf-8")),
+        },
+        "build_seconds": {
+            "full": round(full_build_seconds, 6),
+            "reduced": round(reduced_build_seconds, 6),
+        },
+        "crinolo_seconds": {
+            "full": round(full_crinolo_seconds, 6),
+            "reduced": round(reduced_crinolo_seconds, 6),
+        },
+        "differences": differences,
+    }
+
+
 # IN: dict_player with "roster" as a list
 def add_stats(dict_player):
     return add_stats_with_options(dict_player, default_url_options)
