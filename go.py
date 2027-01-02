@@ -38,7 +38,7 @@ def protobuf_message_to_dict(message):
     )
     for field, value in message.ListFields():
         key = field.json_name
-        if field.is_repeated:
+        if field.label == FieldDescriptor.LABEL_REPEATED:
             if field.type == FieldDescriptor.TYPE_MESSAGE:
                 result[key] = [protobuf_message_to_dict(item) for item in value]
             elif field.type == FieldDescriptor.TYPE_ENUM:
