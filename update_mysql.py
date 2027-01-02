@@ -234,8 +234,13 @@ async def update_player(dict_player, profile_timings=None):
             return ec, et
 
         stage_started = time.perf_counter() if profile_timings is not None else None
-        await update_player_datacrons(cursor, dict_player)
+        datacron_details = {} if profile_timings is not None else None
+        await update_player_datacrons(
+            cursor, dict_player, profile_timings=datacron_details
+        )
         mark_profile("db_datacrons", stage_started)
+        if profile_timings is not None:
+            profile_timings.update(datacron_details)
 
         stage_started = time.perf_counter() if profile_timings is not None else None
         p_modq, p_statq = await update_player_quality(
@@ -896,8 +901,18 @@ async def update_character_ultimate(cursor, roster_id, character):
     await cursor.execute(query)
 
 
-async def update_player_datacrons(cursor, dict_player):
-    """Update datacrons and remove old datacrons."""
+async def update_player_datacrons(
+    cursor, dict_player, profile_timings=None
+):
+    """Update datacrons and remove old datacrons.
+
+    Datacron icon mappings are shared globally. Collect and deduplicate them
+    first, then write only mappings that are new or have actually changed.
+    """
+
+    def mark_profile(stage, started):
+        if profile_timings is not None:
+            profile_timings[stage] = time.perf_counter() - started
 
     if "datacron" not in dict_player:
         return
@@ -911,12 +926,68 @@ async def update_player_datacrons(cursor, dict_player):
     previous_ids = await cursor_get_column(cursor, query)
 
     current_ids = []
+    icon_mappings = {}
+    texture_download_seconds = 0.0
 
     for datacron_id, datacron in dict_player["datacron"].items():
-        await update_datacron(
-            cursor, datacron_id, datacron, dict_rules, allyCode
+        texture_seconds = await update_datacron(
+            cursor, datacron_id, datacron, dict_rules, allyCode,
+            icon_mappings=icon_mappings
         )
+        texture_download_seconds += texture_seconds
         current_ids.append(datacron_id)
+
+    if profile_timings is not None:
+        profile_timings["datacron_texture_download"] = texture_download_seconds
+        profile_timings["datacron_icon_mapping_count"] = len(icon_mappings)
+
+    # Read the shared mappings once. Avoid repeated upserts for the same
+    # targetRule and avoid taking unnecessary write locks for unchanged icons.
+    icon_select_started = time.perf_counter()
+    if icon_mappings:
+        target_rules = list(icon_mappings)
+        placeholders = ", ".join(["%s"] * len(target_rules))
+        query = (
+            "SELECT targetRule, scopeIcon FROM datacron_icons "
+            "WHERE targetRule IN (" + placeholders + ")"
+        )
+        await cursor.execute(query, tuple(target_rules))
+        existing_icons = {
+            row[0]: row[1] for row in await cursor.fetchall()
+        }
+    else:
+        existing_icons = {}
+
+    mark_profile("datacron_icon_select", icon_select_started)
+
+    icon_write_seconds = 0.0
+    icon_write_count = 0
+    icon_unchanged_count = 0
+    for target_rule, scope_icon in icon_mappings.items():
+        if existing_icons.get(target_rule) == scope_icon:
+            icon_unchanged_count += 1
+            continue
+
+        query = (
+            "INSERT INTO datacron_icons(targetRule, scopeIcon) "
+            "VALUES(%s, %s) "
+            "ON DUPLICATE KEY UPDATE scopeIcon=VALUES(scopeIcon)"
+        )
+        write_started = time.perf_counter()
+        await cursor.execute(query, (target_rule, scope_icon))
+        elapsed = time.perf_counter() - write_started
+        icon_write_seconds += elapsed
+        icon_write_count += 1
+        golog.log(
+            "DBG",
+            "DATACRON_ICON_WRITE targetRule=" + str(target_rule) +
+            " seconds=" + str(round(elapsed, 3))
+        )
+
+    if profile_timings is not None:
+        profile_timings["datacron_icon_write"] = icon_write_seconds
+        profile_timings["datacron_icon_write_count"] = icon_write_count
+        profile_timings["datacron_icon_unchanged_count"] = icon_unchanged_count
 
     to_be_removed = tuple(set(previous_ids) - set(current_ids))
 
@@ -929,11 +1000,13 @@ async def update_player_datacrons(cursor, dict_player):
 
 
 async def update_datacron(
-    cursor, datacron_id, datacron, dict_rules, allyCode
+    cursor, datacron_id, datacron, dict_rules, allyCode,
+    icon_mappings=None
 ):
-    """Insert/update one datacron."""
+    """Insert/update one datacron and collect its shared icon mappings."""
 
     levels = {}
+    texture_download_seconds = 0.0
 
     for level, index in ((3, 2), (6, 5), (9, 8), (12, 11), (15, 14)):
         if len(datacron.get("affix", [])) >= level:
@@ -941,19 +1014,18 @@ async def update_datacron(
             target = dict_rules[affix["targetRule"]][0]
             levels[level] = affix["abilityId"] + ":" + target
 
-            #ensure textures from this datacron are downloaded
+            # Ensure textures from this datacron are downloaded.
             if "scopeIcon" in affix:
+                texture_started = time.perf_counter()
                 download_texture(affix["scopeIcon"], "IMAGES/DATACRONS")
+                texture_download_seconds += (
+                    time.perf_counter() - texture_started
+                )
 
-            #Store association between target_rule and texture
-            query = (
-                "INSERT INTO datacron_icons(targetRule, scopeIcon) " +
-                "VALUES('"+target+"', '"+affix["scopeIcon"]+"') " +
-                "ON DUPLICATE KEY UPDATE scopeIcon='"+affix["scopeIcon"]+"'"
-            )
-            golog.log("DBG", query)
-            rowcount = await cursor.execute(query)
-            golog.log("DBG", "rowcount="+str(rowcount))
+                # Preserve the old last-write-wins behavior when several
+                # affixes map the same targetRule to different textures.
+                if icon_mappings is not None:
+                    icon_mappings[target] = affix["scopeIcon"]
 
     query = (
         "INSERT IGNORE INTO datacrons(id) VALUES('" +
@@ -976,6 +1048,8 @@ async def update_datacron(
 
     query += "WHERE id = '" + datacron_id + "'"
     await cursor.execute(query)
+
+    return texture_download_seconds
 
 
 async def update_player_quality(cursor, player_data):
