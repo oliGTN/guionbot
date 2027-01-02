@@ -6,6 +6,80 @@ import os
 
 import data
 
+
+# Candidate reduced payload for profiling/equivalence tests only.
+# Do not use this in load_player until its Crinolo output has been compared
+# with the existing full PlayerProfileResponse payload for characters and ships.
+CRINOLO_PLAYER_FIELDS = ("name", "playerId", "allyCode", "level")
+CRINOLO_UNIT_FIELDS = (
+    "id", "definitionId", "currentRarity", "currentLevel", "currentTier",
+    "equipment", "skill", "equippedStatMod", "relic", "purchaseAbilityId",
+    "purchasedAbilityId", "eraLevel",
+)
+
+
+def build_reduced_player_payload(player):
+    """Build a Crinolo-only JSON candidate from a dict or Player protobuf.
+
+    The full nested equipment, skill, mod and relic values are deliberately
+    retained: Crinolo uses them to calculate character/ship stats and GP.
+    This helper is intentionally not wired into add_stats yet; compare its
+    output against the full payload before enabling it in production.
+    """
+    from google.protobuf.message import Message
+    from google.protobuf.json_format import MessageToDict
+
+    if isinstance(player, Message):
+        payload = {}
+        for field_name in CRINOLO_PLAYER_FIELDS:
+            field = player.DESCRIPTOR.fields_by_name.get(field_name)
+            if field is not None and player.HasField(field_name):
+                payload[field_name] = getattr(player, field_name)
+
+        era_levels = {}
+        if hasattr(player, "eraUnitStatus"):
+            for era_unit in player.eraUnitStatus:
+                if era_unit.HasField("unitBaseId") and era_unit.HasField("eraLevel"):
+                    era_levels[era_unit.unitBaseId] = era_unit.eraLevel
+
+        roster = []
+        for unit in player.rosterUnit:
+            unit_dict = MessageToDict(unit)
+            reduced_unit = {
+                key: value for key, value in unit_dict.items()
+                if key in CRINOLO_UNIT_FIELDS
+            }
+            definition_id = reduced_unit.get("definitionId", "").split(":")[0]
+            if definition_id in era_levels:
+                reduced_unit["eraLevel"] = era_levels[definition_id]
+            roster.append(reduced_unit)
+        payload["rosterUnit"] = roster
+        return payload
+
+    payload = {
+        key: player[key] for key in CRINOLO_PLAYER_FIELDS
+        if key in player
+    }
+    era_levels = {}
+    for era_unit in player.get("eraUnitStatus", []):
+        unit_base_id = era_unit.get("unitBaseId")
+        if unit_base_id is not None:
+            era_levels[unit_base_id] = era_unit.get("eraLevel", 0)
+
+    roster = []
+    for unit in player.get("rosterUnit", player.get("roster", [])):
+        reduced_unit = {
+            key: value for key, value in unit.items()
+            if key in CRINOLO_UNIT_FIELDS
+        }
+        definition_id = reduced_unit.get("definitionId", "").split(":")[0]
+        if definition_id in era_levels:
+            reduced_unit["eraLevel"] = era_levels[definition_id]
+        roster.append(reduced_unit)
+    payload["rosterUnit"] = roster
+    return payload
+
+
 crinolo_url = 'http://localhost:3223/api?flags='
 default_url_options = 'statIDs,unscaled,calcGP,gameStyle'
 base_options = 'statIDs,unscaled,calcGP,withoutModCalc'
