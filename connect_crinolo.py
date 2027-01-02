@@ -238,7 +238,29 @@ def compare_crinolo_payloads(player, url_options=default_url_options, max_differ
         elif left != right:
             add_difference(path, left, right)
 
-    compare_values("result", full_result, reduced_result)
+    # Crinolo returns the input profile with calculated fields added. The
+    # reduced request intentionally omits unrelated profile metadata, so
+    # comparing whole responses would report expected echo differences.
+    # Equivalence here means every unit receives identical calculated stats
+    # and GP, which are the fields this integration consumes from Crinolo.
+    full_roster = full_result.get("rosterUnit", full_result.get("roster", []))
+    reduced_roster = reduced_result.get("rosterUnit", reduced_result.get("roster", []))
+    if len(full_roster) != len(reduced_roster):
+        add_difference("result.rosterUnit.length", len(full_roster), len(reduced_roster))
+    for index, (full_unit, reduced_unit) in enumerate(zip(full_roster, reduced_roster)):
+        if len(differences) >= max_differences:
+            break
+        unit_id = full_unit.get("definitionId", full_unit.get("defId", str(index)))
+        if unit_id != reduced_unit.get("definitionId", reduced_unit.get("defId", str(index))):
+            add_difference("result.rosterUnit[%d].definitionId" % index, unit_id,
+                           reduced_unit.get("definitionId", reduced_unit.get("defId", str(index))))
+            continue
+        for field_name in ("stats", "gp"):
+            compare_values("result.rosterUnit[%d].%s" % (index, field_name),
+                           full_unit.get(field_name, "<missing>"),
+                           reduced_unit.get(field_name, "<missing>"))
+            if len(differences) >= max_differences:
+                break
 
     def unit_count(result):
         roster = result.get("rosterUnit", result.get("roster", []))
