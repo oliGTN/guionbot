@@ -9,6 +9,7 @@ import gzip
 import json
 import os
 import tempfile
+import time
 
 
 PLAYER_CACHE_DIR = "PLAYERS"
