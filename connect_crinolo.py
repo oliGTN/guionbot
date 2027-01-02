@@ -11,66 +11,98 @@ import data
 # Do not use this in load_player until its Crinolo output has been compared
 # with the existing full PlayerProfileResponse payload for characters and ships.
 CRINOLO_PLAYER_FIELDS = ("name", "playerId", "allyCode", "level")
-CRINOLO_UNIT_FIELDS = (
-    "id", "definitionId", "currentRarity", "currentLevel", "currentTier",
-    "equipment", "skill", "equippedStatMod", "relic", "purchaseAbilityId",
-    "purchasedAbilityId", "eraLevel",
-)
+
+
+def _protobuf_has_field(message, field_name):
+    """Return whether an optional proto2 field is explicitly present."""
+    try:
+        return message.HasField(field_name)
+    except (ValueError, AttributeError):
+        return False
+
+
+def _crinolo_unit_from_protobuf(unit, era_levels):
+    """Convert only Crinolo inputs, avoiding MessageToDict on the full Unit."""
+    from google.protobuf.json_format import MessageToDict
+
+    result = {}
+    for field_name in ("id", "definitionId", "currentRarity", "currentLevel", "currentTier"):
+        if _protobuf_has_field(unit, field_name):
+            result[field_name] = getattr(unit, field_name)
+
+    # Repeated messages are emitted as arrays by protobuf JSON, including when
+    # empty. Keep that shape because Crinolo consumes native rosterUnit objects.
+    result["equipment"] = [
+        {"equipmentId": item.equipmentId, "slot": item.slot}
+        for item in unit.equipment
+    ]
+    result["skill"] = [
+        {"id": item.id, "tier": item.tier}
+        for item in unit.skill
+    ]
+
+    # StatMod contains nested Stat values (including int64 decimal fields).
+    # Delegate only these relatively small nested messages to protobuf's JSON
+    # formatter so int64 values retain the same string representation as the
+    # former full MessageToDict conversion.
+    result["equippedStatMod"] = [MessageToDict(mod) for mod in unit.equippedStatMod]
+
+    if _protobuf_has_field(unit, "relic"):
+        result["relic"] = MessageToDict(unit.relic)
+
+    result["purchaseAbilityId"] = list(unit.purchaseAbilityId)
+
+    definition_id = result.get("definitionId", "").split(":")[0]
+    if definition_id in era_levels:
+        result["eraLevel"] = era_levels[definition_id]
+    return result
 
 
 def build_reduced_player_payload(player):
     """Build a Crinolo-only JSON candidate from a dict or Player protobuf.
 
-    The full nested equipment, skill, mod and relic values are deliberately
-    retained: Crinolo uses them to calculate character/ship stats and GP.
-    This helper is intentionally not wired into add_stats yet; compare its
-    output against the full payload before enabling it in production.
+    The full nested mod stat values are retained. The protobuf path traverses
+    Unit fields directly and formats only nested StatMod messages, avoiding a
+    full JSON conversion of every roster unit. This helper remains opt-in until
+    its Crinolo output is proven equivalent to the full payload.
     """
     from google.protobuf.message import Message
-    from google.protobuf.json_format import MessageToDict
 
     if isinstance(player, Message):
-        payload = {}
-        for field_name in CRINOLO_PLAYER_FIELDS:
-            field = player.DESCRIPTOR.fields_by_name.get(field_name)
-            if field is not None and player.HasField(field_name):
-                payload[field_name] = getattr(player, field_name)
-
-        era_levels = {}
-        if hasattr(player, "eraUnitStatus"):
-            for era_unit in player.eraUnitStatus:
-                if era_unit.HasField("unitBaseId") and era_unit.HasField("eraLevel"):
-                    era_levels[era_unit.unitBaseId] = era_unit.eraLevel
-
-        roster = []
-        for unit in player.rosterUnit:
-            unit_dict = MessageToDict(unit)
-            reduced_unit = {
-                key: value for key, value in unit_dict.items()
-                if key in CRINOLO_UNIT_FIELDS
-            }
-            definition_id = reduced_unit.get("definitionId", "").split(":")[0]
-            if definition_id in era_levels:
-                reduced_unit["eraLevel"] = era_levels[definition_id]
-            roster.append(reduced_unit)
-        payload["rosterUnit"] = roster
+        payload = {
+            field_name: getattr(player, field_name)
+            for field_name in CRINOLO_PLAYER_FIELDS
+            if _protobuf_has_field(player, field_name)
+        }
+        era_levels = {
+            era_unit.unitBaseId: era_unit.eraLevel
+            for era_unit in player.eraUnitStatus
+            if _protobuf_has_field(era_unit, "unitBaseId")
+            and _protobuf_has_field(era_unit, "eraLevel")
+        }
+        payload["rosterUnit"] = [
+            _crinolo_unit_from_protobuf(unit, era_levels)
+            for unit in player.rosterUnit
+        ]
         return payload
 
     payload = {
         key: player[key] for key in CRINOLO_PLAYER_FIELDS
         if key in player
     }
-    era_levels = {}
-    for era_unit in player.get("eraUnitStatus", []):
-        unit_base_id = era_unit.get("unitBaseId")
-        if unit_base_id is not None:
-            era_levels[unit_base_id] = era_unit.get("eraLevel", 0)
-
+    era_levels = {
+        era_unit.get("unitBaseId"): era_unit.get("eraLevel", 0)
+        for era_unit in player.get("eraUnitStatus", [])
+        if era_unit.get("unitBaseId") is not None
+    }
     roster = []
     for unit in player.get("rosterUnit", player.get("roster", [])):
         reduced_unit = {
-            key: value for key, value in unit.items()
-            if key in CRINOLO_UNIT_FIELDS
+            key: unit[key] for key in (
+                "id", "definitionId", "currentRarity", "currentLevel",
+                "currentTier", "equipment", "skill", "equippedStatMod",
+                "relic", "purchaseAbilityId", "eraLevel"
+            ) if key in unit
         }
         definition_id = reduced_unit.get("definitionId", "").split(":")[0]
         if definition_id in era_levels:
