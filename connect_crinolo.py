@@ -144,6 +144,22 @@ def compare_crinolo_payloads(player, url_options=default_url_options, max_differ
 
     started = time.perf_counter()
     full_payload = MessageToDict(player)
+    # Reproduce the exact pre-Crinolo normalization currently performed by
+    # go.load_player(), so the reference request matches production behavior.
+    era_units = {
+        item.get("unitBaseId"): item
+        for item in full_payload.get("eraUnitStatus", [])
+        if item.get("unitBaseId") is not None
+    }
+    for unit in full_payload.get("rosterUnit", []):
+        unit.setdefault("equipment", [])
+        unit.setdefault("skill", [])
+        unit.setdefault("equippedStatMod", [])
+        for mod in unit["equippedStatMod"]:
+            mod.setdefault("secondaryStat", [])
+        unit_id = unit.get("definitionId", "").split(":")[0]
+        if unit_id in era_units:
+            unit["eraLevel"] = era_units[unit_id].get("eraLevel", 0)
     full_build_seconds = time.perf_counter() - started
 
     started = time.perf_counter()
