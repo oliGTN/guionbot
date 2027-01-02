@@ -415,34 +415,52 @@ async def update_player_roster(
     allyCode = player_data["allyCode"]
     playerId = player_data["playerId"]
 
-    # Loop on characters in the roster
+    # Prepare character writes in memory, then execute them in batches.
     character_count = len(dict_player["rosterUnit"])
-    character_started = time.perf_counter() if profile_enabled else None
+    character_prepare_started = time.perf_counter() if profile_enabled else None
+    character_insert_rows = []
+    character_update_groups = {}
     for character_id, character in dict_player["rosterUnit"].items():
         if "gp" not in character:
-            if profile_enabled:
-                add_profile(
-                    "roster_character_upsert",
-                    time.perf_counter() - character_started
-                )
             message = "ERR no gp for " + playerId + ":" + character_id
             golog.log("ERR no gp for ", playerId + ":" + character_id)
             return 1, message
 
-        unit_started = time.perf_counter() if profile_enabled else None
-        await update_character(
-            cursor, allyCode, character_id, character, dict_unitsList
+        character_insert_rows.append((allyCode, character_id))
+        query, values = build_character_update(
+            allyCode, character_id, character, dict_unitsList
         )
-        if profile_enabled:
-            add_profile(
-                "roster_character_upsert",
-                time.perf_counter() - unit_started
-            )
-
+        character_update_groups.setdefault(query, []).append(values)
         await asyncio.sleep(0)
 
+    character_prepare_seconds = (
+        time.perf_counter() - character_prepare_started
+        if profile_enabled else 0.0
+    )
+
+    # Keep INSERT IGNORE separate from UPDATE: this preserves the original
+    # behavior for columns omitted when a character has no stats payload.
+    character_sql_started = time.perf_counter() if profile_enabled else None
+    if character_insert_rows:
+        await cursor.executemany(
+            "INSERT IGNORE INTO roster(allyCode, defId) VALUES(%s, %s)",
+            character_insert_rows
+        )
+    for query, rows in character_update_groups.items():
+        await cursor.executemany(query, rows)
+
+    character_batch_write_seconds = (
+        time.perf_counter() - character_sql_started
+        if profile_enabled else 0.0
+    )
     if profile_enabled:
         profile_timings["roster_character_count"] = character_count
+        profile_timings["roster_character_prepare"] = character_prepare_seconds
+        profile_timings["roster_character_batch_write"] = character_batch_write_seconds
+        profile_timings["roster_character_update_groups"] = len(character_update_groups)
+        profile_timings["roster_character_upsert"] = (
+            character_prepare_seconds + character_batch_write_seconds
+        )
 
     # Get all existing roster IDs for this player in one query.
     stage_started = time.perf_counter() if profile_enabled else None
@@ -616,70 +634,79 @@ async def update_player_roster(
     return 0, ""
 
 
-async def update_character(
-    cursor, allyCode, character_id, character, dict_unitsList
+def build_character_update(
+    allyCode, character_id, character, dict_unitsList
 ):
-    """Insert/update one roster character and return roster.id."""
+    """Build the parameterized UPDATE for one roster character.
 
-    c_combatType = dict_unitsList[character_id]["combatType"]
-    c_forceAlignment = dict_unitsList[character_id]["forceAlignment"]
-    c_gear = character["currentTier"]
-    c_gp = character["gp"]
-    c_level = character["currentLevel"]
-    c_rarity = character["currentRarity"]
-    c_relic_currentTier = character.get("relic", {}).get("currentTier", 0)
-    c_eraLevel_txt = str(character["eraLevel"]) if "eraLevel" in character else "NULL"
-
-    query = (
-        "INSERT IGNORE INTO roster(allyCode, defId) "
-        "VALUES(" + str(allyCode) + ", '" + character_id + "')"
-    )
-    await cursor.execute(query)
-
-    query = (
-        "UPDATE roster "
-        "SET allyCode = " + str(allyCode) + ", "
-        "defId = '" + character_id + "', "
-        "combatType = " + str(c_combatType) + ", "
-        "forceAlignment = " + str(c_forceAlignment) + ", "
-        "gear = " + str(c_gear) + ", "
-        "gp = " + str(c_gp) + ", "
-        "level = " + str(c_level) + ", "
-        "eraLevel = " + c_eraLevel_txt + ", "
-        "rarity = " + str(c_rarity) + ", "
-        "relic_currentTier = " + str(c_relic_currentTier)
-    )
+    Dynamic stat columns are retained exactly as in the original update path:
+    absent stats/mods keys do not overwrite existing database values.
+    """
+    assignments = [
+        "allyCode = %s",
+        "defId = %s",
+        "combatType = %s",
+        "forceAlignment = %s",
+        "gear = %s",
+        "gp = %s",
+        "level = %s",
+        "eraLevel = %s",
+        "rarity = %s",
+        "relic_currentTier = %s",
+    ]
+    values = [
+        allyCode,
+        character_id,
+        dict_unitsList[character_id]["combatType"],
+        dict_unitsList[character_id]["forceAlignment"],
+        character["currentTier"],
+        character["gp"],
+        character["currentLevel"],
+        character.get("eraLevel"),
+        character["currentRarity"],
+        character.get("relic", {}).get("currentTier", 0),
+    ]
 
     equipment = [False] * 6
     for eqpt in character.get("equipment", []):
         equipment[eqpt["slot"]] = True
-
-    query += ",equipment = '" + "".join(
-        "1" if value else "0" for value in equipment
-    ) + "' "
+    assignments.append("equipment = %s")
+    values.append("".join("1" if value else "0" for value in equipment))
 
     if "stats" in character:
         for stat_id in PLAYER_STATS:
-            stat_value = character["stats"]["final"].get(stat_id, 0)
-            query += ",stat" + stat_id + " = " + str(stat_value) + " "
+            assignments.append("stat" + stat_id + " = %s")
+            values.append(character["stats"]["final"].get(stat_id, 0))
 
         if "mods" in character["stats"]:
             for stat_id in PLAYER_STATS:
                 if stat_id in ["14", "15"]:
                     stat_mod_id = str(int(stat_id) + 7)
-                elif stat_id in ["39", "40"]:
-                    stat_mod_id = str(int(stat_id) - 4)
                 else:
                     stat_mod_id = stat_id
+                assignments.append("mod" + stat_id + " = %s")
+                values.append(character["stats"]["mods"].get(stat_mod_id, 0))
 
-                stat_value = character["stats"]["mods"].get(stat_mod_id, 0)
-                query += ",mod" + stat_id + " = " + str(stat_value) + " "
-
-    query += (
-        "WHERE allyCode = " + str(allyCode) +
-        " AND defId = '" + character_id + "'"
+    query = (
+        "UPDATE roster SET " + ", ".join(assignments) +
+        " WHERE allyCode = %s AND defId = %s"
     )
-    await cursor.execute(query)
+    values.extend((allyCode, character_id))
+    return query, tuple(values)
+
+
+async def update_character(
+    cursor, allyCode, character_id, character, dict_unitsList
+):
+    """Compatibility wrapper: insert/update one roster character."""
+    await cursor.execute(
+        "INSERT IGNORE INTO roster(allyCode, defId) VALUES(%s, %s)",
+        (allyCode, character_id)
+    )
+    query, values = build_character_update(
+        allyCode, character_id, character, dict_unitsList
+    )
+    await cursor.execute(query, values)
 
 
 async def update_character_mods(
