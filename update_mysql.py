@@ -682,6 +682,8 @@ def build_character_update(
             for stat_id in PLAYER_STATS:
                 if stat_id in ["14", "15"]:
                     stat_mod_id = str(int(stat_id) + 7)
+                elif stat_id in ["39", "40"]:
+                    stat_mod_id = str(int(stat_id) - 4)
                 else:
                     stat_mod_id = stat_id
                 assignments.append("mod" + stat_id + " = %s")
