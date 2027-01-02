@@ -449,14 +449,25 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
 
             # Actually write the compressed player cache
             cache_started = time.perf_counter() if profile else None
-            player_cache.save_player_cache(playerId, dict_player)
+            cache_details = {} if profile else None
+            player_cache.save_player_cache(
+                playerId, dict_player, profile_timings=cache_details
+            )
             if profile:
                 profile_timings["cache_write"] = time.perf_counter() - cache_started
+                profile_timings.update(cache_details)
                 profile_last = time.perf_counter()
 
-            # update DB
-            ec, et = await update_mysql.update_player(delta_dict_player)
+            # update DB. The optional timing dictionary only adds diagnostics;
+            # it does not change the update sequence or transaction boundaries.
+            db_details = {} if profile else None
+            ec, et = await update_mysql.update_player(
+                delta_dict_player, profile_timings=db_details
+            )
             profile_mark("db_update")
+            if profile:
+                profile_timings.update(db_details)
+                profile_last = time.perf_counter()
             if ec == 0:
                 golog.log("DBG", "success updating "+dict_player['name']+" in DB")
             else:
