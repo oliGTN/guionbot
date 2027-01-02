@@ -135,7 +135,7 @@ default_url_options = 'statIDs,unscaled,calcGP,gameStyle'
 base_options = 'statIDs,unscaled,calcGP,withoutModCalc'
 
 
-def compare_crinolo_payloads(player, url_options=default_url_options, max_differences=100):
+def compare_crinolo_payloads(player, url_options=default_url_options, max_differences=20):
     """Diagnostic A/B test: full protobuf JSON versus reduced Crinolo payload.
 
     This function is opt-in and does not alter the production add_stats path.
@@ -198,24 +198,45 @@ def compare_crinolo_payloads(player, url_options=default_url_options, max_differ
 
     differences = []
 
+    def short_value(value, limit=120):
+        if isinstance(value, (dict, list)):
+            summary = "<%s: %d items>" % (
+                type(value).__name__, len(value)
+            )
+        else:
+            summary = repr(value)
+        return summary if len(summary) <= limit else summary[:limit - 3] + "..."
+
+    def add_difference(path, left, right):
+        if len(differences) < max_differences:
+            differences.append({
+                "path": path,
+                "full": short_value(left),
+                "reduced": short_value(right),
+            })
+
     def compare_values(path, left, right):
         if len(differences) >= max_differences:
             return
         if isinstance(left, dict) and isinstance(right, dict):
             for key in sorted(set(left) | set(right)):
+                if len(differences) >= max_differences:
+                    break
                 if key not in left:
-                    differences.append({"path": path + "." + key, "full": "<missing>", "reduced": right[key]})
+                    add_difference(path + "." + key, "<missing>", right[key])
                 elif key not in right:
-                    differences.append({"path": path + "." + key, "full": left[key], "reduced": "<missing>"})
+                    add_difference(path + "." + key, left[key], "<missing>")
                 else:
                     compare_values(path + "." + key, left[key], right[key])
         elif isinstance(left, list) and isinstance(right, list):
             if len(left) != len(right):
-                differences.append({"path": path + ".length", "full": len(left), "reduced": len(right)})
+                add_difference(path + ".length", len(left), len(right))
             for index, (left_item, right_item) in enumerate(zip(left, right)):
+                if len(differences) >= max_differences:
+                    break
                 compare_values("%s[%d]" % (path, index), left_item, right_item)
         elif left != right:
-            differences.append({"path": path, "full": left, "reduced": right})
+            add_difference(path, left, right)
 
     compare_values("result", full_result, reduced_result)
 
