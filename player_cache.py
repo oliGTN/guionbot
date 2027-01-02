@@ -67,8 +67,12 @@ def load_player_cache(player_id):
     return player_data
 
 
-def save_player_cache(player_id, player_data):
-    """Atomically save compact gzip JSON, then remove the legacy JSON file."""
+def save_player_cache(player_id, player_data, profile_timings=None):
+    """Atomically save compact gzip JSON, then remove the legacy JSON file.
+
+    When supplied, profile_timings receives non-overlapping timings for the
+    gzip/JSON write, verification read, and atomic install/legacy cleanup.
+    """
     compressed_path, legacy_path = _cache_paths(player_id)
     cache_dir = os.path.dirname(compressed_path) or "."
     os.makedirs(cache_dir, exist_ok=True)
@@ -81,6 +85,7 @@ def save_player_cache(player_id, player_data):
     os.close(fd)
 
     try:
+        stage_started = time.perf_counter() if profile_timings is not None else None
         with gzip.open(
             temporary_path, "wt", encoding="utf-8", compresslevel=6
         ) as cache_file:
@@ -90,17 +95,25 @@ def save_player_cache(player_id, player_data):
                 ensure_ascii=False,
                 separators=(",", ":"),
             )
+        if profile_timings is not None:
+            profile_timings["cache_gzip_json_write"] = time.perf_counter() - stage_started
 
         # Verify that the temporary gzip stream is readable JSON before
         # replacing the current cache or deleting the legacy file.
+        stage_started = time.perf_counter() if profile_timings is not None else None
         with gzip.open(temporary_path, "rt", encoding="utf-8") as check_file:
             json.load(check_file)
+        if profile_timings is not None:
+            profile_timings["cache_verify_read"] = time.perf_counter() - stage_started
 
         # Install atomically only after successful verification.
+        stage_started = time.perf_counter() if profile_timings is not None else None
         os.replace(temporary_path, compressed_path)
 
         if os.path.exists(legacy_path):
             os.remove(legacy_path)
+        if profile_timings is not None:
+            profile_timings["cache_install_cleanup"] = time.perf_counter() - stage_started
     except Exception:
         try:
             if os.path.exists(temporary_path):
