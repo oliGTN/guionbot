@@ -222,10 +222,14 @@ async def update_player(dict_player, profile_timings=None):
         mark_profile("db_general", stage_started)
 
         stage_started = time.perf_counter() if profile_timings is not None else None
+        roster_details = {} if profile_timings is not None else None
         ec, et = await update_player_roster(
-            cursor, dict_player, player_data
+            cursor, dict_player, player_data,
+            profile_timings=roster_details
         )
         mark_profile("db_roster", stage_started)
+        if profile_timings is not None:
+            profile_timings.update(roster_details)
         if ec != 0:
             return ec, et
 
@@ -387,8 +391,21 @@ async def get_roster_ids(cursor, allyCode: int):
         for row in roster_rows
     }
 
-async def update_player_roster(cursor, dict_player, player_data):
-    """Update all characters, mods and abilities."""
+async def update_player_roster(
+    cursor, dict_player, player_data, profile_timings=None
+):
+    """Update all characters, mods and abilities.
+
+    Optional timings split the roster phase into its existing sequential
+    operations. They do not alter SQL, transaction boundaries, or ordering.
+    """
+    profile_enabled = profile_timings is not None
+
+    def add_profile(stage, elapsed):
+        if profile_enabled:
+            profile_timings[stage] = (
+                profile_timings.get(stage, 0.0) + elapsed
+            )
 
     dict_unitsList = data.get("unitsList_dict.json")
     dict_modList = data.get("modList_dict.json")
@@ -399,20 +416,39 @@ async def update_player_roster(cursor, dict_player, player_data):
     playerId = player_data["playerId"]
 
     # Loop on characters in the roster
+    character_count = len(dict_player["rosterUnit"])
+    character_started = time.perf_counter() if profile_enabled else None
     for character_id, character in dict_player["rosterUnit"].items():
         if "gp" not in character:
+            add_profile(
+                "roster_character_upsert",
+                time.perf_counter() - character_started
+            )
             message = "ERR no gp for " + playerId + ":" + character_id
             golog.log("ERR no gp for ", playerId + ":" + character_id)
             return 1, message
 
+        unit_started = time.perf_counter() if profile_enabled else None
         await update_character(
             cursor, allyCode, character_id, character, dict_unitsList
         )
+        if profile_enabled:
+            add_profile(
+                "roster_character_upsert",
+                time.perf_counter() - unit_started
+            )
 
         await asyncio.sleep(0)
 
+    if profile_enabled:
+        profile_timings["roster_character_count"] = character_count
+
     # Get all existing roster IDs for this player in one query.
+    stage_started = time.perf_counter() if profile_enabled else None
     roster_ids = await get_roster_ids(cursor, allyCode)
+    if profile_enabled:
+        add_profile("roster_get_ids", time.perf_counter() - stage_started)
+        profile_timings["roster_existing_count"] = len(roster_ids)
 
     # Get all existing mods
     query = (
@@ -425,9 +461,13 @@ async def update_player_roster(cursor, dict_player, player_data):
 
     golog.log("DBG", query)
 
+    stage_started = time.perf_counter() if profile_enabled else None
     rowcount = await cursor.execute(query)
     golog.log("DBG", "rowcount="+str(rowcount))
     mod_rows = await cursor.fetchall()
+    if profile_enabled:
+        add_profile("roster_mod_lookup", time.perf_counter() - stage_started)
+        profile_timings["roster_existing_mod_count"] = len(mod_rows)
 
     previous_mods_by_roster = {}
 
@@ -436,8 +476,11 @@ async def update_player_roster(cursor, dict_player, player_data):
             mod_roster_id, []
         ).append(mod_id)
 
-    # 2nd Loop on characters, fors mods and skills
-    #  once the character IDs are created/frozen
+    # 2nd Loop on characters, for mods and skills, once roster IDs exist.
+    mod_update_seconds = 0.0
+    skill_update_seconds = 0.0
+    equipped_mod_count = 0
+    skill_count = 0
     for character_id, character in dict_player["rosterUnit"].items():
         #Get the roster ID for this character
         roster_id = roster_ids.get(character_id)
@@ -463,6 +506,7 @@ async def update_player_roster(cursor, dict_player, player_data):
             roster_id, []
         )
 
+        unit_started = time.perf_counter() if profile_enabled else None
         await update_character_mods(
             cursor,
             roster_id,
@@ -471,14 +515,27 @@ async def update_player_roster(cursor, dict_player, player_data):
             dict_stats,
             previous_mods_ids
         )
+        if profile_enabled:
+            mod_update_seconds += time.perf_counter() - unit_started
+            equipped_mod_count += len(character.get("equippedStatMod", []))
 
         # update skills
+        unit_started = time.perf_counter() if profile_enabled else None
         await update_character_skills(
             cursor, roster_id, character_id, character, dict_capas
         )
+        if profile_enabled:
+            skill_update_seconds += time.perf_counter() - unit_started
+            skill_count += len(character["skill"])
 
         #breathe
         await asyncio.sleep(0)
+
+    if profile_enabled:
+        profile_timings["roster_mod_updates"] = mod_update_seconds
+        profile_timings["roster_skill_updates"] = skill_update_seconds
+        profile_timings["roster_equipped_mod_count"] = equipped_mod_count
+        profile_timings["roster_skill_count"] = skill_count
 
     return 0, ""
 
