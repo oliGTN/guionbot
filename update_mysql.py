@@ -420,10 +420,11 @@ async def update_player_roster(
     character_started = time.perf_counter() if profile_enabled else None
     for character_id, character in dict_player["rosterUnit"].items():
         if "gp" not in character:
-            add_profile(
-                "roster_character_upsert",
-                time.perf_counter() - character_started
-            )
+            if profile_enabled:
+                add_profile(
+                    "roster_character_upsert",
+                    time.perf_counter() - character_started
+                )
             message = "ERR no gp for " + playerId + ":" + character_id
             golog.log("ERR no gp for ", playerId + ":" + character_id)
             return 1, message
