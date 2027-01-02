@@ -351,7 +351,6 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
 
             dict_player = dict_player_list
 
-        profile_mark("roster_processing_and_stats")
         playerId = dict_player["playerId"]
         player_name = dict_player["name"]
 
