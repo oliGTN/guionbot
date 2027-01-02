@@ -30,27 +30,41 @@ def _crinolo_unit_from_protobuf(unit, era_levels):
         if _protobuf_has_field(unit, field_name):
             result[field_name] = getattr(unit, field_name)
 
-    # Repeated messages are emitted as arrays by protobuf JSON, including when
-    # empty. Keep that shape because Crinolo consumes native rosterUnit objects.
-    result["equipment"] = [
-        {"equipmentId": item.equipmentId, "slot": item.slot}
-        for item in unit.equipment
-    ]
-    result["skill"] = [
-        {"id": item.id, "tier": item.tier}
-        for item in unit.skill
-    ]
+    # Match MessageToDict's default omission of empty repeated fields and
+    # unset optional members, while keeping the native lowerCamelCase keys.
+    if unit.equipment:
+        result["equipment"] = [
+            {
+                key: getattr(item, key)
+                for key in ("equipmentId", "slot")
+                if _protobuf_has_field(item, key)
+            }
+            for item in unit.equipment
+        ]
+    if unit.skill:
+        result["skill"] = [
+            {
+                key: getattr(item, key)
+                for key in ("id", "tier")
+                if _protobuf_has_field(item, key)
+            }
+            for item in unit.skill
+        ]
 
     # StatMod contains nested Stat values (including int64 decimal fields).
     # Delegate only these relatively small nested messages to protobuf's JSON
     # formatter so int64 values retain the same string representation as the
     # former full MessageToDict conversion.
-    result["equippedStatMod"] = [MessageToDict(mod) for mod in unit.equippedStatMod]
+    if unit.equippedStatMod:
+        result["equippedStatMod"] = [
+            MessageToDict(mod) for mod in unit.equippedStatMod
+        ]
 
     if _protobuf_has_field(unit, "relic"):
         result["relic"] = MessageToDict(unit.relic)
 
-    result["purchaseAbilityId"] = list(unit.purchaseAbilityId)
+    if unit.purchaseAbilityId:
+        result["purchaseAbilityId"] = list(unit.purchaseAbilityId)
 
     definition_id = result.get("definitionId", "").split(":")[0]
     if definition_id in era_levels:
