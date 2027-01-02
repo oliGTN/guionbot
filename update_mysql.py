@@ -198,34 +198,56 @@ async def cursor_get_column(cursor, query):
     return [row[0] for row in rows]
 
 
-async def update_player(dict_player):
-    """Update a complete player using one shared DB connection."""
+async def update_player(dict_player, profile_timings=None):
+    """Update a complete player using one shared DB connection.
+
+    Optional profile_timings records the major DB phases without changing
+    query order, transaction boundaries, or behavior for existing callers.
+    """
     mysql_db = None
     cursor = None
 
+    def mark_profile(stage, started):
+        if profile_timings is not None:
+            profile_timings[stage] = time.perf_counter() - started
+
     try:
+        stage_started = time.perf_counter() if profile_timings is not None else None
         mysql_db = await adb_connect()
         cursor = await mysql_db.cursor()
+        mark_profile("db_connect_cursor", stage_started)
 
+        stage_started = time.perf_counter() if profile_timings is not None else None
         player_data = await update_player_general(cursor, dict_player)
+        mark_profile("db_general", stage_started)
 
+        stage_started = time.perf_counter() if profile_timings is not None else None
         ec, et = await update_player_roster(
             cursor, dict_player, player_data
         )
+        mark_profile("db_roster", stage_started)
         if ec != 0:
             return ec, et
 
+        stage_started = time.perf_counter() if profile_timings is not None else None
         await update_player_datacrons(cursor, dict_player)
+        mark_profile("db_datacrons", stage_started)
 
+        stage_started = time.perf_counter() if profile_timings is not None else None
         p_modq, p_statq = await update_player_quality(
             cursor, player_data
         )
+        mark_profile("db_quality_statq", stage_started)
 
+        stage_started = time.perf_counter() if profile_timings is not None else None
         await update_player_gp_history(
             cursor, player_data, p_modq, p_statq
         )
+        mark_profile("db_gp_history", stage_started)
 
+        stage_started = time.perf_counter() if profile_timings is not None else None
         await mysql_db.commit()
+        mark_profile("db_commit", stage_started)
 
     except Error as error:
         golog.log("ERR", error)
