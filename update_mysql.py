@@ -482,6 +482,8 @@ async def update_player_roster(
     skill_update_seconds = 0.0
     equipped_mod_count = 0
     skill_count = 0
+    mod_rows_to_upsert = []
+    obsolete_mod_ids = []
     for character_id, character in dict_player["rosterUnit"].items():
         #Get the roster ID for this character
         roster_id = roster_ids.get(character_id)
@@ -514,7 +516,9 @@ async def update_player_roster(
             character,
             dict_modList,
             dict_stats,
-            previous_mods_ids
+            previous_mods_ids,
+            batch_rows=mod_rows_to_upsert,
+            obsolete_mod_ids=obsolete_mod_ids
         )
         if profile_enabled:
             mod_update_seconds += time.perf_counter() - unit_started
@@ -531,6 +535,42 @@ async def update_player_roster(
 
         #breathe
         await asyncio.sleep(0)
+
+    # Persist all equipped mods in one bulk upsert instead of two SQL
+    # statements per mod. Obsolete mods are deleted in one statement.
+    mod_sql_started = time.perf_counter() if profile_enabled else None
+    if mod_rows_to_upsert:
+        await cursor.executemany(
+            "INSERT INTO mods ("
+            "id, roster_id, defId, level, pips, mod_set, slot, tier, "
+            "prim_stat, prim_value, "
+            "sec1_stat, sec1_value, sec2_stat, sec2_value, "
+            "sec3_stat, sec3_value, sec4_stat, sec4_value"
+            ") VALUES ("
+            "%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+            "%s, %s, %s, %s, %s, %s, %s, %s"
+            ") ON DUPLICATE KEY UPDATE "
+            "roster_id=VALUES(roster_id), defId=VALUES(defId), "
+            "level=VALUES(level), pips=VALUES(pips), "
+            "mod_set=VALUES(mod_set), slot=VALUES(slot), "
+            "tier=VALUES(tier), prim_stat=VALUES(prim_stat), "
+            "prim_value=VALUES(prim_value), "
+            "sec1_stat=VALUES(sec1_stat), sec1_value=VALUES(sec1_value), "
+            "sec2_stat=VALUES(sec2_stat), sec2_value=VALUES(sec2_value), "
+            "sec3_stat=VALUES(sec3_stat), sec3_value=VALUES(sec3_value), "
+            "sec4_stat=VALUES(sec4_stat), sec4_value=VALUES(sec4_value)",
+            mod_rows_to_upsert
+        )
+    if obsolete_mod_ids:
+        placeholders = ",".join(["%s"] * len(obsolete_mod_ids))
+        await cursor.execute(
+            "DELETE FROM mods WHERE id IN (" + placeholders + ")",
+            tuple(obsolete_mod_ids)
+        )
+    if profile_enabled:
+        mod_update_seconds += time.perf_counter() - mod_sql_started
+        profile_timings["roster_mod_upsert_count"] = len(mod_rows_to_upsert)
+        profile_timings["roster_mod_delete_count"] = len(obsolete_mod_ids)
 
     if profile_enabled:
         profile_timings["roster_mod_updates"] = mod_update_seconds
@@ -613,35 +653,43 @@ async def update_character_mods(
     character,
     dict_modList,
     dict_stats,
-    previous_mods_ids
+    previous_mods_ids,
+    batch_rows=None,
+    obsolete_mod_ids=None
 ):
-    """Update equipped mods and remove mods no longer equipped."""
+    """Collect equipped mod rows and identify mods no longer equipped.
 
+    When batch lists are supplied, SQL is deferred to the caller so all
+    equipped mods can be persisted with one executemany operation.
+    """
     current_mods_ids = []
 
     for mod in character.get("equippedStatMod", []):
-        await update_mod(
-            cursor, roster_id, mod, dict_modList, dict_stats
+        row = build_mod_row(
+            roster_id, mod, dict_modList, dict_stats
         )
+        if batch_rows is None:
+            await update_mod(
+                cursor, roster_id, mod, dict_modList, dict_stats
+            )
+        else:
+            batch_rows.append(row)
         current_mods_ids.append(mod["id"])
 
-    to_be_removed = tuple(
-        set(previous_mods_ids) - set(current_mods_ids)
-    )
+    to_be_removed = set(previous_mods_ids) - set(current_mods_ids)
 
-    if to_be_removed:
-        query = (
-            "DELETE FROM mods WHERE id IN " +
-            str(to_be_removed).replace(",)", ")")
+    if obsolete_mod_ids is not None:
+        obsolete_mod_ids.extend(to_be_removed)
+    elif to_be_removed:
+        placeholders = ",".join(["%s"] * len(to_be_removed))
+        await cursor.execute(
+            "DELETE FROM mods WHERE id IN (" + placeholders + ")",
+            tuple(to_be_removed)
         )
-        await cursor.execute(query)
 
 
-async def update_mod(
-    cursor, roster_id, mod, dict_modList, dict_stats
-):
-    """Insert/update one mod."""
-
+def build_mod_row(roster_id, mod, dict_modList, dict_stats):
+    """Build the database values for one equipped mod."""
     mod_id = mod["id"]
     definition = dict_modList[mod["definitionId"]]
 
@@ -670,33 +718,41 @@ async def update_mod(
     while len(secondary) < 4:
         secondary.append((0, 0))
 
-    query = (
-        "INSERT IGNORE INTO mods(id) VALUES('" + mod_id + "')"
+    return (
+        mod_id, roster_id, mod["definitionId"], mod["level"],
+        definition["rarity"], definition["setId"], definition["slot"],
+        mod["tier"], primary_id, primary_value,
+        secondary[0][0], secondary[0][1],
+        secondary[1][0], secondary[1][1],
+        secondary[2][0], secondary[2][1],
+        secondary[3][0], secondary[3][1]
     )
-    await cursor.execute(query)
 
-    query = (
-        "UPDATE mods SET "
-        "roster_id = " + str(roster_id) + ", "
-        "defId = " + str(mod["definitionId"]) + ", "
-        "level = " + str(mod["level"]) + ", "
-        "pips = " + str(definition["rarity"]) + ", "
-        "mod_set = " + str(definition["setId"]) + ", "
-        "slot = " + str(definition["slot"]) + ", "
-        "tier = " + str(mod["tier"]) + ", "
-        "prim_stat = " + str(primary_id) + ", "
-        "prim_value = " + str(primary_value) + ", "
-        "sec1_stat = " + str(secondary[0][0]) + ", "
-        "sec1_value = " + str(secondary[0][1]) + ", "
-        "sec2_stat = " + str(secondary[1][0]) + ", "
-        "sec2_value = " + str(secondary[1][1]) + ", "
-        "sec3_stat = " + str(secondary[2][0]) + ", "
-        "sec3_value = " + str(secondary[2][1]) + ", "
-        "sec4_stat = " + str(secondary[3][0]) + ", "
-        "sec4_value = " + str(secondary[3][1]) + " "
-        "WHERE id = '" + mod_id + "'"
+
+async def update_mod(cursor, roster_id, mod, dict_modList, dict_stats):
+    """Compatibility wrapper: insert/update one mod."""
+    row = build_mod_row(roster_id, mod, dict_modList, dict_stats)
+    await cursor.execute(
+        "INSERT INTO mods ("
+        "id, roster_id, defId, level, pips, mod_set, slot, tier, "
+        "prim_stat, prim_value, "
+        "sec1_stat, sec1_value, sec2_stat, sec2_value, "
+        "sec3_stat, sec3_value, sec4_stat, sec4_value"
+        ") VALUES ("
+        "%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+        "%s, %s, %s, %s, %s, %s, %s, %s"
+        ") ON DUPLICATE KEY UPDATE "
+        "roster_id=VALUES(roster_id), defId=VALUES(defId), "
+        "level=VALUES(level), pips=VALUES(pips), "
+        "mod_set=VALUES(mod_set), slot=VALUES(slot), "
+        "tier=VALUES(tier), prim_stat=VALUES(prim_stat), "
+        "prim_value=VALUES(prim_value), "
+        "sec1_stat=VALUES(sec1_stat), sec1_value=VALUES(sec1_value), "
+        "sec2_stat=VALUES(sec2_stat), sec2_value=VALUES(sec2_value), "
+        "sec3_stat=VALUES(sec3_stat), sec3_value=VALUES(sec3_value), "
+        "sec4_stat=VALUES(sec4_stat), sec4_value=VALUES(sec4_value)",
+        row
     )
-    await cursor.execute(query)
 
 
 async def update_character_skills(
