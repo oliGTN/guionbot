@@ -479,6 +479,7 @@ async def update_player_roster(
 
     # 2nd Loop on characters, for mods and skills, once roster IDs exist.
     mod_update_seconds = 0.0
+    mod_prepare_seconds = 0.0
     skill_update_seconds = 0.0
     equipped_mod_count = 0
     skill_count = 0
@@ -521,7 +522,9 @@ async def update_player_roster(
             obsolete_mod_ids=obsolete_mod_ids
         )
         if profile_enabled:
-            mod_update_seconds += time.perf_counter() - unit_started
+            elapsed = time.perf_counter() - unit_started
+            mod_update_seconds += elapsed
+            mod_prepare_seconds += elapsed
             equipped_mod_count += len(character.get("equippedStatMod", []))
 
         # update skills
@@ -567,8 +570,14 @@ async def update_player_roster(
             "DELETE FROM mods WHERE id IN (" + placeholders + ")",
             tuple(obsolete_mod_ids)
         )
+    mod_batch_write_seconds = (
+        time.perf_counter() - mod_sql_started
+        if profile_enabled else 0.0
+    )
     if profile_enabled:
-        mod_update_seconds += time.perf_counter() - mod_sql_started
+        mod_update_seconds += mod_batch_write_seconds
+        profile_timings["roster_mod_prepare"] = mod_prepare_seconds
+        profile_timings["roster_mod_batch_write"] = mod_batch_write_seconds
         profile_timings["roster_mod_upsert_count"] = len(mod_rows_to_upsert)
         profile_timings["roster_mod_delete_count"] = len(obsolete_mod_ids)
 
