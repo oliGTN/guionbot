@@ -32,39 +32,41 @@ def _crinolo_unit_from_protobuf(unit, era_levels):
 
     # Match MessageToDict's default omission of empty repeated fields and
     # unset optional members, while keeping the native lowerCamelCase keys.
-    if unit.equipment:
-        result["equipment"] = [
-            {
-                key: getattr(item, key)
-                for key in ("equipmentId", "slot")
-                if _protobuf_has_field(item, key)
-            }
-            for item in unit.equipment
-        ]
-    if unit.skill:
-        result["skill"] = [
-            {
-                key: getattr(item, key)
-                for key in ("id", "tier")
-                if _protobuf_has_field(item, key)
-            }
-            for item in unit.skill
-        ]
+    # go.load_player() normalizes these repeated fields to [] before the
+    # existing Crinolo call. Crinolo directly calls forEach/map on them.
+    result["equipment"] = [
+        {
+            key: getattr(item, key)
+            for key in ("equipmentId", "slot")
+            if _protobuf_has_field(item, key)
+        }
+        for item in unit.equipment
+    ]
+    result["skill"] = [
+        {
+            key: getattr(item, key)
+            for key in ("id", "tier")
+            if _protobuf_has_field(item, key)
+        }
+        for item in unit.skill
+    ]
 
     # StatMod contains nested Stat values (including int64 decimal fields).
     # Delegate only these relatively small nested messages to protobuf's JSON
     # formatter so int64 values retain the same string representation as the
     # former full MessageToDict conversion.
-    if unit.equippedStatMod:
-        result["equippedStatMod"] = [
-            MessageToDict(mod) for mod in unit.equippedStatMod
-        ]
+    result["equippedStatMod"] = []
+    for mod in unit.equippedStatMod:
+        mod_dict = MessageToDict(mod)
+        mod_dict.setdefault("secondaryStat", [])
+        result["equippedStatMod"].append(mod_dict)
 
     if _protobuf_has_field(unit, "relic"):
         result["relic"] = MessageToDict(unit.relic)
 
+    # Crinolo's native roster adapter reads purchasedAbilityId (with a "d").
     if unit.purchaseAbilityId:
-        result["purchaseAbilityId"] = list(unit.purchaseAbilityId)
+        result["purchasedAbilityId"] = list(unit.purchaseAbilityId)
 
     definition_id = result.get("definitionId", "").split(":")[0]
     if definition_id in era_levels:
@@ -115,12 +117,14 @@ def build_reduced_player_payload(player):
             key: unit[key] for key in (
                 "id", "definitionId", "currentRarity", "currentLevel",
                 "currentTier", "equipment", "skill", "equippedStatMod",
-                "relic", "purchaseAbilityId", "eraLevel"
+                "relic", "purchaseAbilityId", "purchasedAbilityId", "eraLevel"
             ) if key in unit
         }
         definition_id = reduced_unit.get("definitionId", "").split(":")[0]
         if definition_id in era_levels:
             reduced_unit["eraLevel"] = era_levels[definition_id]
+        if "purchaseAbilityId" in reduced_unit and "purchasedAbilityId" not in reduced_unit:
+            reduced_unit["purchasedAbilityId"] = reduced_unit.pop("purchaseAbilityId")
         roster.append(reduced_unit)
     payload["rosterUnit"] = roster
     return payload
