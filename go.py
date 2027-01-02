@@ -278,6 +278,7 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
             category="FULL" if load_roster else "PROFILE",
             output_format=output_format
         )
+        profile_mark("rpc_request")
         if ec != 0:
             golog.log("WAR", "RPC error ("+et+"). Using cache data from json")
             dict_player_list = prev_dict_player_list
@@ -286,12 +287,12 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
             # the RPC client to expose typed protobuf responses to other callers.
             # Protobuf JSON conversion restores the SWGOH camelCase field names.
             dict_player_list = MessageToDict(dict_player_list)
+        profile_mark("protobuf_to_dict")
 
         if dict_player_list == None:
             golog.log("ERR", 'Cannot get player data for '+ac_or_id)
             return 1, 'ERR: cannot get player data for '+ac_or_id, None
 
-        profile_mark("rpc_and_decode")
         golog.log("DBG", "after getplayer")
 
         #Add mandatory elements to compute stats
@@ -321,14 +322,23 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
                 if unit_id in dict_eraUnits:
                     unit["eraLevel"] = dict_eraUnits[unit_id].get("eraLevel", 0)
 
+            profile_mark("roster_normalization")
 
-            #Add statistics
+            # Crinolo currently receives native SWGOH roster JSON. Keep this
+            # call unchanged until a reduced protobuf-derived payload has been
+            # proven equivalent against the full payload.
+            crinolo_started = time.perf_counter() if profile else None
             err_code, err_txt, dict_player_list = connect_crinolo.add_stats(dict_player_list)
+            if profile:
+                profile_timings["crinolo_stats"] = time.perf_counter() - crinolo_started
+                profile_last = time.perf_counter()
 
             #Transform the roster into dictionary with key = defId
             dict_player = goutils.roster_from_list_to_dict(dict_player_list)
+            profile_mark("roster_index")
 
         else:
+            profile_mark("profile_only_processing")
             #store previous roster / datacrons (if any) to pu them back when writng the file
             if "rosterUnit" in prev_dict_player:
                 prev_roster = prev_dict_player["rosterUnit"]
@@ -351,6 +361,7 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
             # compute differences
             delta_dict_player = await goutils.delta_dict_player(prev_dict_player, dict_player,
                                                           compare_rosters=load_roster)
+            profile_mark("delta_compute")
         
             ###############
             # store json file
@@ -362,11 +373,15 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
                     dict_player["datacron"] = prev_datacron
 
             # Actually write the compressed player cache
+            cache_started = time.perf_counter() if profile else None
             player_cache.save_player_cache(playerId, dict_player)
+            if profile:
+                profile_timings["cache_write"] = time.perf_counter() - cache_started
+                profile_last = time.perf_counter()
 
             # update DB
             ec, et = await update_mysql.update_player(delta_dict_player)
-            profile_mark("cache_and_db_persistence")
+            profile_mark("db_update")
             if ec == 0:
                 golog.log("DBG", "success updating "+dict_player['name']+" in DB")
             else:
@@ -387,7 +402,7 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
             "INFO",
             "GDP_PROFILE player="+str(ac_or_id)
             +" total="+format(profile_elapsed, ".3f")+"s"
-            +" path="+("rpc" if "rpc_and_decode" in profile_timings else "cache")
+            +" path="+("rpc" if "rpc_request" in profile_timings else "cache")
             +" stages=["+profile_detail+"]"
         )
 
