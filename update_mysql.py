@@ -481,10 +481,12 @@ async def update_player_roster(
     mod_update_seconds = 0.0
     mod_prepare_seconds = 0.0
     skill_update_seconds = 0.0
+    skill_prepare_seconds = 0.0
     equipped_mod_count = 0
     skill_count = 0
     mod_rows_to_upsert = []
     obsolete_mod_ids = []
+    skill_rows_to_upsert = []
     for character_id, character in dict_player["rosterUnit"].items():
         #Get the roster ID for this character
         roster_id = roster_ids.get(character_id)
@@ -527,17 +529,38 @@ async def update_player_roster(
             mod_prepare_seconds += elapsed
             equipped_mod_count += len(character.get("equippedStatMod", []))
 
-        # update skills
+        # Collect skill rows; persist them together after the roster loop.
         unit_started = time.perf_counter() if profile_enabled else None
         await update_character_skills(
-            cursor, roster_id, character_id, character, dict_capas
+            cursor, roster_id, character_id, character, dict_capas,
+            batch_rows=skill_rows_to_upsert
         )
         if profile_enabled:
-            skill_update_seconds += time.perf_counter() - unit_started
+            elapsed = time.perf_counter() - unit_started
+            skill_prepare_seconds += elapsed
             skill_count += len(character["skill"])
 
         #breathe
         await asyncio.sleep(0)
+
+    # Persist all roster skills in one bulk upsert instead of two SQL
+    # statements per ability. The unique (roster_id, name) key preserves
+    # the previous INSERT IGNORE followed by UPDATE behavior.
+    skill_sql_started = time.perf_counter() if profile_enabled else None
+    if skill_rows_to_upsert:
+        await cursor.executemany(
+            "INSERT INTO roster_skills "
+            "(roster_id, name, level, omicron_type) "
+            "VALUES (%s, %s, %s, %s) "
+            "ON DUPLICATE KEY UPDATE "
+            "level=VALUES(level), omicron_type=VALUES(omicron_type)",
+            skill_rows_to_upsert
+        )
+    skill_batch_write_seconds = (
+        time.perf_counter() - skill_sql_started
+        if profile_enabled else 0.0
+    )
+    skill_update_seconds = skill_prepare_seconds + skill_batch_write_seconds
 
     # Persist all equipped mods in one bulk upsert instead of two SQL
     # statements per mod. Obsolete mods are deleted in one statement.
@@ -583,6 +606,9 @@ async def update_player_roster(
 
     if profile_enabled:
         profile_timings["roster_mod_updates"] = mod_update_seconds
+        profile_timings["roster_skill_prepare"] = skill_prepare_seconds
+        profile_timings["roster_skill_batch_write"] = skill_batch_write_seconds
+        profile_timings["roster_skill_upsert_count"] = len(skill_rows_to_upsert)
         profile_timings["roster_skill_updates"] = skill_update_seconds
         profile_timings["roster_equipped_mod_count"] = equipped_mod_count
         profile_timings["roster_skill_count"] = skill_count
@@ -765,9 +791,15 @@ async def update_mod(cursor, roster_id, mod, dict_modList, dict_stats):
 
 
 async def update_character_skills(
-    cursor, roster_id, character_id, character, dict_capas
+    cursor, roster_id, character_id, character, dict_capas, batch_rows=None
 ):
-    """Update normal abilities and ultimate."""
+    """Update normal abilities and ultimate.
+
+    When batch_rows is supplied, collect the same values for one bulk upsert
+    by update_player_roster. Without it, retain the original per-row SQL path
+    for compatibility with any external callers.
+    """
+    rows = []
 
     for capa in character["skill"]:
         capa_name = capa["id"]
@@ -783,22 +815,33 @@ async def update_character_skills(
         if capa_name == "uniqueskill_GALACTICLEGEND01":
             capa_shortname = "GL"
 
-        query = (
+        rows.append((
+            roster_id, capa_shortname, capa_level, capa_omicron_type
+        ))
+
+    if any(
+        ability.startswith("ultimate")
+        for ability in character.get("purchaseAbilityId", [])
+    ):
+        rows.append((roster_id, "ULTI", 1, ""))
+
+    if batch_rows is not None:
+        batch_rows.extend(rows)
+        return
+
+    # Compatibility path: preserve the previous INSERT IGNORE + UPDATE
+    # sequence for callers that do not request batching.
+    for skill_roster_id, skill_name, skill_level, omicron_type in rows:
+        await cursor.execute(
             "INSERT IGNORE INTO roster_skills(roster_id, name) "
-            "VALUES(" + str(roster_id) + ", '" + capa_shortname + "')"
+            "VALUES(%s, %s)",
+            (skill_roster_id, skill_name)
         )
-        await cursor.execute(query)
-
-        query = (
-            "UPDATE roster_skills SET "
-            "level = " + str(capa_level) + ", "
-            "omicron_type = '" + capa_omicron_type + "' "
-            "WHERE roster_id = " + str(roster_id) +
-            " AND name = '" + capa_shortname + "'"
+        await cursor.execute(
+            "UPDATE roster_skills SET level = %s, omicron_type = %s "
+            "WHERE roster_id = %s AND name = %s",
+            (skill_level, omicron_type, skill_roster_id, skill_name)
         )
-        await cursor.execute(query)
-
-    await update_character_ultimate(cursor, roster_id, character)
 
 
 async def update_character_ultimate(cursor, roster_id, character):
