@@ -29,12 +29,13 @@ import base64
 
 
 def protobuf_message_to_dict(message):
-    """Convert a protobuf message to SWGOH's lowerCamelCase JSON dict.
-
-    This mirrors MessageToDict's default omission and scalar formatting rules
-    for the player profile schema, without invoking the recursive JSON formatter.
-    """
+    """Convert protobuf fields to the SWGOH lowerCamelCase JSON dict shape."""
     result = {}
+    int64_types = (
+        FieldDescriptor.TYPE_INT64, FieldDescriptor.TYPE_UINT64,
+        FieldDescriptor.TYPE_SINT64, FieldDescriptor.TYPE_FIXED64,
+        FieldDescriptor.TYPE_SFIXED64,
+    )
     for field, value in message.ListFields():
         key = field.json_name
         if field.is_repeated:
@@ -42,11 +43,7 @@ def protobuf_message_to_dict(message):
                 result[key] = [protobuf_message_to_dict(item) for item in value]
             elif field.type == FieldDescriptor.TYPE_ENUM:
                 result[key] = [field.enum_type.values_by_number[item].name for item in value]
-            elif field.type in (
-                FieldDescriptor.TYPE_INT64, FieldDescriptor.TYPE_UINT64,
-                FieldDescriptor.TYPE_SINT64, FieldDescriptor.TYPE_FIXED64,
-                FieldDescriptor.TYPE_SFIXED64
-            ):
+            elif field.type in int64_types:
                 result[key] = [str(item) for item in value]
             elif field.type == FieldDescriptor.TYPE_BYTES:
                 result[key] = [base64.b64encode(item).decode("ascii") for item in value]
@@ -56,11 +53,7 @@ def protobuf_message_to_dict(message):
             result[key] = protobuf_message_to_dict(value)
         elif field.type == FieldDescriptor.TYPE_ENUM:
             result[key] = field.enum_type.values_by_number[value].name
-        elif field.type in (
-            FieldDescriptor.TYPE_INT64, FieldDescriptor.TYPE_UINT64,
-            FieldDescriptor.TYPE_SINT64, FieldDescriptor.TYPE_FIXED64,
-            FieldDescriptor.TYPE_SFIXED64
-        ):
+        elif field.type in int64_types:
             result[key] = str(value)
         elif field.type == FieldDescriptor.TYPE_BYTES:
             result[key] = base64.b64encode(value).decode("ascii")
@@ -70,15 +63,15 @@ def protobuf_message_to_dict(message):
 
 
 def compare_player_proto_dict_conversion(player):
-    """Diagnostic comparison against protobuf's reference JSON conversion."""
+    """Compare direct protobuf traversal with MessageToDict for validation."""
     started = time.perf_counter()
     reference = MessageToDict(player)
     reference_seconds = time.perf_counter() - started
     started = time.perf_counter()
     candidate = protobuf_message_to_dict(player)
     candidate_seconds = time.perf_counter() - started
-
     differences = []
+
     def compare(path, left, right):
         if len(differences) >= 20:
             return
@@ -99,6 +92,7 @@ def compare_player_proto_dict_conversion(player):
                 compare("%s[%d]" % (path, index), a, b)
         elif left != right:
             differences.append(path)
+
     compare("player", reference, candidate)
     return {
         "equivalent": not differences,
@@ -106,6 +100,7 @@ def compare_player_proto_dict_conversion(player):
         "reference_seconds": round(reference_seconds, 6),
         "candidate_seconds": round(candidate_seconds, 6),
     }
+
 
 import config
 import connect_gsheets
@@ -365,8 +360,8 @@ async def load_player(ac_or_id, force_update, no_db, load_roster=True,
             golog.log("WAR", "RPC error ("+et+"). Using cache data from json")
             dict_player_list = prev_dict_player_list
         elif isinstance(dict_player_list, Message):
-            # Preserve the established dictionary contract without running
-            # the comparatively expensive recursive protobuf JSON formatter.
+            # Preserve the established dictionary contract using direct protobuf
+            # traversal rather than the slower recursive JSON formatter.
             dict_player_list = protobuf_message_to_dict(dict_player_list)
         profile_mark("protobuf_to_dict")
 
@@ -1078,7 +1073,8 @@ async def get_team_line_from_player(team_name_path, dict_teams, dict_team_gt, gv
                 player_nb_zetas = 0
                 progress_100 += len(req_zeta_ids)
                 for zeta in dict_player[character_id]['zetas']:
-                    if zeta in req_zeta_ids:                        if dict_player[character_id]['zetas'][zeta]:
+                    if zeta in req_zeta_ids:
+                        if dict_player[character_id]['zetas'][zeta]:
                             player_nb_zetas += 1
                             progress += 1
                 if player_nb_zetas < len(req_zeta_ids):
@@ -2077,6 +2073,7 @@ async def print_gvg(list_team_names, txt_allyCode):
     ret_print_gvg = ""
 
     guild_name, ret_get_team_progress = await get_team_progress(list_team_names, txt_allyCode, None, BOT_GFILE, 1, None, 1, {}, 1)
+
     if type(ret_get_team_progress) == str:
         return 1, ret_get_team_progress
 
@@ -3076,7 +3073,8 @@ async def print_lox(txt_allyCode, characters, compute_guild=False, all_omicrons=
         else:
             query+= "    0 \n"
         query+= "    OR\n"
-        if len(list_modes)>0:            query+= "    omicrons.type IN "+str(tuple(list_modes)).replace(",)", ")")+" \n"
+        if len(list_modes)>0:
+            query+= "    omicrons.type IN "+str(tuple(list_modes)).replace(",)", ")")+" \n"
         else:
             query+= "    0 \n"
         query+= ") \n"
@@ -4075,7 +4073,8 @@ async def get_gv_graph(txt_allyCodes, farm_list):
     query = "SELECT date, defId, progress, source, name FROM gv_history " \
           + "JOIN players ON players.allyCode = gv_history.allyCode " \
           + "WHERE gv_history.allyCode IN "+sql_allyCodes+" " \
-          + "AND progress<=100 " # to filter out entries from RAF command    if "FARM" in farm_list:
+          + "AND progress<=100 " # to filter out entries from RAF command
+    if "FARM" in farm_list:
           query += "AND defId='FARM' "
     elif not "all" in [x.lower() for x in farm_list]:
           query += "AND defId IN "+character_ids_txt+" "
@@ -5074,7 +5073,8 @@ async def deploy_platoons_tb(txt_allyCode, platoon_name, characters, preload=Fal
 # IN: character alias
 ##############################################################
 async def print_unit_kit(alias):
-    list_character_ids, dict_id_name, txt = await goutils.get_characters_from_alias([alias])    if len(list_character_ids) == 0:
+    list_character_ids, dict_id_name, txt = await goutils.get_characters_from_alias([alias])
+    if len(list_character_ids) == 0:
         return 1, "ERR: personnage inconnu"
     if len(list_character_ids) > 1:
         return 1, "ERR: un seul personnage à la fois"
@@ -6073,7 +6073,8 @@ async def get_previous_tw_defense(txt_allyCode,
     query = "SELECT playerId FROM players WHERE allyCode="+txt_allyCode
     golog.log("DBG", query)
     player_id = await connect_mysql.get_value_async(query)
-    if player_id == None:        return 1, "Joueur inconnu"
+    if player_id == None:
+        return 1, "Joueur inconnu"
 
     # Get list of previous TWs
     event_filenames = os.listdir("EVENTS/")
@@ -7072,7 +7073,8 @@ async def register_confirm(txt_allyCode, discord_id):
                           3: "flèche",
                           4: "losange",
                           5: "triangle",
-                          6: "rond",                          7: "croix"}
+                          6: "rond",
+                          7: "croix"}
 
 
     e, t, dict_player = await load_player(txt_allyCode, 1, False)
@@ -7299,3 +7301,4 @@ async def estimate_raidDD_score(guild_id):
         query+= "HAVING count(*)=5 "
 
         golog.log("DBG", query)
+
